@@ -1,0 +1,60 @@
+<!-- 1 card per worker: state, slots, facts, errors, running jobs -->
+<section class="grid-cards" aria-label="Workers" x-show="workers.length > 0">
+  <template x-for="w in workers" :key="w.id">
+    <article class="card worker" :class="$worker.isDim(w) && 'worker-dim'">
+      <div class="worker-head">
+        <div class="worker-name">
+          <span x-trunc="w.name"></span>
+          <span class="pill" x-badge="['worker', w.status]"></span>
+        </div>
+        <label class="switch-label" :title="w.enabled ? 'Takes jobs; switch off to stop sending it jobs' : 'Gets no jobs; switch on to send it jobs again'">
+          <input class="switch" type="checkbox" :checked="w.enabled" x-on:change="setWorkerEnabled(w, $event.target)" />
+          <span x-text="w.enabled ? 'Enabled' : 'Disabled'"></span>
+        </label>
+      </div>
+
+      <div class="block">
+        <div class="meter-row">
+          <span class="muted grow">Slots in use</span>
+          <strong x-text="w.pending + ' of ' + w.concurrency"></strong>
+        </div>
+        <div class="meter"><span :style="'width:' + $worker.slotsPct(w) + '%'"></span></div>
+      </div>
+
+      <dl class="facts">
+        <dt>Firecrawl</dt><dd class="wrap" :class="$worker.firecrawlUp(w) === false && 'danger-text'" x-text="$worker.firecrawlText(w)"></dd>
+        <dt>Docker</dt><dd class="wrap" x-text="$worker.dockerText(w)"></dd>
+        <dt>Served</dt><dd class="wrap" x-text="$worker.servedText(w)"></dd>
+        <dt>Succeeded</dt><dd x-text="$fmt.success($store.counts.of('servers', w.id)) || 'no calls'"></dd>
+        <template x-if="w.failures_in_row"><dt>Failed in a row</dt></template>
+        <template x-if="w.failures_in_row"><dd x-text="w.failures_in_row"></dd></template>
+        <template x-if="w.cooldown_seconds"><dt>Cooldown</dt></template>
+        <template x-if="w.cooldown_seconds"><dd x-text="w.cooldown_seconds + 's left'"></dd></template>
+        <template x-if="$worker.systemText(w)"><dt>Machine</dt></template>
+        <template x-if="$worker.systemText(w)"><dd class="wrap" x-text="$worker.systemText(w)"></dd></template>
+        <dt>Last seen</dt><dd x-text="$fmt.when(w.last_seen_at)"></dd>
+        <dt>Access key</dt><dd class="mono" x-text="w.key"></dd>
+      </dl>
+
+      <p class="note-bad wrap" x-show="w.health_error" x-text="'Health: ' + w.health_error"></p>
+      <p class="note-bad wrap" x-show="w.last_error" x-text="'Last job error: ' + w.last_error"></p>
+
+      <div class="block" x-show="w.status !== 'offline'">
+        <span class="label-caps">Running now</span>
+        <template x-for="j in jobsOn(w)" :key="j.id">
+          <div class="job">
+            <div class="job-line">
+              <span class="tag" x-badge="['type', j.operation]"></span>
+              <span class="mono" x-url="j.target"></span>
+            </div>
+            <span class="muted wrap" x-text="j.client + ', try ' + j.attempt + ', started ' + $fmt.when(j.started_at) + ', running ' + $fmt.duration(j.running_seconds) + ', queued ' + $fmt.duration(j.queued_seconds)"></span>
+            <span class="danger-text wrap" x-show="j.failed_worker_names.length" x-text="'Failed on ' + j.failed_worker_names.join(', ')"></span>
+          </div>
+        </template>
+        <span class="empty-inline" x-show="jobsOn(w).length === 0">No job running.</span>
+      </div>
+
+      <button type="button" class="btn worker-foot" x-on:click="$store.app.openServer(w)">Details and output</button>
+    </article>
+  </template>
+</section>

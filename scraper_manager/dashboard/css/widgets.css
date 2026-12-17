@@ -1,0 +1,138 @@
+/* Key cells, worker cards, doc cards, and the pager. */
+
+/* Key cell: the key, then show and copy buttons */
+.key-cell {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.key-cell .trunc {
+  flex: 1;
+  font-size: var(--text-sm);
+}
+
+/* A shown key wraps in full and fills each line, so a "fc-" prefix does not sit alone */
+.key-cell .key-open {
+  white-space: normal;
+  word-break: break-all;
+}
+
+/* Worker card */
+.worker {
+  padding: var(--space-5);
+  gap: var(--space-4);
+}
+
+.worker-dim {
+  opacity: 0.7;
+}
+
+.worker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.worker-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.label-caps {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.job {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  background: var(--surface-faint);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+
+.job-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.worker-foot {
+  margin-top: auto;
+}
+
+/* Doc cards */
+.doc {
+  padding: var(--space-5);
+  gap: var(--space-3);
+}
+
+.doc-active {
+  border: 2px solid var(--accent);
+  padding: 19px;
+}
+
+.doc-icon {
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doc h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.doc p {
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.doc-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.doc-link {
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 0 6px;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-md);
+  color: var(--muted);
+}

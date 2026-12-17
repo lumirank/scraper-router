@@ -1,0 +1,64 @@
+<!-- 1 call in full, under its row; needs `call` in scope and closeCall() on the page -->
+<div class="panel" :class="$status.callPanel(call)">
+  <div class="panel-head">
+    <div class="panel-title">
+      <div class="panel-badges">
+        <h3 x-text="'Call #' + call.id"></h3>
+        <span class="tag" x-badge="['type', call.operation]"></span>
+        <span class="pill" x-badge="['call', call.status, $call.statusText(call)]"></span>
+        <span class="pill" x-show="!$call.isActive(call)" x-badge="['served', call.served_by || 'none', 'served by ' + $call.servedText(call)]"></span>
+        <span class="pill" x-show="$call.isActive(call)" x-badge="{ tone: $call.stageTone(call), text: $call.stageText(call) }"></span>
+      </div>
+      <span class="panel-url" x-url.wrap="call.url || ''"></span>
+    </div>
+    <button type="button" class="btn btn-md" x-on:click.stop="closeCall()">Minimise</button>
+  </div>
+
+  <dl class="fact-grid fact-box">
+    <div><dt>Client</dt><dd class="wrap"><span x-text="call.client"></span> <span class="mono muted" x-text="call.client_key + '...'"></span></dd></div>
+    <div><dt>Status code</dt><dd x-text="call.status_code === null ? 'none yet' : call.status_code"></dd></div>
+    <div><dt x-text="$call.isActive(call) ? 'Running on' : 'Served by'"></dt><dd class="wrap" x-text="$call.whereText(call)"></dd></div>
+    <div><dt>Started</dt><dd x-text="$fmt.when(call.started_at)"></dd></div>
+    <div><dt>Finished</dt><dd x-text="$fmt.when(call.finished_at) || 'not yet'"></dd></div>
+    <div><dt x-text="$call.isActive(call) ? 'Elapsed' : 'Duration'"></dt><dd x-text="$call.timeText(call)"></dd></div>
+    <div><dt>Queue wait</dt><dd x-text="$fmt.ms(call.queued_ms)"></dd></div>
+    <div><dt>Retries</dt><dd x-text="call.retries"></dd></div>
+    <div><dt>Pool keys tried</dt><dd x-text="call.attempts"></dd></div>
+    <div><dt>Last update</dt><dd x-text="$fmt.when(call.updated_at)"></dd></div>
+  </dl>
+
+  <div class="block" x-show="$call.tries(call).length > 0">
+    <h4 x-text="$call.isActive(call) ? 'Tries so far, in order' : 'Tries, in order'"></h4>
+    <ol class="tries">
+      <template x-for="item in $call.tries(call)" :key="item.order">
+        <li class="try" :class="$call.tryClass(item)">
+          <span class="try-name"><span x-text="item.order + '. ' + item.name"></span> <span class="mono" x-show="item.hint" x-text="item.hint"></span></span>
+          <span class="pill pill-sm" x-badge="{ tone: item.tone, text: item.badge }"></span>
+          <span class="try-meta" x-show="item.meta" x-text="item.meta"></span>
+          <span class="try-error wrap" x-show="item.error" x-text="item.error"></span>
+        </li>
+      </template>
+    </ol>
+  </div>
+
+  <p class="note-bad wrap" x-show="call.worker_error" x-text="'Worker: ' + call.worker_error"></p>
+  <p class="note-bad wrap" x-show="call.error" x-text="call.error"></p>
+
+  <div class="block">
+    <div class="block-head">
+      <h4>Request</h4>
+      <button type="button" class="btn btn-sm" x-on:click.stop="$copy($call.payload(call, call.request))">Copy</button>
+    </div>
+    <pre class="code" x-text="$call.payload(call, call.request)"></pre>
+  </div>
+
+  <div class="block">
+    <div class="block-head">
+      <h4 x-text="$call.responseTitle(call)"></h4>
+      <span class="pill pill-sm" x-show="call.status_code !== null" x-badge="{ tone: call.status === 'completed' ? 'green' : 'red', text: String(call.status_code) }"></span>
+      <button type="button" class="btn btn-sm" x-show="!$call.isActive(call)" x-on:click.stop="$copy($call.payload(call, call.response))">Copy</button>
+    </div>
+    <p class="muted" x-show="$call.isActive(call)">Not yet; the call is still running.</p>
+    <pre class="code code-tall" x-show="!$call.isActive(call)" x-text="$call.payload(call, call.response)"></pre>
+  </div>
+</div>

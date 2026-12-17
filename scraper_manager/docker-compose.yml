@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: scraper_manager_postgres
+    restart: unless-stopped
+    # Matches DB_URL in .env
+    environment:
+      POSTGRES_USER: scraper_manager
+      POSTGRES_PASSWORD: scraper_manager
+      POSTGRES_DB: scraper_manager
+    ports:
+      # 127.0.0.1 only: Docker publishes ports past ufw, so a bare "5436:5432"
+      # exposes the database to the internet. The app connects via localhost.
+      - "127.0.0.1:${POSTGRES_PORT:-5436}:5432"
+    # Host directory, so data survives container removal
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scraper_manager"]
+      interval: 5s
+      timeout: 5s
+      retries: 5

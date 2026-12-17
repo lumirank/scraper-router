@@ -1,0 +1,17 @@
+.venv/
+.env
+.env.production
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+.idea/
+.vscode/
+
+# Postgres bind mount data directory
+scraper_manager/data/
+*.egg-info/
+
+# worker_shell status file
+worker_shell/.state/

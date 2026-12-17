@@ -1,0 +1,42 @@
+<!-- All-time calls per server; a click opens the row's counts under it -->
+<section class="card card-table" x-show="ready && $store.counts.servers.length > 0">
+  <div class="card-head">
+    <h2>Calls by server, all time</h2>
+    <p>A call counts under the last server it ran on. Click a row for its counts.</p>
+  </div>
+  <div class="table-scroll">
+    <table class="table w-640">
+      <colgroup><col class="c-40" /><col class="c-15" /><col class="c-15" /><col class="c-30" /></colgroup>
+      <thead>
+        <tr><th scope="col">Server</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Running now</th><th scope="col">Succeeded</th></tr>
+      </thead>
+      <template x-for="row in $store.counts.servers" :key="$store.counts.serverKey(row)">
+        <tbody>
+          <tr class="row-click" :class="rowOpen === $store.counts.serverKey(row) && 'row-open'" x-clickable :aria-expanded="rowOpen === $store.counts.serverKey(row)" x-on:click="toggleRow($store.counts.serverKey(row))">
+            <td><span x-trunc="$store.counts.serverName(row)"></span></td>
+            <td class="num" x-text="$fmt.number(row.total)"></td>
+            <td class="num" x-text="$fmt.number(row.running)"></td>
+            <td>
+              <div class="meter-row">
+                <div class="meter meter-ok"><span :style="'width:' + $fmt.successPct(row) + '%'"></span></div>
+                <span x-text="$fmt.success(row)"></span>
+              </div>
+            </td>
+          </tr>
+          <template x-if="rowOpen === $store.counts.serverKey(row)">
+            <tr class="details-row">
+              <td colspan="4">
+                <div class="panel">
+                  <strong x-text="$store.counts.serverName(row) + ', all time'"></strong>
+                  <template x-for="counts in [row]" :key="$store.counts.serverKey(row)">
+                    <div data-partial="partials/count_chips.html"></div>
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </template>
+    </table>
+  </div>
+</section>

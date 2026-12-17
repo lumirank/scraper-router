@@ -1,0 +1,60 @@
+# Runs worker_shell from the published image, without a repo checkout.
+# Copy to docker-compose.yml on the host; put WORKER_API_KEY in .env beside it.
+
+name: worker_shell_worker
+
+services:
+  worker:
+    image: ghcr.io/lumirank/worker-shell:latest
+    container_name: worker-shell
+    # Exit after worker_restart or config_set restart; Docker starts it again.
+    restart: unless-stopped
+    # Host network: FIRECRAWL_URL=http://localhost:3002 reaches the Firecrawl API.
+    network_mode: host
+    # Copies .env.example to /app/.env when missing, then runs the image entrypoint.
+    # Images from this commit on do the copy themselves; this line keeps older tags working.
+    entrypoint: ["sh", "-c", "[ -f /app/.env ] || cp /app/.env.example /app/.env; exec /app/docker-entrypoint.sh \"$$@\"", "--"]
+    command: ["worker-shell", "run"]
+    # Settings; these override /app/.env inside the container.
+    environment:
+      # Server websocket endpoint; .env can override it
+      SERVER_WS_URL: ${SERVER_WS_URL:-ws://127.0.0.1:8060/ws/worker}
+      # Worker API key issued from the dashboard, from .env
+      WORKER_API_KEY: ${WORKER_API_KEY:?set WORKER_API_KEY in .env}
+      # Worker name shown on the dashboard; empty uses the hostname
+      WORKER_ID: ${WORKER_ID:-}
+
+      # The keys below match the image defaults; .env beside this file can override each.
+      # Local Firecrawl API, started by the worker
+      FIRECRAWL_URL: ${FIRECRAWL_URL:-http://localhost:3002}
+      # Empty when Firecrawl runs with USE_DB_AUTHENTICATION=false
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      FIRECRAWL_SCRAPE_PATH: ${FIRECRAWL_SCRAPE_PATH:-/v2/scrape}
+      FIRECRAWL_MAP_PATH: ${FIRECRAWL_MAP_PATH:-/v2/map}
+      FIRECRAWL_TIMEOUT_SECONDS: ${FIRECRAWL_TIMEOUT_SECONDS:-300}
+
+      # Max jobs waiting in the in-memory queue
+      QUEUE_CAPACITY: ${QUEUE_CAPACITY:-4}
+      # Jobs sent to Firecrawl at once
+      QUEUE_CONCURRENCY: ${QUEUE_CONCURRENCY:-4}
+
+      RECONNECT_MIN_SECONDS: ${RECONNECT_MIN_SECONDS:-1}
+      RECONNECT_MAX_SECONDS: ${RECONNECT_MAX_SECONDS:-60}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+      # Firecrawl compose: host port for the Firecrawl API, bound to 127.0.0.1
+      FIRECRAWL_PORT: ${FIRECRAWL_PORT:-3002}
+      # Firecrawl compose: API image tag
+      FIRECRAWL_TAG: ${FIRECRAWL_TAG:-2.11.895}
+      # Firecrawl compose: playwright-service image, pinned by digest
+      FIRECRAWL_PLAYWRIGHT_IMAGE: ${FIRECRAWL_PLAYWRIGHT_IMAGE:-ghcr.io/firecrawl/playwright-service@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d}
+      # Firecrawl compose: nuq-postgres image, pinned by digest
+      FIRECRAWL_POSTGRES_IMAGE: ${FIRECRAWL_POSTGRES_IMAGE:-ghcr.io/firecrawl/nuq-postgres@sha256:ee267d9b736b15939c8306029d138ec98b38896bcdfb62f7aaa54f5118b61426}
+    volumes:
+      # Docker socket: root access to the host Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

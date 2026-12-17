@@ -1,0 +1,37 @@
+<!-- Side menu from 1024px; below it, a top bar whose burger slides the menu in -->
+<aside class="side" :class="$store.app.menuOpen && 'is-open'">
+  <div class="brand">
+    <span class="brand-mark" x-icon="'brand'"></span>
+    <div class="brand-text">
+      <span class="brand-name">Scraper Router</span>
+      <span class="brand-sub">Dashboard</span>
+    </div>
+  </div>
+  <button type="button" class="menu-btn" aria-controls="main-menu" :aria-expanded="$store.app.menuOpen" x-on:click="$store.app.toggleMenu()">
+    <span class="burger"></span>
+    <span class="sr-only" x-text="$store.app.menuOpen ? 'Close menu' : 'Open menu'"></span>
+  </button>
+  <div class="drawer" id="main-menu">
+    <nav class="nav" aria-label="Main">
+      <template x-for="group in $store.app.nav" :key="group.group">
+        <div class="nav-section">
+          <span class="nav-group" x-text="group.group"></span>
+          <template x-for="link in group.links" :key="link.page">
+            <a class="nav-link" :href="'#/' + link.page" :aria-current="$store.app.page === link.page ? 'page' : null" x-on:click="$store.app.menuOpen = false">
+              <span x-icon="link.icon"></span>
+              <span x-text="link.label"></span>
+            </a>
+          </template>
+        </div>
+      </template>
+    </nav>
+    <div class="side-foot">
+      <span class="avatar" x-text="$store.app.user.charAt(0)"></span>
+      <div class="who">
+        <strong x-trunc="$store.app.user"></strong>
+        <span>Signed in</span>
+      </div>
+      <button type="button" class="icon-btn" aria-label="Sign out" title="Sign out" x-on:click="$store.app.signOut()" x-icon="'signout'"></button>
+    </div>
+  </div>
+</aside>

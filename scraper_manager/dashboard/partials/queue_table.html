@@ -1,0 +1,42 @@
+<!-- Jobs waiting for a worker, with send and cancel actions -->
+<section class="card card-table" x-show="ready">
+  <div class="card-head">
+    <h2>Queue <span class="head-note" x-text="queuedJobs().length + ' waiting for a worker'"></span></h2>
+  </div>
+  <div class="empty" x-show="queuedJobs().length === 0">
+    <span class="empty-icon" x-icon.22="'list'"></span>
+    <p>No job waits for a worker.</p>
+  </div>
+  <div class="table-scroll" x-show="queuedJobs().length > 0">
+    <table class="table w-1000">
+      <colgroup><col class="c-26" /><col class="c-8" /><col class="c-12" /><col class="c-8" /><col class="c-12" /><col class="c-10" /><col class="c-24" /></colgroup>
+      <thead>
+        <tr><th scope="col">URL or query</th><th scope="col">Type</th><th scope="col">Client</th><th scope="col">Waiting</th><th scope="col">Failed workers</th><th scope="col">Sent to</th><th scope="col" class="num">Actions</th></tr>
+      </thead>
+      <tbody>
+        <template x-for="j in queuedJobs()" :key="j.id">
+          <tr>
+            <td><span class="mono" x-url="j.target"></span></td>
+            <td><span class="tag" x-badge="['type', j.operation]"></span></td>
+            <td><span x-trunc="j.client"></span></td>
+            <td x-text="$fmt.duration(j.age_seconds)"></td>
+            <td class="danger-text"><span x-trunc="j.failed_worker_names.join(', ')"></span></td>
+            <td><span x-trunc="j.sent_to || ''"></span></td>
+            <td>
+              <div class="btn-group btn-group-end">
+                <select class="select select-sm" aria-label="Send to server" title="Run it on this server next" :disabled="usableWorkers().length === 0" x-on:change="sendToWorker(j, $event.target)">
+                  <option value="">Send to server...</option>
+                  <template x-for="w in usableWorkers()" :key="w.id">
+                    <option :value="w.id" x-text="w.name + ' (' + w.status + ')'"></option>
+                  </template>
+                </select>
+                <button type="button" class="btn btn-sm" title="Run it on the Firecrawl API key pool now" x-on:click="jobAction(j, 'send-to-cloud')">Send to cloud</button>
+                <button type="button" class="btn btn-sm btn-danger" title="The client gets 503 job_cancelled" x-on:click="jobAction(j, 'cancel')">Cancel</button>
+              </div>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+</section>

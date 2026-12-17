@@ -1,0 +1,23 @@
+# scraper_manager server; deploy.sh installs it to /etc/systemd/system.
+# deploy.sh replaces /opt/scraper_manager with DEPLOY_DIR.
+[Unit]
+Description=scraper_manager: scrape job API, Firecrawl key pool, worker websocket
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/scraper_manager
+Environment=PYTHONUNBUFFERED=1
+# Starts Postgres and waits for its healthcheck, then migrates.
+ExecStartPre=/usr/bin/docker compose up -d --wait --wait-timeout 120
+ExecStartPre=/opt/scraper_manager/.venv/bin/alembic upgrade head
+ExecStart=/opt/scraper_manager/.venv/bin/python main.py --serve
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

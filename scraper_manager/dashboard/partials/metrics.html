@@ -1,0 +1,39 @@
+<!-- Metrics page: time window, tiles, running calls, charts, calls by status -->
+<template x-if="$store.app.page === 'metrics'">
+  <section class="page" x-data="metricsPage">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>Metrics</h1>
+        <div class="page-actions">
+          <div class="segmented" role="group" aria-label="Time window">
+            <template x-for="range in ranges" :key="range.minutes">
+              <button type="button" :aria-pressed="minutes === range.minutes" x-on:click="setRange(range.minutes)" x-text="range.label"></button>
+            </template>
+          </div>
+          <button type="button" class="btn" :disabled="loading" x-on:click="refresh()">Refresh</button>
+        </div>
+      </div>
+      <p class="page-about">Running calls, counts, and charts for the chosen window.</p>
+    </header>
+    <p class="muted" x-show="updatedAt" x-text="'Running calls refresh every 2.5s, stats every 10s. Updated ' + (updatedAt ? updatedAt.toLocaleTimeString() : '')"></p>
+
+    <template x-if="stats">
+      <section class="grid-tiles" aria-label="Totals">
+        <div class="card tile"><span class="tile-label">Running now</span><span class="tile-value" x-text="$fmt.count(stats.running)"></span></div>
+        <div class="card tile"><span class="tile-label">Queued now</span><span class="tile-value" x-text="$fmt.count(stats.queued)"></span></div>
+        <div class="card tile"><span class="tile-label">Processed</span><span class="tile-value" x-text="$fmt.count(stats.processed)"></span></div>
+        <div class="card tile tile-good"><span class="tile-label">Passed</span><span class="tile-value" x-text="$fmt.count(stats.passed)"></span><span class="tile-sub" x-text="pctOfProcessed(stats.passed)"></span></div>
+        <div class="card tile tile-bad"><span class="tile-label">Failed</span><span class="tile-value" x-text="$fmt.count(stats.failed)"></span><span class="tile-sub" x-text="pctOfProcessed(stats.failed)"></span></div>
+        <div class="card tile"><span class="tile-label">By workers</span><span class="tile-value" x-text="$fmt.count(stats.served_by.worker.passed + stats.served_by.worker.failed)"></span></div>
+        <div class="card tile"><span class="tile-label">By Firecrawl API</span><span class="tile-value" x-text="$fmt.count(stats.served_by.firecrawl_api.passed + stats.served_by.firecrawl_api.failed)"></span></div>
+        <div class="card tile"><span class="tile-label">Retries</span><span class="tile-value" x-text="$fmt.count(stats.retries)"></span><span class="tile-sub" x-text="$fmt.plural(stats.retried_calls, 'call') + ' retried'"></span></div>
+        <div class="card tile"><span class="tile-label">Avg queue wait</span><span class="tile-value" x-text="$fmt.ms(stats.queued_ms_avg)"></span><span class="tile-sub" x-text="'p95 ' + $fmt.ms(stats.queued_ms_p95)"></span></div>
+        <div class="card tile"><span class="tile-label">Avg duration</span><span class="tile-value" x-text="$fmt.ms(stats.duration_ms_avg)"></span><span class="tile-sub" x-text="'p95 ' + $fmt.ms(stats.duration_ms_p95)"></span></div>
+      </section>
+    </template>
+
+    <div data-partial="partials/metrics_running.html"></div>
+    <div data-partial="partials/metrics_charts.html"></div>
+    <div data-partial="partials/metrics_status.html"></div>
+  </section>
+</template>

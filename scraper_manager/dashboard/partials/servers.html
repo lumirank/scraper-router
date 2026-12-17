@@ -1,0 +1,49 @@
+<!-- Servers page: summary, worker cards, queue, calls by server -->
+<template x-if="$store.app.page === 'servers'">
+  <section class="page" x-data="serversPage">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>Servers</h1>
+        <div class="page-actions">
+          <span class="live">Live, every 2.5s</span>
+          <button type="button" class="btn" :disabled="loading" x-on:click="refresh()">Refresh</button>
+        </div>
+      </div>
+      <p class="page-about">Self-hosted workers, their running jobs, and the queue.</p>
+    </header>
+
+    <section class="grid-summary" aria-label="Summary" x-show="ready">
+      <div class="card tile">
+        <span class="tile-label">Workers online</span>
+        <span class="tile-value"><span x-text="onlineCount()"></span> <small x-text="'of ' + workers.length"></small></span>
+      </div>
+      <div class="card tile">
+        <span class="tile-label">Jobs running</span>
+        <span class="tile-value"><span x-text="slotsUsed()"></span> <small x-text="'of ' + slotsTotal() + ' slots'"></small></span>
+      </div>
+      <div class="card tile">
+        <span class="tile-label">Queue</span>
+        <span class="tile-value"><span x-text="queuedJobs().length"></span> <small>waiting</small></span>
+      </div>
+      <div class="card tile">
+        <span class="tile-label">Succeeded, all time</span>
+        <span class="tile-value"><span x-text="$fmt.success(allCounts()) || 'none'"></span> <small x-text="$fmt.plural(allCounts().total, 'call')"></small></span>
+      </div>
+    </section>
+
+    <div class="card" x-show="!ready">
+      <div class="empty" x-show="!ready"><p class="muted">Loading...</p></div>
+    </div>
+
+    <div class="card" x-show="ready && workers.length === 0">
+      <div class="empty">
+        <span class="empty-icon" x-icon.22="'server'"></span>
+        <p>No worker has connected yet. Run worker_shell with a worker access key.</p>
+      </div>
+    </div>
+
+    <div data-partial="partials/worker_cards.html"></div>
+    <div data-partial="partials/queue_table.html"></div>
+    <div data-partial="partials/server_counts.html"></div>
+  </section>
+</template>

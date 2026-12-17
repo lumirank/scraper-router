@@ -1,0 +1,290 @@
+/* Buttons, inputs, fields, search box, tabs, and the time window switch. */
+
+.btn {
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-input);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.btn:hover {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.btn-primary:hover {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--surface);
+}
+
+.btn-danger {
+  border-color: var(--danger-button);
+  color: var(--danger);
+}
+
+.btn-danger:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.btn-sm {
+  height: var(--control-small);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.btn-md {
+  height: 36px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.btn-full {
+  width: 100%;
+  height: var(--touch);
+  font-size: 15px;
+}
+
+/* Square icon button: show or hide a key, copy a key */
+.icon-btn {
+  width: var(--control-small);
+  height: var(--control-small);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.icon-btn[aria-pressed='true'] {
+  color: var(--accent-strong);
+}
+
+.input,
+.select {
+  height: 38px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-input);
+  padding: 0 var(--space-3);
+  font-size: var(--text-base);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.input-lg {
+  height: var(--touch);
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+.select-sm {
+  height: var(--control-small);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  padding: 0 var(--space-2);
+}
+
+/* Label above its input */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-2);
+  min-width: 0;
+}
+
+.field-lg {
+  font-size: var(--text-base);
+}
+
+.field-grow {
+  flex: 1 1 240px;
+}
+
+.field-grow-2 {
+  flex: 2 1 260px;
+}
+
+/* A row of fields and buttons that wraps */
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+.btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.btn-group-end {
+  justify-content: flex-end;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-input);
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  color: var(--faint);
+  flex: 0 1 280px;
+}
+
+.search input {
+  border: none;
+  outline: none;
+  font-size: var(--text-base);
+  flex: 1;
+  min-width: 0;
+  background: none;
+  color: var(--text);
+}
+
+.search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Underlined tabs: client and worker keys */
+/* Base line as a shadow: the active tab's border paints over it, no overflow */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  box-shadow: inset 0 -1px 0 var(--border);
+  overflow-x: auto;
+}
+
+.tab {
+  height: var(--touch);
+  padding: 0 var(--space-4);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-base);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+/* Joined buttons: the Metrics time window */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.segmented button {
+  height: 38px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-right: 1px solid var(--border-soft);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented button:last-child {
+  border-right: none;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* Toggle switch on a checkbox */
+.switch {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--border-input);
+  position: relative;
+  cursor: pointer;
+  margin: 0;
+  flex: none;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: left 0.15s;
+}
+
+.switch:checked {
+  background: var(--accent);
+}
+
+.switch:checked::after {
+  left: 18px;
+}
+
+.switch-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--muted);
+  cursor: pointer;
+}

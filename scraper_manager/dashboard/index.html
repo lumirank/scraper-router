@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Scraper Router</title>
+<meta name="theme-color" content="#3048C4" />
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
+<link rel="stylesheet" href="css/tokens.css" />
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/layout.css" />
+<link rel="stylesheet" href="css/page.css" />
+<link rel="stylesheet" href="css/controls.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/feedback.css" />
+<link rel="stylesheet" href="css/modal.css" />
+<link rel="stylesheet" href="css/tables.css" />
+<link rel="stylesheet" href="css/widgets.css" />
+<link rel="stylesheet" href="css/charts.css" />
+<script type="module" src="js/main.js"></script>
+<!-- Preloads: every module, partial, and Alpine start at once, not 1 import or partial level at a time -->
+<link rel="modulepreload" href="js/api.js" />
+<link rel="modulepreload" href="js/components/call_opener.js" />
+<link rel="modulepreload" href="js/components/key_tools.js" />
+<link rel="modulepreload" href="js/directives/badge.js" />
+<link rel="modulepreload" href="js/directives/clickable.js" />
+<link rel="modulepreload" href="js/directives/icon.js" />
+<link rel="modulepreload" href="js/directives/text.js" />
+<link rel="modulepreload" href="js/lib/calls.js" />
+<link rel="modulepreload" href="js/lib/chart.js" />
+<link rel="modulepreload" href="js/lib/clipboard.js" />
+<link rel="modulepreload" href="js/lib/format.js" />
+<link rel="modulepreload" href="js/lib/icons.js" />
+<link rel="modulepreload" href="js/lib/poll.js" />
+<link rel="modulepreload" href="js/lib/status.js" />
+<link rel="modulepreload" href="js/lib/workers.js" />
+<link rel="modulepreload" href="js/pages/access_keys.js" />
+<link rel="modulepreload" href="js/pages/calls.js" />
+<link rel="modulepreload" href="js/pages/docs.js" />
+<link rel="modulepreload" href="js/pages/firecrawl_keys.js" />
+<link rel="modulepreload" href="js/pages/metrics.js" />
+<link rel="modulepreload" href="js/pages/server_window.js" />
+<link rel="modulepreload" href="js/pages/servers.js" />
+<link rel="modulepreload" href="js/pages/sign_in.js" />
+<link rel="modulepreload" href="js/partials.js" />
+<link rel="modulepreload" href="js/stores/app.js" />
+<link rel="modulepreload" href="js/stores/counts.js" />
+<link rel="modulepreload" href="js/stores/toasts.js" />
+<link rel="preload" href="partials/access_keys.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/call_details.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/calls.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/calls_filters.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/count_chips.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/docs.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/error_line.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/firecrawl_key_details.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/firecrawl_keys.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/metrics.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/metrics_charts.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/metrics_running.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/metrics_status.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/nav.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/queue_table.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/server_calls.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/server_counts.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/server_health.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/server_window.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/servers.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/sign_in.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/toast.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/worker_cards.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="alpine.min.js" as="script" />
+</head>
+<!-- Page shell only: js/partials.js fills each data-partial slot from partials/ -->
+<body x-data>
+  <!-- Shows from the first paint until the session check answers; Alpine hides it -->
+  <div class="boot" role="status" x-show="!$store.app.checked">
+    <img src="favicon.svg" alt="" width="40" height="40" />
+    <p>Loading...</p>
+  </div>
+
+  <div data-partial="partials/sign_in.html"></div>
+
+  <template x-if="$store.app.user">
+    <div class="shell">
+      <div data-partial="partials/nav.html"></div>
+      <main class="main">
+        <div data-partial="partials/error_line.html"></div>
+        <div data-partial="partials/servers.html"></div>
+        <div data-partial="partials/metrics.html"></div>
+        <div data-partial="partials/calls.html"></div>
+        <div data-partial="partials/access_keys.html"></div>
+        <div data-partial="partials/firecrawl_keys.html"></div>
+        <div data-partial="partials/docs.html"></div>
+      </main>
+    </div>
+  </template>
+
+  <div data-partial="partials/server_window.html"></div>
+  <div data-partial="partials/toast.html"></div>
+</body>
+</html>

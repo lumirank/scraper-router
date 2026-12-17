@@ -1,0 +1,108 @@
+/* Messages, empty and loading states, and the toast. */
+
+/* Messages */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-lg);
+  padding: 14px var(--space-4);
+  color: var(--danger);
+  font-size: var(--text-base);
+}
+
+.note-bad {
+  font-size: var(--text-md);
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-3);
+}
+
+/* Nothing to list: a round icon and 1 line */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+}
+
+.empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--neutral-bg);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty p {
+  font-size: var(--text-base);
+  color: var(--text-2);
+  max-width: 300px;
+}
+
+.empty-inline {
+  font-size: var(--text-md);
+  color: var(--faint);
+}
+
+.toast {
+  position: fixed;
+  bottom: var(--space-6);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--toast-bg);
+  color: var(--surface);
+  border-radius: 10px;
+  padding: 10px var(--space-4);
+  font-size: var(--text-base);
+  font-weight: 500;
+  box-shadow: var(--shadow-toast);
+}
+
+.toast::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--toast-dot-ok);
+}
+
+.toast-muted::before {
+  background: var(--toast-dot-muted);
+}
+
+.toast-bad {
+  background: var(--toast-bad);
+}
+
+.toast-bad::before {
+  background: var(--toast-dot-bad);
+}
+
+/* Loading screen in index.html: shows before any script runs */
+.boot {
+  position: fixed;
+  inset: 0;
+  /* Above the menu 20, the server window 50, and the toast 60 */
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--text-base);
+}

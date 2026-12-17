@@ -1,0 +1,24 @@
+# Runs worker_shell in a container: docker compose -f compose.worker.yml up -d
+# Firecrawl stays in docker-compose.yml; the worker starts it through the host Docker socket.
+
+name: worker_shell_worker
+
+services:
+  worker:
+    build: .
+    image: worker-shell:latest
+    container_name: worker-shell
+    # Exit after worker_restart or config_set restart; Docker starts it again.
+    restart: unless-stopped
+    # Host network: FIRECRAWL_URL=http://localhost:3002 reaches the Firecrawl API.
+    network_mode: host
+    volumes:
+      # Docker socket: root access to the host Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Settings file; config_set writes it in place. Create it first: cp .env.example .env
+      - ./.env:/app/.env
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

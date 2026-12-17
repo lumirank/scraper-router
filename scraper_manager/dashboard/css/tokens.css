@@ -1,0 +1,157 @@
+/* Design tokens: every colour, size, and font the dashboard uses. */
+/* Markup and other CSS files name these variables, never a raw value. */
+
+/* Inter and JetBrains Mono load from Google Fonts in index.html */
+
+:root {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Surfaces and text */
+  --bg: #F5F6F8;
+  --surface: #FFFFFF;
+  --surface-soft: #F9FAFB;
+  --surface-faint: #FCFCFD;
+  --border: #E4E7EC;
+  --border-soft: #EAECF0;
+  --border-input: #D0D5DD;
+  --text: #101828;
+  --text-2: #344054;
+  --muted: #475467;
+  --faint: #667085;
+  --hover: #F2F4F7;
+
+  /* Brand */
+  --accent: #3048C4;
+  --accent-strong: #2A3FA8;
+  --accent-soft: #EEF1FD;
+  --live: #12B76A;
+
+  /* Messages */
+  --danger: #B42318;
+  --danger-bg: #FEF3F2;
+  --danger-border: #FECDCA;
+  --danger-button: #FDA29B;
+  --toast-bg: #101828;
+  --toast-bad: #912018;
+  --toast-dot-ok: #32D583;
+  --toast-dot-muted: #98A2B3;
+  --toast-dot-bad: #FDA29B;
+
+  /* Code blocks */
+  --code-bg: #0F1728;
+  --code-fg: #E4E7EC;
+
+  /* Badge tones: background, then text */
+  --green-bg: #D1FADF;
+  --green-fg: #05603A;
+  --red-bg: #FECDCA;
+  --red-fg: #912018;
+  --blue-bg: #D9E8FF;
+  --blue-fg: #1849A9;
+  --gray-bg: #EAECF0;
+  --gray-fg: #344054;
+  --amber-bg: #FEDF89;
+  --amber-fg: #93370D;
+  --api-bg: #FEF0C7;
+  --api-fg: #93370D;
+  --neutral-bg: #F2F4F7;
+  --neutral-fg: #344054;
+  --env-bg: #E0EAFF;
+  --env-fg: #3538CD;
+
+  /* Call types */
+  --scrape-bg: #D5F5F0;
+  --scrape-fg: #0F6B5F;
+  --map-bg: #EDE7FF;
+  --map-fg: #5B32B4;
+  --search-bg: #FCE7F6;
+  --search-fg: #A1176C;
+  --crawl-bg: #FEF3C7;
+  --crawl-fg: #92400E;
+
+  /* Row tints by status */
+  --row-running: #F3F7FF;
+  --row-failed: #FFF5F4;
+  --row-failed-open: #FEE4E2;
+  --row-completed: #F6FEF9;
+  --row-completed-open: #DCFAE6;
+  --row-queued: #F9FAFB;
+  --row-selected: #EEF1FD;
+  --row-amber: #FFFCF5;
+  --row-amber-open: #FEF0C7;
+
+  /* Details panels under an open row: background, then border */
+  --panel-green-bg: #F6FEF9;
+  --panel-green-line: #ABEFC6;
+  --panel-blue-bg: #F5F9FF;
+  --panel-blue-line: #B2CCFF;
+  --panel-red-bg: #FFFBFA;
+  --panel-red-line: #FECDCA;
+  --panel-amber-bg: #FFFCF5;
+  --panel-amber-line: #FEDF89;
+  --panel-accent-bg: #F8F9FF;
+  --panel-accent-line: #C7D1F7;
+
+  /* Try list items: background, then border */
+  --try-red-bg: #FEF3F2;
+  --try-red-line: #FECDCA;
+  --try-amber-bg: #FFFAEB;
+  --try-amber-line: #FEDF89;
+  --try-green-bg: #ECFDF3;
+  --try-green-line: #ABEFC6;
+  --try-blue-bg: #EFF4FF;
+  --try-blue-line: #B2CCFF;
+
+  /* Chart series */
+  --chart-passed: #067647;
+  --chart-failed: #F04438;
+  --chart-worker: #7A5AF8;
+  --chart-self-hosted: #0E9384;
+  --chart-firecrawl-api: #DC6803;
+  --chart-none: #98A2B3;
+  --chart-queue: #2E90FA;
+  --chart-process: #EF6820;
+  --chart-grid: #EAECF0;
+  --meter-low: #F79009;
+  --meter-ok: #12B76A;
+
+  /* Overlay */
+  --overlay: rgba(16, 24, 40, 0.55);
+  --shadow-modal: 0 20px 48px rgba(16, 24, 40, 0.25);
+  --shadow-toast: 0 8px 20px rgba(16, 24, 40, 0.18);
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+
+  /* Text sizes */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 24px;
+
+  /* Layout */
+  --menu-min: 200px;
+  --menu-max: 320px;
+  --header-height: 65px;
+  --control-height: 40px;
+  --control-small: 32px;
+  --touch: 44px;
+}

@@ -1,0 +1,47 @@
+# Runs scraper_manager from the published image with its own Postgres, without a repo checkout.
+# Copy to docker-compose.yml on the host; put settings from .env.example in .env beside it.
+
+name: scraper_manager
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: scraper_manager_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scraper_manager
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scraper_manager}
+      POSTGRES_DB: scraper_manager
+    # Host directory, so data survives container removal
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scraper_manager"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  server:
+    image: ghcr.io/lumirank/scraper-manager:latest
+    container_name: scraper_manager_server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Every .env key reaches the server; environment: below wins over it.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Postgres service above; POSTGRES_PASSWORD in .env sets both sides
+      DB_URL: postgresql+psycopg://scraper_manager:${POSTGRES_PASSWORD:-scraper_manager}@postgres:5432/scraper_manager
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8060
+    ports:
+      # 127.0.0.1 only; a reverse proxy on the host serves it to the internet
+      - "127.0.0.1:${SERVER_PORT:-8060}:8060"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

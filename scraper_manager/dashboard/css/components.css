@@ -1,0 +1,224 @@
+/* Cards, tiles, badges, meters, and label and value pairs. */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.card-pad {
+  padding: var(--space-5);
+  gap: var(--space-3);
+}
+
+/* A card holding a table: the head above, the table clipped to the corners */
+.card-table {
+  overflow: hidden;
+}
+
+.card-head {
+  padding: 18px var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.card-head h2,
+.card-head h3 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.card-head p {
+  flex: 1 1 100%;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.card-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.head-note {
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.tile {
+  padding: var(--space-4);
+  gap: var(--space-1);
+}
+
+.tile-label {
+  font-size: var(--text-md);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.tile-value {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.tile-value small {
+  font-size: var(--text-lg);
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.tile-sub {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.tile-good .tile-value {
+  color: var(--green-fg);
+}
+
+.tile-bad .tile-value {
+  color: var(--danger);
+}
+
+/* Badges: .pill for states, .tag for call types and sources, .chip for counts */
+.pill,
+.tag,
+.chip {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.pill {
+  font-size: var(--text-sm);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.pill-sm {
+  font-size: var(--text-xs);
+  padding: 1px var(--space-2);
+}
+
+.tag {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.chip {
+  font-size: var(--text-sm);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+}
+
+.tone-green { background: var(--green-bg); color: var(--green-fg); }
+.tone-red { background: var(--red-bg); color: var(--red-fg); }
+.tone-blue { background: var(--blue-bg); color: var(--blue-fg); }
+.tone-gray { background: var(--gray-bg); color: var(--gray-fg); }
+.tone-amber { background: var(--amber-bg); color: var(--amber-fg); }
+.tone-api { background: var(--api-bg); color: var(--api-fg); }
+.tone-neutral { background: var(--neutral-bg); color: var(--neutral-fg); }
+.tone-env { background: var(--env-bg); color: var(--env-fg); }
+.tone-scrape { background: var(--scrape-bg); color: var(--scrape-fg); }
+.tone-map { background: var(--map-bg); color: var(--map-fg); }
+.tone-search { background: var(--search-bg); color: var(--search-fg); }
+.tone-crawl { background: var(--crawl-bg); color: var(--crawl-fg); }
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Thin progress bar: slots in use, success rate, credits left */
+.meter {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.meter-thin {
+  height: 4px;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.meter-ok > span {
+  background: var(--meter-ok);
+}
+
+.meter-low > span {
+  background: var(--meter-low);
+}
+
+.meter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.meter-row > .meter {
+  flex: 1;
+}
+
+/* Label and value pairs: .facts in 2 columns, .fact-grid as tiles */
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-md);
+}
+
+.facts dt,
+.fact-grid dt {
+  color: var(--muted);
+}
+
+.fact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px var(--space-5);
+  font-size: var(--text-md);
+}
+
+.fact-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fact-grid dt {
+  font-size: var(--text-sm);
+}
+
+.fact-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px var(--space-4);
+}

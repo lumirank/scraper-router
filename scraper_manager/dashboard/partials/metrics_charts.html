@@ -1,0 +1,97 @@
+<!-- 3 column charts per time bucket, then passed and failed bars per server and worker -->
+<template x-if="stats">
+  <section class="grid-charts" aria-label="Charts">
+    <template x-for="chartDef in charts" :key="chartDef.id">
+      <div class="card card-pad">
+        <div class="chart-head">
+          <h2 x-text="chartDef.title + ', per ' + bucketText()"></h2>
+          <div class="legend">
+            <template x-for="item in chartDef.series" :key="item.key">
+              <span><i class="swatch" :style="'background:' + item.color"></i><span x-text="item.label"></span></span>
+            </template>
+          </div>
+        </div>
+        <p class="chart-tip" :class="hover && hover.chart === chartDef.id && 'chart-tip-on'" x-text="tipText(chartDef)"></p>
+        <div class="plot-wrap">
+          <div class="plot" role="img" :aria-label="chartDef.title">
+            <template x-for="value in axisOf(chartDef).ticks" :key="value">
+              <div class="grid-line" :style="'bottom:' + (value / axisOf(chartDef).max) * 100 + '%'"><span x-text="$fmt.tick(value, chartDef.time)"></span></div>
+            </template>
+            <div class="cols" x-on:mouseleave="hover = null">
+              <template x-for="(bucket, index) in stats.series" :key="bucket.start">
+                <div class="col" :class="isHover(chartDef.id, index) && 'col-on'" x-on:mouseenter="hover = { chart: chartDef.id, index }" x-on:click="hover = { chart: chartDef.id, index }">
+                  <template x-for="seg in segments(bucket, chartDef)" :key="seg.key">
+                    <div class="seg" :class="seg.top && 'seg-top'" :style="'height:' + seg.pct + '%;background:' + seg.color"></div>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </div>
+          <div class="x-labels">
+            <template x-for="(bucket, index) in stats.series" :key="bucket.start">
+              <span x-text="xLabel(bucket, index)"></span>
+            </template>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <div class="card card-pad">
+      <div class="chart-head">
+        <h2>Totals by server</h2>
+        <div class="legend">
+          <template x-for="item in outcomeSeries" :key="item.key">
+            <span><i class="swatch" :style="'background:' + item.color"></i><span x-text="item.label"></span></span>
+          </template>
+        </div>
+      </div>
+      <p class="chart-tip" :class="hover && hover.chart === 'servers' && 'chart-tip-on'" x-text="serverTipText()"></p>
+      <div class="empty" x-show="serverRows().length === 0">
+        <span class="empty-icon" x-icon.22="'chart'"></span>
+        <p>No call in this window.</p>
+      </div>
+      <div class="bars" x-on:mouseleave="hover = null">
+        <template x-for="(row, index) in serverRows()" :key="row.key">
+          <div class="bar-row" :class="isHover('servers', index) && 'bar-row-on'" x-on:mouseenter="hover = { chart: 'servers', index }" x-on:click="hover = { chart: 'servers', index }">
+            <span class="bar-name" x-trunc="row.label"></span>
+            <div class="bar-track">
+              <template x-for="part in barParts(row, serverRows())" :key="part.key">
+                <div class="bar-part" :style="'width:' + part.pct + '%;background:' + part.color"></div>
+              </template>
+            </div>
+            <span class="bar-total" x-text="$fmt.count(row.passed + row.failed)"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <div class="card card-pad">
+      <div class="chart-head">
+        <h2>Worker tries</h2>
+        <div class="legend">
+          <template x-for="item in outcomeSeries" :key="item.key">
+            <span><i class="swatch" :style="'background:' + item.color"></i><span x-text="item.label"></span></span>
+          </template>
+        </div>
+      </div>
+      <p class="chart-tip" :class="hover && hover.chart === 'workers' && 'chart-tip-on'" x-text="workerTipText()"></p>
+      <div class="empty" x-show="stats.workers.length === 0">
+        <span class="empty-icon" x-icon.22="'chart'"></span>
+        <p>No worker tried a call in this window.</p>
+      </div>
+      <div class="bars" x-on:mouseleave="hover = null">
+        <template x-for="(row, index) in stats.workers" :key="row.name">
+          <div class="bar-row" :class="isHover('workers', index) && 'bar-row-on'" x-on:mouseenter="hover = { chart: 'workers', index }" x-on:click="hover = { chart: 'workers', index }">
+            <span class="bar-name" x-trunc="row.name"></span>
+            <div class="bar-track">
+              <template x-for="part in barParts(row, stats.workers)" :key="part.key">
+                <div class="bar-part" :style="'width:' + part.pct + '%;background:' + part.color"></div>
+              </template>
+            </div>
+            <span class="bar-total" x-text="$fmt.count(row.passed + row.failed)"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+</template>

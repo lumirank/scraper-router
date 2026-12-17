@@ -1,0 +1,38 @@
+<!-- The worker's latest calls; a click opens the call's details under its row -->
+<div class="block">
+  <h3>Recent calls on this server <span class="head-note">last 20, including ones it failed</span></h3>
+  <div class="table-boxed table-scroll" x-show="calls.length > 0">
+    <table class="table w-760">
+      <colgroup><col class="c-20" /><col class="c-9" /><col class="c-31" /><col class="c-14" /><col class="c-14" /><col class="c-12" /></colgroup>
+      <thead>
+        <tr><th scope="col">Started</th><th scope="col">Type</th><th scope="col">URL or query</th><th scope="col">Served by</th><th scope="col">Status</th><th scope="col" class="num">Duration</th></tr>
+      </thead>
+      <template x-for="c in calls" :key="c.id">
+        <tbody>
+          <tr class="row-click" :class="$status.callRow(c, isOpen(c))" x-clickable :aria-expanded="isOpen(c)" x-on:click="openCall(c.id)">
+            <td><span x-trunc="$fmt.when(c.started_at)"></span></td>
+            <td><span class="tag" x-badge="['type', c.operation]"></span></td>
+            <td><span class="mono" x-url="c.url || ''"></span></td>
+            <td><span x-trunc="$call.whereText(c)"></span></td>
+            <td><span class="pill" x-badge="['call', c.status]"></span></td>
+            <td class="num" x-text="$call.timeText(c)"></td>
+          </tr>
+          <template x-if="isOpen(c)">
+            <tr class="details-row">
+              <td colspan="6">
+                <template x-for="call in (detail ? [detail] : [])" :key="call.id">
+                  <div data-partial="partials/call_details.html"></div>
+                </template>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </template>
+    </table>
+  </div>
+  <div class="empty" x-show="loadingCalls"><p class="muted">Loading...</p></div>
+  <div class="empty" x-show="!loadingCalls && calls.length === 0">
+    <span class="empty-icon" x-icon.22="'list'"></span>
+    <p>No call went to this server among the latest calls.</p>
+  </div>
+</div>

@@ -1,0 +1,201 @@
+/* Page header, grids, and the sign in screen. */
+
+/* Page: its header, then its sections */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* Title line with its actions at the right end, on 1 line; the description below */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.page-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.page-title h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Phones: a smaller title and actions keep the line in 1 row */
+@media (max-width: 767px) {
+  .page-title {
+    gap: var(--space-2);
+  }
+
+  .page-title h1 {
+    font-size: var(--text-xl);
+  }
+
+  .page-actions {
+    gap: var(--space-2);
+  }
+
+  .page-actions .btn {
+    height: var(--control-small);
+    padding: 0 var(--space-3);
+    font-size: var(--text-md);
+  }
+
+  .page-actions .segmented button {
+    height: 30px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-md);
+  }
+
+  .page-actions .live {
+    font-size: var(--text-sm);
+  }
+}
+
+.page-about {
+  font-size: var(--text-base);
+  color: var(--muted);
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.live::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live);
+}
+
+.section-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.section-head h2 {
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.section-head p {
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+/* Grids that add columns as the width grows */
+/* 10 tiles: 2 rows of 5; 2 per row on phones */
+.grid-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 767px) {
+  .grid-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 4 tiles: 1 row; 2 per row on phones, so none sits alone */
+.grid-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 767px) {
+  .grid-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--space-4);
+}
+
+.grid-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  gap: var(--space-4);
+}
+
+.grid-wide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  gap: var(--space-4);
+}
+
+.grid-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4);
+}
+
+/* Sign in */
+.gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px var(--space-5);
+}
+
+.gate-box {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.gate-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.gate-head .brand-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-lg);
+}
+
+.gate-head h1 {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.gate-form {
+  padding: var(--space-7);
+  gap: 18px;
+}

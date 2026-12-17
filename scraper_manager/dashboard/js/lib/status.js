@@ -1,0 +1,59 @@
+// 1 colour per value, for every badge, row tint, and details panel.
+// Tones name the .tone-* classes in css/components.css.
+
+const TONES = {
+  call: { queued: 'gray', running: 'blue', completed: 'green', failed: 'red' },
+  type: { scrape: 'scrape', map: 'map', search: 'search', crawl: 'crawl' },
+  worker: {
+    ready: 'green',
+    busy: 'blue',
+    cooldown: 'amber',
+    disabled: 'gray',
+    unhealthy: 'red',
+    offline: 'gray',
+  },
+  // Where a running call is now
+  stage: { queued: 'gray', worker: 'blue', self_hosted: 'blue', firecrawl_api: 'api' },
+  served: { worker: 'neutral', self_hosted: 'neutral', firecrawl_api: 'api', none: 'red' },
+  workerTry: { ok: 'green', rejected: 'red', failed: 'red', timeout: 'red', disconnected: 'red' },
+  keyTry: { replied: 'green', rate_limited: 'amber', out_of_credits: 'amber', error: 'red' },
+  check: { ok: 'green', failed: 'red' },
+  source: { env: 'env', dashboard: 'neutral' },
+  count: {
+    queued: 'gray',
+    running: 'blue',
+    completed: 'green',
+    failed: 'red',
+    total: 'neutral',
+    succeeded: 'neutral',
+  },
+};
+
+// Badge text where the API value reads badly
+const LABELS = {
+  workerTry: { ok: 'replied', rejected: 'refused', timeout: 'timed out' },
+  keyTry: { rate_limited: 'rate limited', out_of_credits: 'out of credits' },
+  served: { self_hosted: 'self-hosted', firecrawl_api: 'Firecrawl API', none: 'nobody replied' },
+  stage: { self_hosted: 'self-hosted', firecrawl_api: 'Firecrawl API' },
+};
+
+export function tone(group, value) {
+  return (TONES[group] && TONES[group][value]) || 'neutral';
+}
+
+export function label(group, value) {
+  return (LABELS[group] && LABELS[group][value]) || value;
+}
+
+// Row tint by call status; an open row takes the stronger shade
+export function callRow(call, isOpen) {
+  return [`row-${call.status}`, isOpen && 'row-open'];
+}
+
+// Details panel tint by call status
+export function callPanel(call) {
+  const panels = { queued: 'panel', running: 'panel-blue', completed: 'panel-green', failed: 'panel-red' };
+  return panels[call.status] || '';
+}
+
+export const status = { tone, label, callRow, callPanel };

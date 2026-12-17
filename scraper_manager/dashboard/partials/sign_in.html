@@ -1,0 +1,20 @@
+<!-- Sign in: shows once the session check finds no signed in user -->
+<section class="gate" x-show="$store.app.checked && !$store.app.user" x-cloak x-data="signInPage">
+  <div class="gate-box">
+    <div class="gate-head">
+      <span class="brand-mark" x-icon.26="'brand'"></span>
+      <h1>Sign in to Scraper Router</h1>
+      <p class="muted">Use the username and password an admin gave you.</p>
+    </div>
+    <form class="card gate-form" x-on:submit.prevent="submit()">
+      <label class="field field-lg">Username
+        <input class="input input-lg" x-model="username" autocomplete="username" required />
+      </label>
+      <label class="field field-lg">Password
+        <input class="input input-lg" type="password" x-model="password" autocomplete="current-password" required />
+      </label>
+      <p class="note-bad" role="alert" x-show="error" x-text="error"></p>
+      <button type="submit" class="btn btn-primary btn-full" :disabled="busy">Sign in</button>
+    </form>
+  </div>
+</section>

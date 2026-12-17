@@ -1,0 +1,95 @@
+<!-- Access keys page: 1 tab per kind, a new key form, and the key list -->
+<template x-if="$store.app.page === 'access'">
+  <section class="page" x-data="accessKeysPage">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>Access keys</h1>
+        <div class="page-actions">
+          <button type="button" class="btn" :disabled="loading" x-on:click="refresh()">Refresh</button>
+        </div>
+      </div>
+      <p class="page-about">Keys for clients that send requests, and for workers that run them.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Key kind">
+      <template x-for="item in kinds" :key="item.kind">
+        <button type="button" class="tab" role="tab" :aria-selected="kind === item.kind" x-on:click="kind = item.kind; rowOpen = null" x-text="item.label + ' (' + keysOf(item.kind).length + ')'"></button>
+      </template>
+    </div>
+
+    <form class="card card-pad" x-on:submit.prevent="create()">
+      <div class="section-head">
+        <h2 x-text="'New ' + kind + ' key'"></h2>
+        <p x-text="info().about"></p>
+      </div>
+      <div class="form-row">
+        <label class="field field-grow">Name
+          <input class="input" x-model="newName" maxlength="100" :placeholder="info().example" required />
+        </label>
+        <button type="submit" class="btn btn-primary" :disabled="!newName.trim()">Generate key</button>
+      </div>
+    </form>
+
+    <section class="card card-table">
+      <div class="card-head">
+        <h2 x-text="info().label"></h2>
+        <label class="search">
+          <span x-icon.16="'search'"></span>
+          <input type="search" class="input" placeholder="Search name or key" aria-label="Search name or key" maxlength="200" x-model="search" x-on:input="searchKeys()" x-on:keydown.enter.prevent="searchKeys(true)" />
+        </label>
+      </div>
+      <div class="empty" x-show="!ready"><p class="muted">Loading...</p></div>
+      <div class="empty" x-show="ready && keysOf(kind).length === 0">
+        <span class="empty-icon" x-icon.22="'key'"></span>
+        <p x-text="search.trim() ? 'No key matches.' : 'No ' + kind + ' keys yet.'"></p>
+      </div>
+      <div class="table-scroll" x-show="keysOf(kind).length > 0">
+        <table class="table w-900">
+          <thead>
+            <tr>
+              <th scope="col" class="c-20">Name</th><th scope="col" class="c-22">Key</th><th scope="col" class="c-8">Enabled</th><th scope="col" class="c-15">Created</th><th scope="col" class="c-15">Last used</th>
+              <th scope="col" class="num c-8" x-show="kind === 'client'">Calls</th><th scope="col" class="c-12" x-show="kind === 'client'">Succeeded</th>
+            </tr>
+          </thead>
+          <template x-for="k in keysOf(kind)" :key="k.id">
+            <tbody>
+              <tr :class="kind === 'client' && ['row-click', rowOpen === k.id && 'row-open']" x-clickable="kind === 'client'" :aria-expanded="kind === 'client' ? rowOpen === k.id : null" x-on:click="kind === 'client' && toggleRow(k.id)">
+                <td><span x-trunc="k.name"></span></td>
+                <td x-on:click.stop>
+                  <div class="key-cell" x-show="k.has_key">
+                    <code class="mono" :class="shown[k.id] && 'key-open'" x-trunc="shown[k.id] || k.key_prefix + '...'"></code>
+                    <button type="button" class="icon-btn" :aria-pressed="Boolean(shown[k.id])" :aria-label="shown[k.id] ? 'Hide key' : 'Show key'" :title="shown[k.id] ? 'Hide key' : 'Show key'" x-on:click="toggleKey(k.id)" x-icon.16="shown[k.id] ? 'eyeOff' : 'eye'"></button>
+                    <button type="button" class="icon-btn" aria-label="Copy key" title="Copy key" x-on:click="copyKey(k.id)" x-icon.16="'copy'"></button>
+                  </div>
+                  <code class="mono muted" x-show="!k.has_key" x-text="k.key_prefix + '... (prefix only)'"></code>
+                </td>
+                <td x-on:click.stop>
+                  <input class="switch" type="checkbox" :aria-label="'Enable ' + k.name" :checked="k.enabled" x-on:change="setEnabled(k, $event.target)" />
+                </td>
+                <td><span x-trunc="$fmt.when(k.created_at)"></span></td>
+                <td><span x-trunc="$fmt.when(k.last_used_at) || 'never'"></span></td>
+                <td class="num" x-show="kind === 'client'" x-text="$fmt.number($store.counts.of('clients', k.id).total)"></td>
+                <td x-show="kind === 'client'" x-text="$fmt.success($store.counts.of('clients', k.id))"></td>
+              </tr>
+              <template x-if="kind === 'client' && rowOpen === k.id">
+                <tr class="details-row">
+                  <td colspan="7">
+                    <div class="panel">
+                      <div class="panel-head">
+                        <h3 class="grow" x-text="'Calls of ' + k.name + ', all time'"></h3>
+                        <button type="button" class="btn btn-md" x-on:click.stop="rowOpen = null">Minimise</button>
+                      </div>
+                      <template x-for="counts in [$store.counts.of('clients', k.id)]" :key="k.id">
+                        <div data-partial="partials/count_chips.html"></div>
+                      </template>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </template>
+        </table>
+      </div>
+    </section>
+  </section>
+</template>

@@ -1,0 +1,51 @@
+<!-- Call filters; Apply runs them, Enter in a text box too -->
+<form class="card card-pad" x-on:submit.prevent="apply()">
+  <div class="form-row">
+    <label class="field">Status
+      <select class="select" x-model="filters.status">
+        <option value="">All</option>
+        <template x-for="value in choices.status" :key="value"><option :value="value" x-text="value"></option></template>
+      </select>
+    </label>
+    <label class="field">Type
+      <select class="select" x-model="filters.operation">
+        <option value="">All</option>
+        <template x-for="value in choices.operation" :key="value"><option :value="value" x-text="value"></option></template>
+      </select>
+    </label>
+    <label class="field">Served by
+      <select class="select" x-model="filters.served_by">
+        <option value="">All</option>
+        <template x-for="item in choices.served_by" :key="item.value"><option :value="item.value" x-text="item.label"></option></template>
+      </select>
+    </label>
+    <label class="field">Client
+      <select class="select" x-model="filters.client">
+        <option value="">All</option>
+        <template x-for="name in clientNames" :key="name"><option :value="name" x-text="name"></option></template>
+      </select>
+    </label>
+    <label class="field">Worker
+      <select class="select" x-model="filters.worker">
+        <option value="">All</option>
+        <template x-for="name in workerNames" :key="name"><option :value="name" x-text="name"></option></template>
+      </select>
+    </label>
+  </div>
+  <div class="form-row">
+    <label class="field field-grow-2">URL or query contains
+      <input class="input" type="search" x-model="filters.q" placeholder="e.g. example.com" />
+    </label>
+    <label class="field field-grow">Started from
+      <input class="input" type="datetime-local" x-model="filters.since" />
+    </label>
+    <label class="field field-grow">Started until
+      <input class="input" type="datetime-local" x-model="filters.until" />
+    </label>
+    <div class="btn-group">
+      <button type="submit" class="btn btn-primary">Apply</button>
+      <button type="button" class="btn" x-on:click="clear()">Clear</button>
+    </div>
+  </div>
+  <p class="muted" x-show="pending()">Changes not applied yet.</p>
+</form>

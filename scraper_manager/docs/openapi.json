@@ -1,0 +1,6092 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Scraper Router API",
+    "description": "Firecrawl through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key; a self-hosted Firecrawl or the Firecrawl API runs the request, and the reply has the same shape either way. Admin routes manage access keys, the Firecrawl key pool, and the call log behind a dashboard login. Guide: docs/api-guide.md.",
+    "version": "1"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8060",
+      "description": "PUBLIC_URL"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "summary": "Check health.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Postgres does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        },
+        "description": "Check that the server and Postgres answer. Needs no login or key."
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in.",
+        "operationId": "login_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong username or password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Check the password and set the `scraper_manager_session` cookie, HttpOnly and\n`SameSite=lax`. The cookie lasts `AUTH_SESSION_TTL_HOURS`. An unknown username and\na wrong password get the same reply."
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign out.",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Success."
+          }
+        },
+        "description": "Delete the session and clear its cookie. Answers 204 without a session too."
+      }
+    },
+    "/admin/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Get the signed in user.",
+        "operationId": "admin_me_admin_me_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "The dashboard calls it to check its session.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/api-keys": {
+      "post": {
+        "tags": [
+          "Access keys"
+        ],
+        "summary": "Create an access key.",
+        "operationId": "admin_create_api_key_admin_api_keys_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The server picks a random unique key and returns it in full.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Access keys"
+        ],
+        "summary": "List access keys.",
+        "operationId": "admin_list_api_keys_admin_api_keys_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text in the name or the full key, any case.",
+              "title": "Q"
+            },
+            "description": "Text in the name or the full key, any case."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKeyOut"
+                  },
+                  "title": "Response Admin List Api Keys Admin Api Keys Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Oldest first, without the full keys. `q` also matches the key prefix.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/api-keys/{key_id}/key": {
+      "get": {
+        "tags": [
+          "Access keys"
+        ],
+        "summary": "Show an access key.",
+        "operationId": "admin_show_api_key_admin_api_keys__key_id__key_get",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            },
+            "description": "The key's id (`id` from the list or create reply)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id, or only the key's prefix is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The full key, sent with `Cache-Control: no-store`.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/api-keys/{key_id}": {
+      "patch": {
+        "tags": [
+          "Access keys"
+        ],
+        "summary": "Enable or disable an access key.",
+        "operationId": "admin_update_api_key_admin_api_keys__key_id__patch",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            },
+            "description": "The key's id (`id` from the list or create reply)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/firecrawl-keys": {
+      "post": {
+        "tags": [
+          "Firecrawl keys"
+        ],
+        "summary": "Add a Firecrawl key.",
+        "operationId": "admin_create_firecrawl_key_admin_firecrawl_keys_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirecrawlKeyCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirecrawlKeyOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The key is already in the pool.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Adds a key to the pool outside `FIRECRAWL_API_KEYS`, then checks its\ncredits; a failed check shows in `credits_error`.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Firecrawl keys"
+        ],
+        "summary": "List Firecrawl keys.",
+        "operationId": "admin_list_firecrawl_keys_admin_firecrawl_keys_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text in the name or the full key, any case.",
+              "title": "Q"
+            },
+            "description": "Text in the name or the full key, any case."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FirecrawlKeyOut"
+                  },
+                  "title": "Response Admin List Firecrawl Keys Admin Firecrawl Keys Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Pool keys with their stats and the last 4 characters of each key.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/firecrawl-keys/check-credits": {
+      "post": {
+        "tags": [
+          "Firecrawl keys"
+        ],
+        "summary": "Check Firecrawl credits.",
+        "operationId": "admin_check_firecrawl_credits_admin_firecrawl_keys_check_credits_post",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FirecrawlKeyOut"
+                  },
+                  "title": "Response Admin Check Firecrawl Credits Admin Firecrawl Keys Check Credits Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Asks Firecrawl for every pool key's credits now, then lists the keys. A\nfailed check keeps the last numbers and sets `credits_error`.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/firecrawl-keys/{key_id}/key": {
+      "get": {
+        "tags": [
+          "Firecrawl keys"
+        ],
+        "summary": "Show a Firecrawl key.",
+        "operationId": "admin_show_firecrawl_key_admin_firecrawl_keys__key_id__key_get",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            },
+            "description": "The key's id (`id` from the list or create reply)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The full key, sent with `Cache-Control: no-store`.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/firecrawl-keys/{key_id}": {
+      "patch": {
+        "tags": [
+          "Firecrawl keys"
+        ],
+        "summary": "Enable or disable a Firecrawl key.",
+        "operationId": "admin_update_firecrawl_key_admin_firecrawl_keys__key_id__patch",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            },
+            "description": "The key's id (`id` from the list or create reply)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirecrawlKeyUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirecrawlKeyOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/firecrawl-calls": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "List calls.",
+        "operationId": "admin_list_firecrawl_calls_admin_firecrawl_calls_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Most calls per page.",
+              "default": 100,
+              "title": "Limit"
+            },
+            "description": "Most calls per page."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Matching calls to skip: the page start.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Matching calls to skip: the page start."
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only queued and running calls, oldest first.",
+              "default": false,
+              "title": "Active"
+            },
+            "description": "Only queued and running calls, oldest first."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "queued",
+                      "running",
+                      "completed",
+                      "failed"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these statuses; repeat it for several.",
+              "title": "Status"
+            },
+            "description": "Only these statuses; repeat it for several."
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "scrape",
+                    "search",
+                    "map",
+                    "crawl"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this operation.",
+              "title": "Operation"
+            },
+            "description": "Only this operation."
+          },
+          {
+            "name": "served_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "worker",
+                    "self_hosted",
+                    "firecrawl_api",
+                    "none"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only calls this server served; `none`: nobody replied.",
+              "title": "Served By"
+            },
+            "description": "Only calls this server served; `none`: nobody replied."
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Client key name.",
+              "title": "Client"
+            },
+            "description": "Client key name."
+          },
+          {
+            "name": "worker",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Worker name; matches every call the worker tried.",
+              "title": "Worker"
+            },
+            "description": "Worker name; matches every call the worker tried."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text in the URL or search query, any case.",
+              "title": "Q"
+            },
+            "description": "Text in the URL or search query, any case."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calls that started at or after this.",
+              "title": "Since"
+            },
+            "description": "Calls that started at or after this."
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calls that started before this.",
+              "title": "Until"
+            },
+            "description": "Calls that started before this."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirecrawlCallPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "1 page of the calls that match every filter given, without payloads,\nlast updated first. A queued or running call gets an update at least every\n`CALL_UPDATE_SECONDS`, so it stays near the top. `total` counts every\nmatch.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/firecrawl-calls/{call_id}": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Get a call.",
+        "operationId": "admin_get_firecrawl_call_admin_firecrawl_calls__call_id__get",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Call Id"
+            },
+            "description": "The call's id (`id` from List calls)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirecrawlCallDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "1 call with its request body and full response. Both are null once\n`RESPONSE_RETENTION_DAYS` passes; 0 keeps them.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/workers": {
+      "get": {
+        "tags": [
+          "Workers"
+        ],
+        "summary": "List workers.",
+        "operationId": "admin_list_workers_admin_workers_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkerOut"
+                  },
+                  "title": "Response Admin List Workers Admin Workers Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every worker that ever sent a hello, online first, with its job counts\nand live state.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/workers/{worker_id}": {
+      "patch": {
+        "tags": [
+          "Workers"
+        ],
+        "summary": "Enable or disable a worker.",
+        "operationId": "admin_update_worker_admin_workers__worker_id__patch",
+        "parameters": [
+          {
+            "name": "worker_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Worker Id"
+            },
+            "description": "The worker's id (`id` from List workers)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkerUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "A disabled worker gets no new jobs; running jobs finish.\nThe setting survives reconnects and restarts.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/worker-jobs": {
+      "get": {
+        "tags": [
+          "Workers"
+        ],
+        "summary": "List worker jobs.",
+        "operationId": "admin_list_worker_jobs_admin_worker_jobs_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkerJobOut"
+                  },
+                  "title": "Response Admin List Worker Jobs Admin Worker Jobs Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requests running on a worker, then requests waiting in the queue, oldest\nfirst. Finished requests are in List calls.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/worker-jobs/{worker_job_id}/cancel": {
+      "post": {
+        "tags": [
+          "Workers"
+        ],
+        "summary": "Cancel a queued job.",
+        "operationId": "admin_cancel_worker_job_admin_worker_jobs__worker_job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "worker_job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Worker Job Id"
+            },
+            "description": "The job's id (`id` from List worker jobs)."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No queued job with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The client gets 503 with code `job_cancelled`. A running job cannot be\ncancelled.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/worker-jobs/{worker_job_id}/send-to-worker": {
+      "post": {
+        "tags": [
+          "Workers"
+        ],
+        "summary": "Send a queued job to a worker.",
+        "operationId": "admin_send_worker_job_to_worker_admin_worker_jobs__worker_job_id__send_to_worker_post",
+        "parameters": [
+          {
+            "name": "worker_job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Worker Job Id"
+            },
+            "description": "The job's id (`id` from List worker jobs)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkerJobSend"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No queued job with this id, or the worker can't take it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The job runs on this worker at its next free slot.\nIf the worker goes offline, disabled, or unhealthy, normal routing resumes.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/worker-jobs/{worker_job_id}/send-to-cloud": {
+      "post": {
+        "tags": [
+          "Workers"
+        ],
+        "summary": "Send a queued job to the cloud.",
+        "operationId": "admin_send_worker_job_to_cloud_admin_worker_jobs__worker_job_id__send_to_cloud_post",
+        "parameters": [
+          {
+            "name": "worker_job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Worker Job Id"
+            },
+            "description": "The job's id (`id` from List worker jobs)."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No queued job with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The job leaves the queue and runs on the Firecrawl API key pool now.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/stats": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Get call stats.",
+        "operationId": "admin_stats_admin_stats_get",
+        "parameters": [
+          {
+            "name": "minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10080,
+              "minimum": 1,
+              "description": "Window length in minutes.",
+              "default": 60,
+              "title": "Minutes"
+            },
+            "description": "Window length in minutes."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Calls that started in the last `minutes`: passed and failed, by who served\nthem, queue and process time per time bucket, and per worker try. Plus\ncalls queued and running now. Buckets: 1 min up to 10 min, 5 min up to 1h,\n15 min up to 6h, 1h up to 24h, 6h beyond.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/call-counts": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Count calls by status.",
+        "operationId": "admin_call_counts_admin_call_counts_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallCountsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every call by status, per client key, per server, and per pool key, over\nall time. Queued and running are counts right now. Get call stats gives\nthe same counts over a window.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/client/me": {
+      "get": {
+        "tags": [
+          "Client"
+        ],
+        "summary": "Check a client key.",
+        "operationId": "client_me_client_me_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, or disabled client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "The name and kind of the client key sent as Bearer or `X-API-Key`.",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/firecrawl/scrape": {
+      "post": {
+        "tags": [
+          "Scrape"
+        ],
+        "summary": "Scrape a page.",
+        "operationId": "scrape_firecrawl_scrape_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScrapeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrapeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`firecrawl_rejected`: Firecrawl refused a value in the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: missing, wrong, or disabled client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`pool_out_of_credits`: every pool key is out of credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`firecrawl_timeout`: Firecrawl took longer than `timeout_ms`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        },
+        "description": "The self-hosted Firecrawl runs it first, unless a format is in\n`SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default. A self-hosted\nerror, or a reply missing a requested format, falls back to the Firecrawl API,\nwhere a pool key out of credits (402) or rate limited (429) moves the call to\nthe next key.",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/firecrawl/map": {
+      "post": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "List a site's URLs.",
+        "operationId": "map_site_firecrawl_map_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`firecrawl_rejected`: Firecrawl refused a value in the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: missing, wrong, or disabled client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`pool_out_of_credits`: every pool key is out of credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`firecrawl_timeout`: Firecrawl took longer than `timeout_ms`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        },
+        "description": "Reads the sitemap and links of a site without scraping each page. Runs on the\nself-hosted Firecrawl first, with the same fallback as scrape.",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/firecrawl/search": {
+      "post": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Search the web.",
+        "operationId": "search_firecrawl_search_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`firecrawl_rejected`: Firecrawl refused a value in the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: missing, wrong, or disabled client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`pool_out_of_credits`: every pool key is out of credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`firecrawl_timeout`: Firecrawl took longer than `timeout_ms`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns web, news, or image results, and with `formats` scrapes each web and\nnews result. Runs on the Firecrawl API while `search` is in\n`SELF_HOSTED_UNSUPPORTED`, as it is by default.",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/firecrawl/crawl": {
+      "post": {
+        "tags": [
+          "Crawl"
+        ],
+        "summary": "Start a crawl.",
+        "operationId": "crawl_firecrawl_crawl_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrawlRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`firecrawl_rejected`: Firecrawl refused a value in the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: missing, wrong, or disabled client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`pool_out_of_credits`: every pool key is out of credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`firecrawl_timeout`: Firecrawl took longer than `timeout_ms`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        },
+        "description": "Starts a crawl of up to `limit` pages and returns its job id at once. Poll\n`GET /firecrawl/crawl/{job_id}` for progress and pages. The self-hosted\nFirecrawl runs it first, with the same fallback as scrape; every poll goes to\nwhichever Firecrawl started it.",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/firecrawl/crawl/{job_id}": {
+      "get": {
+        "tags": [
+          "Crawl"
+        ],
+        "summary": "Get a crawl's status.",
+        "operationId": "crawl_status_firecrawl_crawl__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            },
+            "description": "The crawl's id (`data.job_id` from Start a crawl)."
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_skip` of the previous poll, for more pages.",
+              "title": "Skip"
+            },
+            "description": "The `next_skip` of the previous poll, for more pages."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlStatusResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: missing, wrong, or disabled client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`pool_out_of_credits`: every pool key is out of credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`job_not_found`: no crawl with this id for this client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`firecrawl_timeout`: Firecrawl took longer than `timeout_ms`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        },
+        "description": "Progress and the pages read so far, up to about 10 MB per reply. While\n`next_skip` is set, poll again with it as `skip` for the next pages. Each poll\nsaves the crawl's last status.",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Crawl"
+        ],
+        "summary": "Cancel a crawl.",
+        "operationId": "cancel_crawl_firecrawl_crawl__job_id__delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            },
+            "description": "The crawl's id (`data.job_id` from Start a crawl)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlCancelled"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: missing, wrong, or disabled client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`job_not_found`: no crawl with this id for this client key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        },
+        "description": "Stops a running crawl on the Firecrawl that runs it. Pages read before the\ncancel stay readable through the status route.",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "What went wrong."
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ApiError",
+        "description": "The reply of a refused request."
+      },
+      "ApiKeyCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "description": "Any name, 1 to 100 characters, to tell keys apart.",
+            "examples": [
+              "scraping worker access key"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "client",
+              "worker"
+            ],
+            "title": "Kind",
+            "description": "`client` sends scrapes; `worker` is a self-hosted Firecrawl worker.",
+            "examples": [
+              "client"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "ApiKeyCreate",
+        "description": "A new access key; the server picks the key itself."
+      },
+      "ApiKeyCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The key's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The key's name."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "`client` or `worker`."
+          },
+          "key_prefix": {
+            "type": "string",
+            "title": "Key Prefix",
+            "description": "The first 10 characters of the key."
+          },
+          "has_key": {
+            "type": "boolean",
+            "title": "Has Key",
+            "description": "False for keys made before full keys were stored; only the prefix shows."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False when the key is refused."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the key was made."
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At",
+            "description": "When a request last sent the key; null before the first."
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The full key: `sc_` (client) or `sf_` (worker) plus 43 random url-safe characters."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "key_prefix",
+          "has_key",
+          "enabled",
+          "created_at",
+          "last_used_at",
+          "key"
+        ],
+        "title": "ApiKeyCreated",
+        "description": "A new access key with the full key."
+      },
+      "ApiKeyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The key's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The key's name."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "`client` or `worker`."
+          },
+          "key_prefix": {
+            "type": "string",
+            "title": "Key Prefix",
+            "description": "The first 10 characters of the key."
+          },
+          "has_key": {
+            "type": "boolean",
+            "title": "Has Key",
+            "description": "False for keys made before full keys were stored; only the prefix shows."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False when the key is refused."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the key was made."
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At",
+            "description": "When a request last sent the key; null before the first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "key_prefix",
+          "has_key",
+          "enabled",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "ApiKeyOut",
+        "description": "An access key without the full key."
+      },
+      "ApiKeyUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False refuses the key with 401 until it is enabled again.",
+            "examples": [
+              false
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "ApiKeyUpdate",
+        "description": "A change to an access key."
+      },
+      "CallCountsOut": {
+        "properties": {
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/ClientCallCounts"
+            },
+            "type": "array",
+            "title": "Clients",
+            "description": "Client keys with calls, by name."
+          },
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/ServerCallCounts"
+            },
+            "type": "array",
+            "title": "Servers",
+            "description": "Workers by name, then self-hosted, the Firecrawl API, waiting, none."
+          },
+          "firecrawl_keys": {
+            "items": {
+              "$ref": "#/components/schemas/FirecrawlKeyCallCounts"
+            },
+            "type": "array",
+            "title": "Firecrawl Keys",
+            "description": "Pool keys with calls, by name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "clients",
+          "servers",
+          "firecrawl_keys"
+        ],
+        "title": "CallCountsOut",
+        "description": "Calls by status, per client key, per server, and per pool key."
+      },
+      "ClientCallCounts": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "description": "Calls waiting for a free worker now."
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running",
+            "description": "Calls running now."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Calls that ended below 400."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Calls that ended 400 or above, or that a restart cut off."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "The 4 counts summed."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The client key's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The client key's name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "total",
+          "id",
+          "name"
+        ],
+        "title": "ClientCallCounts",
+        "description": "Calls of 1 client key."
+      },
+      "ClientOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The key's name."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "`client`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "ClientOut",
+        "description": "The access key behind the request."
+      },
+      "CrawlCancelled": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Always true.",
+            "default": true
+          },
+          "served_by": {
+            "type": "string",
+            "enum": [
+              "self_hosted",
+              "firecrawl_api"
+            ],
+            "title": "Served By",
+            "description": "`self_hosted` or `firecrawl_api`, whichever ran the crawl."
+          },
+          "data": {
+            "$ref": "#/components/schemas/CrawlJob",
+            "description": "The job, with status `cancelled`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_by",
+          "data"
+        ],
+        "title": "CrawlCancelled",
+        "description": "A cancelled crawl."
+      },
+      "CrawlJob": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "Poll `GET /firecrawl/crawl/{job_id}` with it."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "`scraping` at the start; `cancelled` after a cancel."
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "CrawlJob",
+        "description": "A crawl job and its status."
+      },
+      "CrawlRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^https?://[^\\s\\x00]+$",
+            "title": "Url",
+            "description": "The page or site, http or https.",
+            "examples": [
+              "https://example.com"
+            ]
+          },
+          "formats": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "html",
+                "raw_html",
+                "links",
+                "screenshot",
+                "json"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Formats",
+            "description": "What to return per page. `json` needs `json_schema` or `json_prompt`.",
+            "default": [
+              "markdown"
+            ],
+            "examples": [
+              [
+                "markdown"
+              ]
+            ]
+          },
+          "json_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Schema",
+            "description": "JSON Schema the `json` result follows."
+          },
+          "json_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000,
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Prompt",
+            "description": "What to extract into the `json` result."
+          },
+          "only_main_content": {
+            "type": "boolean",
+            "title": "Only Main Content",
+            "description": "Drop headers, navigation, and footers.",
+            "default": true
+          },
+          "include_tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Tags",
+            "description": "Keep only these HTML tags, classes, or ids."
+          },
+          "exclude_tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Tags",
+            "description": "Remove these HTML tags, classes, or ids."
+          },
+          "wait_for_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wait For Ms",
+            "description": "Wait this long after a page loads, before reading it."
+          },
+          "timeout_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300000.0,
+                "minimum": 1000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Ms",
+            "description": "Give up on a page after this long."
+          },
+          "headers": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[^\\x00]*$": {
+                    "type": "string",
+                    "pattern": "^[^\\x00]*$"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headers",
+            "description": "HTTP headers sent to each page, such as a cookie or user agent."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Most pages to crawl.",
+            "default": 100
+          },
+          "include_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Paths",
+            "description": "Only URL paths matching these regular expressions."
+          },
+          "exclude_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Paths",
+            "description": "Skip URL paths matching these regular expressions."
+          },
+          "max_discovery_depth": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Discovery Depth",
+            "description": "How many links deep to follow; the start page and sitemap pages are 0."
+          },
+          "sitemap": {
+            "type": "string",
+            "enum": [
+              "include",
+              "skip"
+            ],
+            "title": "Sitemap",
+            "description": "`include` the sitemap pages as start points, or `skip` the sitemap.",
+            "default": "include"
+          },
+          "crawl_entire_domain": {
+            "type": "boolean",
+            "title": "Crawl Entire Domain",
+            "description": "Follow links outside the start URL's path, on the same domain.",
+            "default": false
+          },
+          "allow_subdomains": {
+            "type": "boolean",
+            "title": "Allow Subdomains",
+            "description": "Follow links to subdomains.",
+            "default": false
+          },
+          "allow_external_links": {
+            "type": "boolean",
+            "title": "Allow External Links",
+            "description": "Follow links to other domains.",
+            "default": false
+          },
+          "ignore_query_parameters": {
+            "type": "boolean",
+            "title": "Ignore Query Parameters",
+            "description": "Treat URLs that differ only by query string as 1.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "CrawlRequest",
+        "description": "A site to crawl and what to read from each page."
+      },
+      "CrawlStarted": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Always true.",
+            "default": true
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "The call log id; null when the log write failed."
+          },
+          "served_by": {
+            "type": "string",
+            "enum": [
+              "self_hosted",
+              "firecrawl_api"
+            ],
+            "title": "Served By",
+            "description": "`self_hosted` or `firecrawl_api`; every poll goes to the same one."
+          },
+          "data": {
+            "$ref": "#/components/schemas/CrawlJob",
+            "description": "The job to poll."
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "served_by",
+          "data"
+        ],
+        "title": "CrawlStarted",
+        "description": "A crawl that started; poll its job id."
+      },
+      "CrawlStatus": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "The crawl's id."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "`scraping`, `completed`, `failed`, or `cancelled`."
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Pages found so far."
+          },
+          "completed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed",
+            "description": "Pages read so far."
+          },
+          "credits_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Used",
+            "description": "Firecrawl credits spent so far."
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "When Firecrawl deletes the results."
+          },
+          "next_skip": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Skip",
+            "description": "More pages wait: send it as `skip`. Null once every page is in."
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/Page"
+            },
+            "type": "array",
+            "title": "Pages",
+            "description": "The pages in this part of the results."
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "total",
+          "completed",
+          "credits_used",
+          "expires_at",
+          "next_skip",
+          "pages"
+        ],
+        "title": "CrawlStatus",
+        "description": "A crawl's progress and the pages read so far."
+      },
+      "CrawlStatusResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Always true.",
+            "default": true
+          },
+          "served_by": {
+            "type": "string",
+            "enum": [
+              "self_hosted",
+              "firecrawl_api"
+            ],
+            "title": "Served By",
+            "description": "`self_hosted` or `firecrawl_api`, whichever runs the crawl."
+          },
+          "data": {
+            "$ref": "#/components/schemas/CrawlStatus",
+            "description": "Progress and pages."
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_by",
+          "data"
+        ],
+        "title": "CrawlStatusResult",
+        "description": "A crawl's status."
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "A stable error code, such as `no_pool_key`; branch on this."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Readable detail; it can change."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail",
+        "description": "What went wrong."
+      },
+      "ErrorReply": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Always false.",
+            "default": false
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "The call log id; null for a bad client key, a crawl poll, or a failed log write."
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "error"
+        ],
+        "title": "ErrorReply",
+        "description": "A failed Firecrawl request."
+      },
+      "FirecrawlCallDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The call's id; also the `job_id` its workers get."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "`queued`: waits for a free worker. `running`: on a worker, the\nself-hosted Firecrawl, or the key pool. `completed`: replied below 400.\n`failed`: replied 400 or above, or the server stopped first."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`."
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation",
+            "description": "`scrape`, `search`, `map`, or `crawl`."
+          },
+          "client": {
+            "type": "string",
+            "title": "Client",
+            "description": "Name of the client access key that sent it."
+          },
+          "client_key": {
+            "type": "string",
+            "title": "Client Key",
+            "description": "First 10 characters of that key."
+          },
+          "firecrawl_keys": {
+            "items": {
+              "$ref": "#/components/schemas/KeyAttemptOut"
+            },
+            "type": "array",
+            "title": "Firecrawl Keys",
+            "description": "Every pool key tried, in order."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The `url` from the request body, or the `query` of a search."
+          },
+          "firecrawl_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firecrawl Key",
+            "description": "Name of the last pool key used; null when a worker or self-hosted served it."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Pool keys tried."
+          },
+          "served_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served By",
+            "description": "`worker`, `self_hosted`, or `firecrawl_api`; null when none replied."
+          },
+          "worker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker",
+            "description": "Name of the last worker the call went to; null when no worker was tried."
+          },
+          "worker_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Error",
+            "description": "Errors of the workers that failed it, in order; null when none failed."
+          },
+          "worker_attempts": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerAttemptOut"
+            },
+            "type": "array",
+            "title": "Worker Attempts",
+            "description": "Every worker tried, in order; empty for calls logged before it was stored."
+          },
+          "failed_workers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Workers",
+            "description": "Names of the workers that failed it, in order."
+          },
+          "queued_ms": {
+            "type": "integer",
+            "title": "Queued Ms",
+            "description": "Total wait in the worker queue so far."
+          },
+          "retries": {
+            "type": "integer",
+            "title": "Retries",
+            "description": "Tries after the first so far: workers, self-hosted, and pool keys."
+          },
+          "self_hosted_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Self Hosted Error",
+            "description": "Why the self-hosted Firecrawl failed, when the call fell back to the pool."
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code",
+            "description": "The status the client got; null until it ends."
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms",
+            "description": "Time from request to reply; null until it ends."
+          },
+          "elapsed_seconds": {
+            "type": "integer",
+            "title": "Elapsed Seconds",
+            "description": "Seconds since the request came in, up to its end."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Error text when the status was 400 or above."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At",
+            "description": "When the request came in."
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "When the reply went out; null until it ends."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "Last write of the row; an unfinished call gets one at least every\n`CALL_UPDATE_SECONDS`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the call log row was written."
+          },
+          "request": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request",
+            "description": "The body the client sent; null once retention deleted it."
+          },
+          "response": {
+            "title": "Response",
+            "description": "The body the client got; null while the call runs, once retention deleted\nit, or when it was empty."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "operation",
+          "client",
+          "client_key",
+          "firecrawl_keys",
+          "url",
+          "firecrawl_key",
+          "attempts",
+          "served_by",
+          "worker",
+          "worker_error",
+          "worker_attempts",
+          "failed_workers",
+          "queued_ms",
+          "retries",
+          "self_hosted_error",
+          "status_code",
+          "duration_ms",
+          "elapsed_seconds",
+          "error",
+          "started_at",
+          "finished_at",
+          "updated_at",
+          "created_at",
+          "request",
+          "response"
+        ],
+        "title": "FirecrawlCallDetail",
+        "description": "1 Firecrawl request with its request body and reply."
+      },
+      "FirecrawlCallOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The call's id; also the `job_id` its workers get."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "`queued`: waits for a free worker. `running`: on a worker, the\nself-hosted Firecrawl, or the key pool. `completed`: replied below 400.\n`failed`: replied 400 or above, or the server stopped first."
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage",
+            "description": "Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`."
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation",
+            "description": "`scrape`, `search`, `map`, or `crawl`."
+          },
+          "client": {
+            "type": "string",
+            "title": "Client",
+            "description": "Name of the client access key that sent it."
+          },
+          "client_key": {
+            "type": "string",
+            "title": "Client Key",
+            "description": "First 10 characters of that key."
+          },
+          "firecrawl_keys": {
+            "items": {
+              "$ref": "#/components/schemas/KeyAttemptOut"
+            },
+            "type": "array",
+            "title": "Firecrawl Keys",
+            "description": "Every pool key tried, in order."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The `url` from the request body, or the `query` of a search."
+          },
+          "firecrawl_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firecrawl Key",
+            "description": "Name of the last pool key used; null when a worker or self-hosted served it."
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Pool keys tried."
+          },
+          "served_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served By",
+            "description": "`worker`, `self_hosted`, or `firecrawl_api`; null when none replied."
+          },
+          "worker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker",
+            "description": "Name of the last worker the call went to; null when no worker was tried."
+          },
+          "worker_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Error",
+            "description": "Errors of the workers that failed it, in order; null when none failed."
+          },
+          "worker_attempts": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerAttemptOut"
+            },
+            "type": "array",
+            "title": "Worker Attempts",
+            "description": "Every worker tried, in order; empty for calls logged before it was stored."
+          },
+          "failed_workers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Workers",
+            "description": "Names of the workers that failed it, in order."
+          },
+          "queued_ms": {
+            "type": "integer",
+            "title": "Queued Ms",
+            "description": "Total wait in the worker queue so far."
+          },
+          "retries": {
+            "type": "integer",
+            "title": "Retries",
+            "description": "Tries after the first so far: workers, self-hosted, and pool keys."
+          },
+          "self_hosted_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Self Hosted Error",
+            "description": "Why the self-hosted Firecrawl failed, when the call fell back to the pool."
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code",
+            "description": "The status the client got; null until it ends."
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms",
+            "description": "Time from request to reply; null until it ends."
+          },
+          "elapsed_seconds": {
+            "type": "integer",
+            "title": "Elapsed Seconds",
+            "description": "Seconds since the request came in, up to its end."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Error text when the status was 400 or above."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At",
+            "description": "When the request came in."
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "When the reply went out; null until it ends."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "Last write of the row; an unfinished call gets one at least every\n`CALL_UPDATE_SECONDS`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the call log row was written."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "operation",
+          "client",
+          "client_key",
+          "firecrawl_keys",
+          "url",
+          "firecrawl_key",
+          "attempts",
+          "served_by",
+          "worker",
+          "worker_error",
+          "worker_attempts",
+          "failed_workers",
+          "queued_ms",
+          "retries",
+          "self_hosted_error",
+          "status_code",
+          "duration_ms",
+          "elapsed_seconds",
+          "error",
+          "started_at",
+          "finished_at",
+          "updated_at",
+          "created_at"
+        ],
+        "title": "FirecrawlCallOut",
+        "description": "1 Firecrawl request a client sent, without its payload."
+      },
+      "FirecrawlCallPage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Calls that match the filters, on every page."
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "description": "Matching calls skipped before this page."
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "description": "Most calls on this page."
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/FirecrawlCallOut"
+            },
+            "type": "array",
+            "title": "Calls",
+            "description": "This page's calls, last updated first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "offset",
+          "limit",
+          "calls"
+        ],
+        "title": "FirecrawlCallPage",
+        "description": "1 page of the calls that match the filters."
+      },
+      "FirecrawlKeyCallCounts": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "description": "Calls waiting for a free worker now."
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running",
+            "description": "Calls running now."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Calls that ended below 400."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Calls that ended 400 or above, or that a restart cut off."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "The 4 counts summed."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The pool key's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The pool key's name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "total",
+          "id",
+          "name"
+        ],
+        "title": "FirecrawlKeyCallCounts",
+        "description": "Calls that ran on 1 pool key, by the last key each one took."
+      },
+      "FirecrawlKeyCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "description": "Any name, 1 to 100 characters, to tell keys apart.",
+            "examples": [
+              "backup"
+            ]
+          },
+          "api_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Api Key",
+            "description": "The Firecrawl API key.",
+            "examples": [
+              "fc-..."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "api_key"
+        ],
+        "title": "FirecrawlKeyCreate",
+        "description": "A Firecrawl API key for the pool."
+      },
+      "FirecrawlKeyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The key's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The key's name; env keys show as `env ...<last 4>`."
+          },
+          "key_hint": {
+            "type": "string",
+            "title": "Key Hint",
+            "description": "The last 4 characters of the key."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False when the pool skips the key."
+          },
+          "from_env": {
+            "type": "boolean",
+            "title": "From Env",
+            "description": "True when `FIRECRAWL_API_KEYS` lists the key."
+          },
+          "sleep_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Until",
+            "description": "Rate limited until this time; null when awake."
+          },
+          "spent_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Until",
+            "description": "Out of credits until this time; the key gets 1 more try after it."
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Scrapes the key was taken for."
+          },
+          "failures": {
+            "type": "integer",
+            "title": "Failures",
+            "description": "Replies that counted against the key: 402, 429, 5xx, 401, 403, or no reply."
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error",
+            "description": "The latest failure's text."
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At",
+            "description": "When the pool last took the key."
+          },
+          "credits_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Remaining",
+            "description": "Credits left at the last good check; per Firecrawl team, not per key.\nNull before the first good check."
+          },
+          "plan_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Credits",
+            "description": "Credits of the plan, without coupon or pay-as-you-go credits."
+          },
+          "billing_period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Period End",
+            "description": "When the billing period ends and the plan credits reset."
+          },
+          "credits_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Checked At",
+            "description": "When the last credit check ran, good or failed."
+          },
+          "credits_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Error",
+            "description": "Why the last credit check failed; null when it worked."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the key was added."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "key_hint",
+          "enabled",
+          "from_env",
+          "sleep_until",
+          "spent_until",
+          "calls",
+          "failures",
+          "last_error",
+          "last_used_at",
+          "credits_remaining",
+          "plan_credits",
+          "billing_period_end",
+          "credits_checked_at",
+          "credits_error",
+          "created_at"
+        ],
+        "title": "FirecrawlKeyOut",
+        "description": "A pool key with its stats, without the full key."
+      },
+      "FirecrawlKeyUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False takes the key out of the pool; an env key comes back at the next start.",
+            "examples": [
+              false
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "FirecrawlKeyUpdate",
+        "description": "A change to a pool key."
+      },
+      "FullKey": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The whole key, as clients send it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "FullKey",
+        "description": "A full key."
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "`ok`, or `error` when Postgres does not answer."
+          },
+          "database": {
+            "type": "string",
+            "title": "Database",
+            "description": "`ok` or `unreachable`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database"
+        ],
+        "title": "Health",
+        "description": "Server and database state."
+      },
+      "ImageResult": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The page the image is on."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The image title."
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url",
+            "description": "The image itself."
+          },
+          "image_width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Width",
+            "description": "Width in pixels."
+          },
+          "image_height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Height",
+            "description": "Height in pixels."
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "Rank in the results, from 1."
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "title",
+          "image_url",
+          "image_width",
+          "image_height",
+          "position"
+        ],
+        "title": "ImageResult",
+        "description": "1 image search result."
+      },
+      "KeyAttemptOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The key's name."
+          },
+          "key_hint": {
+            "type": "string",
+            "title": "Key Hint",
+            "description": "The last 4 characters of the key."
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "description": "`replied`, `out_of_credits`, `rate_limited`, or `error`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "key_hint",
+          "outcome"
+        ],
+        "title": "KeyAttemptOut",
+        "description": "1 pool key a scrape tried."
+      },
+      "LoginRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[^\\x00]*$",
+            "title": "Username",
+            "description": "The username from `python main.py --create-user`.",
+            "examples": [
+              "admin"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "pattern": "^[^\\x00]*$",
+            "title": "Password",
+            "description": "The user's password.",
+            "examples": [
+              "<password>"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "description": "A dashboard user's credentials."
+      },
+      "MapData": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/MapLink"
+            },
+            "type": "array",
+            "title": "Links",
+            "description": "Every URL found, most relevant first with `search`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "links"
+        ],
+        "title": "MapData",
+        "description": "The URLs found."
+      },
+      "MapLink": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The URL."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The page title, when known."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "The page description, when known."
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "title",
+          "description"
+        ],
+        "title": "MapLink",
+        "description": "1 URL found on the site."
+      },
+      "MapRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^https?://[^\\s\\x00]+$",
+            "title": "Url",
+            "description": "The page or site, http or https.",
+            "examples": [
+              "https://example.com"
+            ]
+          },
+          "search": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search",
+            "description": "Order the URLs by relevance to this text."
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit",
+            "description": "Most URLs to return; Firecrawl's default is 5000."
+          },
+          "include_subdomains": {
+            "type": "boolean",
+            "title": "Include Subdomains",
+            "description": "Include URLs on subdomains of the site.",
+            "default": true
+          },
+          "ignore_query_parameters": {
+            "type": "boolean",
+            "title": "Ignore Query Parameters",
+            "description": "Treat URLs that differ only by query string as 1.",
+            "default": true
+          },
+          "sitemap": {
+            "type": "string",
+            "enum": [
+              "include",
+              "skip",
+              "only"
+            ],
+            "title": "Sitemap",
+            "description": "`include` the sitemap, `skip` it, or use `only` the sitemap.",
+            "default": "include"
+          },
+          "timeout_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300000.0,
+                "minimum": 1000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Ms",
+            "description": "Give up after this long."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "MapRequest",
+        "description": "A site whose URLs to list; unknown fields get 422."
+      },
+      "MapResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Always true.",
+            "default": true
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "The call log id; null when the log write failed."
+          },
+          "served_by": {
+            "type": "string",
+            "enum": [
+              "worker",
+              "self_hosted",
+              "firecrawl_api"
+            ],
+            "title": "Served By",
+            "description": "`worker`, `self_hosted`, or `firecrawl_api`.\n\n`worker` runs on the worker's Firecrawl: self-hosted, or the API with its own key."
+          },
+          "data": {
+            "$ref": "#/components/schemas/MapData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "served_by",
+          "data"
+        ],
+        "title": "MapResult",
+        "description": "A finished map."
+      },
+      "NewsResult": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The article URL."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The headline."
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet",
+            "description": "The result snippet."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "When the article ran, as the search engine shows it."
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url",
+            "description": "The article image."
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "Rank in the results, from 1."
+          },
+          "page": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Page"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scraped article; null without `formats`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "title",
+          "snippet",
+          "date",
+          "image_url",
+          "position",
+          "page"
+        ],
+        "title": "NewsResult",
+        "description": "1 news search result."
+      },
+      "Page": {
+        "properties": {
+          "markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown",
+            "description": "The page as Markdown."
+          },
+          "html": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Html",
+            "description": "Cleaned HTML."
+          },
+          "raw_html": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Html",
+            "description": "HTML as the page served it."
+          },
+          "links": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Links",
+            "description": "Links found on the page."
+          },
+          "screenshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshot",
+            "description": "URL of a screenshot of the page."
+          },
+          "json": {
+            "title": "Json",
+            "description": "The extracted JSON, shaped by `json_schema` or `json_prompt`."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "A note from the scraper, such as a partial result."
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PageMetadata",
+            "description": "Facts about the page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "markdown",
+          "html",
+          "raw_html",
+          "links",
+          "screenshot",
+          "json",
+          "warning",
+          "metadata"
+        ],
+        "title": "Page",
+        "description": "1 scraped page; a format not requested is null."
+      },
+      "PageMetadata": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The page title."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "The page's meta description."
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The page language, such as `en`."
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url",
+            "description": "The URL requested."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The URL after redirects."
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code",
+            "description": "The HTTP status the page answered with; a 404 page still scrapes."
+          },
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type",
+            "description": "The page's content type."
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "description",
+          "language",
+          "source_url",
+          "url",
+          "status_code",
+          "content_type"
+        ],
+        "title": "PageMetadata",
+        "description": "Facts about a scraped page."
+      },
+      "ScrapeRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^https?://[^\\s\\x00]+$",
+            "title": "Url",
+            "description": "The page or site, http or https.",
+            "examples": [
+              "https://example.com"
+            ]
+          },
+          "formats": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "html",
+                "raw_html",
+                "links",
+                "screenshot",
+                "json"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Formats",
+            "description": "What to return per page. `json` needs `json_schema` or `json_prompt`.",
+            "default": [
+              "markdown"
+            ],
+            "examples": [
+              [
+                "markdown"
+              ]
+            ]
+          },
+          "json_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Schema",
+            "description": "JSON Schema the `json` result follows."
+          },
+          "json_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000,
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Prompt",
+            "description": "What to extract into the `json` result."
+          },
+          "only_main_content": {
+            "type": "boolean",
+            "title": "Only Main Content",
+            "description": "Drop headers, navigation, and footers.",
+            "default": true
+          },
+          "include_tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Tags",
+            "description": "Keep only these HTML tags, classes, or ids."
+          },
+          "exclude_tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Tags",
+            "description": "Remove these HTML tags, classes, or ids."
+          },
+          "wait_for_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wait For Ms",
+            "description": "Wait this long after a page loads, before reading it."
+          },
+          "timeout_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300000.0,
+                "minimum": 1000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Ms",
+            "description": "Give up on a page after this long."
+          },
+          "headers": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[^\\x00]*$": {
+                    "type": "string",
+                    "pattern": "^[^\\x00]*$"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headers",
+            "description": "HTTP headers sent to each page, such as a cookie or user agent."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "ScrapeRequest",
+        "description": "A page to scrape and what to return."
+      },
+      "ScrapeResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Always true.",
+            "default": true
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "The call log id; null when the log write failed."
+          },
+          "served_by": {
+            "type": "string",
+            "enum": [
+              "worker",
+              "self_hosted",
+              "firecrawl_api"
+            ],
+            "title": "Served By",
+            "description": "`worker`, `self_hosted`, or `firecrawl_api`.\n\n`worker` runs on the worker's Firecrawl: self-hosted, or the API with its own key."
+          },
+          "data": {
+            "$ref": "#/components/schemas/Page",
+            "description": "The scraped page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "served_by",
+          "data"
+        ],
+        "title": "ScrapeResult",
+        "description": "A finished scrape."
+      },
+      "SearchData": {
+        "properties": {
+          "web": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WebResult"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Web",
+            "description": "Web results."
+          },
+          "news": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NewsResult"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "News",
+            "description": "News results."
+          },
+          "images": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ImageResult"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images",
+            "description": "Image results."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "A note from the search, such as fewer results than asked."
+          }
+        },
+        "type": "object",
+        "required": [
+          "web",
+          "news",
+          "images",
+          "warning"
+        ],
+        "title": "SearchData",
+        "description": "Search results per source; a source not requested is null."
+      },
+      "SearchRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Query",
+            "description": "What to search for.",
+            "examples": [
+              "firecrawl self hosting"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Most results per source.",
+            "default": 10
+          },
+          "sources": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "web",
+                "news",
+                "images"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Sources",
+            "description": "Which results: `web`, `news`, `images`.",
+            "default": [
+              "web"
+            ]
+          },
+          "time_range": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "hour",
+                  "day",
+                  "week",
+                  "month",
+                  "year"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Range",
+            "description": "Only results from the past hour, day, week, month, or year."
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country",
+            "description": "2 letter country code for the results, such as `US`."
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location",
+            "description": "Place for the results, such as `San Francisco,California,United States`."
+          },
+          "include_domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Domains",
+            "description": "Only results from these domains."
+          },
+          "exclude_domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Domains",
+            "description": "No results from these domains."
+          },
+          "formats": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "markdown",
+                    "html",
+                    "raw_html",
+                    "links",
+                    "screenshot"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formats",
+            "description": "Scrape each web and news result into these formats; null scrapes nothing."
+          },
+          "only_main_content": {
+            "type": "boolean",
+            "title": "Only Main Content",
+            "description": "With `formats`, drop headers, navigation, and footers.",
+            "default": true
+          },
+          "timeout_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300000.0,
+                "minimum": 1000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Ms",
+            "description": "Give up after this long."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "SearchRequest",
+        "description": "A web search, with optional scraping of each result; unknown fields get 422."
+      },
+      "SearchResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Always true.",
+            "default": true
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "The call log id; null when the log write failed."
+          },
+          "served_by": {
+            "type": "string",
+            "enum": [
+              "self_hosted",
+              "firecrawl_api"
+            ],
+            "title": "Served By",
+            "description": "`self_hosted` or `firecrawl_api`."
+          },
+          "data": {
+            "$ref": "#/components/schemas/SearchData",
+            "description": "The results."
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "served_by",
+          "data"
+        ],
+        "title": "SearchResult",
+        "description": "A finished search."
+      },
+      "ServedByStats": {
+        "properties": {
+          "worker": {
+            "$ref": "#/components/schemas/ServedCounts",
+            "description": "A self-hosted worker served it."
+          },
+          "self_hosted": {
+            "$ref": "#/components/schemas/ServedCounts",
+            "description": "The self-hosted Firecrawl URL served it."
+          },
+          "firecrawl_api": {
+            "$ref": "#/components/schemas/ServedCounts",
+            "description": "The Firecrawl API key pool served it."
+          },
+          "none": {
+            "$ref": "#/components/schemas/ServedCounts",
+            "description": "Nobody gave a reply."
+          }
+        },
+        "type": "object",
+        "required": [
+          "worker",
+          "self_hosted",
+          "firecrawl_api",
+          "none"
+        ],
+        "title": "ServedByStats",
+        "description": "Calls by who served them."
+      },
+      "ServedCounts": {
+        "properties": {
+          "passed": {
+            "type": "integer",
+            "title": "Passed",
+            "description": "Calls with a status below 400."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Calls with a status of 400 or above."
+          }
+        },
+        "type": "object",
+        "required": [
+          "passed",
+          "failed"
+        ],
+        "title": "ServedCounts",
+        "description": "Passed and failed calls of 1 server."
+      },
+      "ServerCallCounts": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "description": "Calls waiting for a free worker now."
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running",
+            "description": "Calls running now."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Calls that ended below 400."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Calls that ended 400 or above, or that a restart cut off."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "The 4 counts summed."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "worker",
+              "self_hosted",
+              "firecrawl_api",
+              "waiting",
+              "none"
+            ],
+            "title": "Kind",
+            "description": "`worker`: 1 worker. `self_hosted`, `firecrawl_api`: that server.\n`waiting`: queued for a worker. `none`: old rows with no stage."
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "The worker's id; null outside `worker`."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The worker's name; null outside `worker`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "total",
+          "kind",
+          "id",
+          "name"
+        ],
+        "title": "ServerCallCounts",
+        "description": "Calls by the last server they ran on."
+      },
+      "StatsBucket": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start",
+            "description": "Start of the bucket."
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed",
+            "description": "Calls with a status below 400."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Calls with a status of 400 or above."
+          },
+          "worker": {
+            "type": "integer",
+            "title": "Worker",
+            "description": "Calls a worker served."
+          },
+          "self_hosted": {
+            "type": "integer",
+            "title": "Self Hosted",
+            "description": "Calls the self-hosted Firecrawl URL served."
+          },
+          "firecrawl_api": {
+            "type": "integer",
+            "title": "Firecrawl Api",
+            "description": "Calls the key pool served."
+          },
+          "none": {
+            "type": "integer",
+            "title": "None",
+            "description": "Calls nobody served."
+          },
+          "queued_ms_avg": {
+            "type": "integer",
+            "title": "Queued Ms Avg",
+            "description": "Average wait in the worker queue; 0 with no calls."
+          },
+          "process_ms_avg": {
+            "type": "integer",
+            "title": "Process Ms Avg",
+            "description": "Average run time after the queue: duration minus queue wait."
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "passed",
+          "failed",
+          "worker",
+          "self_hosted",
+          "firecrawl_api",
+          "none",
+          "queued_ms_avg",
+          "process_ms_avg"
+        ],
+        "title": "StatsBucket",
+        "description": "Calls that started in 1 time bucket."
+      },
+      "StatsOut": {
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes",
+            "description": "Window length."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since",
+            "description": "Start of the window."
+          },
+          "bucket_minutes": {
+            "type": "integer",
+            "title": "Bucket Minutes",
+            "description": "Length of each bucket in `series`."
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running",
+            "description": "Calls in flight now, outside the queue."
+          },
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "description": "Calls waiting for a free worker now."
+          },
+          "processed": {
+            "type": "integer",
+            "title": "Processed",
+            "description": "Calls that finished in the window."
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed",
+            "description": "Finished calls with a status below 400."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Finished calls with a status of 400 or above."
+          },
+          "retries": {
+            "type": "integer",
+            "title": "Retries",
+            "description": "Tries after the first, summed over every call."
+          },
+          "retried_calls": {
+            "type": "integer",
+            "title": "Retried Calls",
+            "description": "Calls with at least 1 retry."
+          },
+          "queued_ms_avg": {
+            "type": "integer",
+            "title": "Queued Ms Avg",
+            "description": "Average wait in the worker queue."
+          },
+          "queued_ms_p95": {
+            "type": "integer",
+            "title": "Queued Ms P95",
+            "description": "95th percentile wait in the worker queue."
+          },
+          "duration_ms_avg": {
+            "type": "integer",
+            "title": "Duration Ms Avg",
+            "description": "Average time from request to reply."
+          },
+          "duration_ms_p95": {
+            "type": "integer",
+            "title": "Duration Ms P95",
+            "description": "95th percentile time from request to reply."
+          },
+          "served_by": {
+            "$ref": "#/components/schemas/ServedByStats"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/StatsBucket"
+            },
+            "type": "array",
+            "title": "Series",
+            "description": "Calls per bucket, oldest first."
+          },
+          "workers": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerStats"
+            },
+            "type": "array",
+            "title": "Workers",
+            "description": "Tries per worker."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CallCountsOut",
+            "description": "Calls by status per client, server, and pool key; completed and failed\nin the window."
+          }
+        },
+        "type": "object",
+        "required": [
+          "minutes",
+          "since",
+          "bucket_minutes",
+          "running",
+          "queued",
+          "processed",
+          "passed",
+          "failed",
+          "retries",
+          "retried_calls",
+          "queued_ms_avg",
+          "queued_ms_p95",
+          "duration_ms_avg",
+          "duration_ms_p95",
+          "served_by",
+          "series",
+          "workers",
+          "counts"
+        ],
+        "title": "StatsOut",
+        "description": "Call counts and times over a window, plus calls in flight."
+      },
+      "UserOut": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "description": "The user's name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "UserOut",
+        "description": "The signed in dashboard user."
+      },
+      "WebResult": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The result URL."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The result title."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "The result snippet."
+          },
+          "page": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Page"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scraped page; null without `formats`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "title",
+          "description",
+          "page"
+        ],
+        "title": "WebResult",
+        "description": "1 web search result."
+      },
+      "WorkerAttemptOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The worker's name."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "rejected",
+              "failed",
+              "timeout",
+              "disconnected"
+            ],
+            "title": "Outcome",
+            "description": "How the try ended."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why it failed; null on `ok`."
+          },
+          "queued_ms": {
+            "type": "integer",
+            "title": "Queued Ms",
+            "description": "Wait in the queue before this worker got the call."
+          },
+          "run_ms": {
+            "type": "integer",
+            "title": "Run Ms",
+            "description": "Time from send to reply, as the server saw it."
+          },
+          "worker_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Ms",
+            "description": "`duration_ms` the worker reported; null when it sent none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "outcome",
+          "error",
+          "queued_ms",
+          "run_ms",
+          "worker_ms"
+        ],
+        "title": "WorkerAttemptOut",
+        "description": "1 worker a call tried."
+      },
+      "WorkerJobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The job's id; the `job_id` its worker gets."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "queued"
+            ],
+            "title": "Status",
+            "description": "`running` on a worker, or `queued` until a worker is free."
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation",
+            "description": "The Firecrawl operation, such as `scrape`."
+          },
+          "target": {
+            "type": "string",
+            "title": "Target",
+            "description": "The URL, or the query of a search."
+          },
+          "client": {
+            "type": "string",
+            "title": "Client",
+            "description": "Name of the client key that sent it."
+          },
+          "worker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker",
+            "description": "The worker running it; null while queued."
+          },
+          "sent_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent To",
+            "description": "The worker an admin sent it to; null otherwise."
+          },
+          "failed_workers": {
+            "type": "integer",
+            "title": "Failed Workers",
+            "description": "Workers that failed it before; it moves on to the others."
+          },
+          "failed_worker_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Worker Names",
+            "description": "Names of those workers, in order."
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt",
+            "description": "Which try this is: 1 for the first worker."
+          },
+          "age_seconds": {
+            "type": "integer",
+            "title": "Age Seconds",
+            "description": "Seconds since the client sent it."
+          },
+          "queued_seconds": {
+            "type": "integer",
+            "title": "Queued Seconds",
+            "description": "Seconds it waited in the queue, across every try."
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "When its current worker got it; null while queued."
+          },
+          "running_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running Seconds",
+            "description": "Seconds since its worker got it; null while queued."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "operation",
+          "target",
+          "client",
+          "worker",
+          "sent_to",
+          "failed_workers",
+          "failed_worker_names",
+          "attempt",
+          "age_seconds",
+          "queued_seconds",
+          "started_at",
+          "running_seconds"
+        ],
+        "title": "WorkerJobOut",
+        "description": "A request running on a worker or waiting in the queue for one."
+      },
+      "WorkerJobSend": {
+        "properties": {
+          "worker_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Worker Id",
+            "description": "`id` from List workers."
+          }
+        },
+        "type": "object",
+        "required": [
+          "worker_id"
+        ],
+        "title": "WorkerJobSend",
+        "description": "The worker to run a queued job on."
+      },
+      "WorkerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The worker's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The `worker_id` the worker sends in hello."
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Name of the worker access key it connects with."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "busy",
+              "cooldown",
+              "unhealthy",
+              "disabled",
+              "offline"
+            ],
+            "title": "Status",
+            "description": "`ready`: takes jobs. `busy`: every slot is in use. `cooldown`: sits out\nafter too many failed jobs in a row. `unhealthy`: its latest heartbeat got\nno reply or found its Firecrawl API down. `disabled`: an admin turned it\noff. `offline`: not connected."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False: the server sends it no jobs."
+          },
+          "online": {
+            "type": "boolean",
+            "title": "Online",
+            "description": "True while its websocket is open."
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Jobs it runs now, including timed out ones it has not answered."
+          },
+          "failures_in_row": {
+            "type": "integer",
+            "title": "Failures In Row",
+            "description": "Failed jobs since its last success or cooldown."
+          },
+          "cooldown_seconds": {
+            "type": "integer",
+            "title": "Cooldown Seconds",
+            "description": "Seconds left in its cooldown; 0 when none."
+          },
+          "health_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Error",
+            "description": "Why its latest heartbeat failed; null when healthy."
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At",
+            "description": "When its latest heartbeat ended; null before the first one."
+          },
+          "status_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Report",
+            "description": "Its latest `worker_status_result`: checks, queue, Docker, Firecrawl,\nand system state. See docs/websocket_protocol.md."
+          },
+          "concurrency": {
+            "type": "integer",
+            "title": "Concurrency",
+            "description": "Jobs it runs at once, from the latest hello."
+          },
+          "jobs_completed": {
+            "type": "integer",
+            "title": "Jobs Completed",
+            "description": "Scrapes it completed."
+          },
+          "jobs_failed": {
+            "type": "integer",
+            "title": "Jobs Failed",
+            "description": "Scrapes that failed, timed out, or lost the connection."
+          },
+          "jobs_rejected": {
+            "type": "integer",
+            "title": "Jobs Rejected",
+            "description": "Scrapes it refused with `fetch_rejected`."
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error",
+            "description": "The latest failure's text."
+          },
+          "connected_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected At",
+            "description": "When its latest websocket opened."
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At",
+            "description": "When it last connected, disconnected, or finished a job."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When it first connected."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "key",
+          "status",
+          "enabled",
+          "online",
+          "pending",
+          "failures_in_row",
+          "cooldown_seconds",
+          "health_error",
+          "checked_at",
+          "status_report",
+          "concurrency",
+          "jobs_completed",
+          "jobs_failed",
+          "jobs_rejected",
+          "last_error",
+          "connected_at",
+          "last_seen_at",
+          "created_at"
+        ],
+        "title": "WorkerOut",
+        "description": "A self-hosted worker with its job counts."
+      },
+      "WorkerStats": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The worker's name."
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed",
+            "description": "Tries that ended `ok`."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Tries that ended any other way."
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected",
+            "description": "Tries it answered with `<type>_rejected`.",
+            "default": 0
+          },
+          "timeout": {
+            "type": "integer",
+            "title": "Timeout",
+            "description": "Tries with no reply in time.",
+            "default": 0
+          },
+          "disconnected": {
+            "type": "integer",
+            "title": "Disconnected",
+            "description": "Tries lost to a closed connection.",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "passed",
+          "failed"
+        ],
+        "title": "WorkerStats",
+        "description": "Tries of 1 worker in the window."
+      },
+      "WorkerUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False: no new jobs; running jobs finish.",
+            "examples": [
+              false
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "WorkerUpdate",
+        "description": "A change to a worker."
+      },
+      "ValidationIssue": {
+        "description": "1 problem with the request.",
+        "properties": {
+          "loc": {
+            "description": "Where it is: `body`, `query`, or `path`, then the field.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Loc",
+            "type": "array"
+          },
+          "msg": {
+            "description": "What is wrong.",
+            "title": "Msg",
+            "type": "string"
+          },
+          "type": {
+            "description": "Pydantic's error type, such as `missing` or `string_too_short`.",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationIssue",
+        "type": "object"
+      },
+      "ValidationErrorOut": {
+        "description": "The reply of a request whose fields fail validation.",
+        "properties": {
+          "detail": {
+            "description": "Every problem found.",
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssue"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ValidationErrorOut",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "A scraper_manager client key."
+      },
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The same client key as `Authorization: Bearer <key>`."
+      },
+      "Session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "scraper_manager_session",
+        "description": "The cookie POST /auth/login sets."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Scrape",
+      "description": "Scrape 1 page. The Firecrawl routes take a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`."
+    },
+    {
+      "name": "Map",
+      "description": "List the URLs of a site without scraping them."
+    },
+    {
+      "name": "Search",
+      "description": "Search the web, and scrape the results when asked."
+    },
+    {
+      "name": "Crawl",
+      "description": "Crawl a site in the background: start it, poll it, cancel it."
+    },
+    {
+      "name": "Client",
+      "description": "Check a client key."
+    },
+    {
+      "name": "Auth",
+      "description": "Dashboard login. Admin routes need the session cookie it sets."
+    },
+    {
+      "name": "Access keys",
+      "description": "Keys clients and workers send; the server generates them."
+    },
+    {
+      "name": "Firecrawl keys",
+      "description": "The Firecrawl API key pool; `FIRECRAWL_API_KEYS` keys sync at server start."
+    },
+    {
+      "name": "Calls",
+      "description": "The log of proxied scrapes, with each request and response."
+    },
+    {
+      "name": "Workers",
+      "description": "Self-hosted workers that connect over the /ws/worker websocket."
+    },
+    {
+      "name": "Service",
+      "description": "Health check."
+    }
+  ]
+}

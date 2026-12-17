@@ -1,0 +1,1496 @@
+{
+  "info": {
+    "_postman_id": "7a04749f-ca60-53a4-9b4e-c2f7b19c3890",
+    "name": "Scraper Router API",
+    "description": "Firecrawl through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key; a self-hosted Firecrawl or the Firecrawl API runs the request, and the reply has the same shape either way. Admin routes manage access keys, the Firecrawl key pool, and the call log behind a dashboard login. Guide: docs/api-guide.md. Admin requests use the cookie Sign in sets; run Sign in first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-API-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{api_key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "BASE",
+      "value": "http://127.0.0.1:8060",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "key_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "firecrawl_key_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "call_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "job_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Scrape",
+      "item": [
+        {
+          "name": "Scrape a page",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/firecrawl/scrape",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "firecrawl",
+                "scrape"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://example.com\",\n  \"formats\": [\n    \"markdown\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Map",
+      "item": [
+        {
+          "name": "List a site's URLs",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/firecrawl/map",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "firecrawl",
+                "map"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Search",
+      "item": [
+        {
+          "name": "Search the web",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/firecrawl/search",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "firecrawl",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"firecrawl self hosting\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crawl",
+      "item": [
+        {
+          "name": "Start a crawl",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/firecrawl/crawl",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "firecrawl",
+                "crawl"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://example.com\",\n  \"formats\": [\n    \"markdown\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get a crawl's status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/firecrawl/crawl/{{job_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "firecrawl",
+                "crawl",
+                "{{job_id}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel a crawl",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/firecrawl/crawl/{{job_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "firecrawl",
+                "crawl",
+                "{{job_id}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Client",
+      "item": [
+        {
+          "name": "Check a client key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/client/me",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "client",
+                "me"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Sign in",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/auth/login",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"<password>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/auth/logout",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get the signed in user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/me",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Access keys",
+      "item": [
+        {
+          "name": "Create an access key",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/api-keys",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "api-keys"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"scraping worker access key\",\n  \"kind\": \"client\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List access keys",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/api-keys",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "api-keys"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show an access key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/api-keys/{{key_id}}/key",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "api-keys",
+                "{{key_id}}",
+                "key"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enable or disable an access key",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/api-keys/{{key_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "api-keys",
+                "{{key_id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Firecrawl keys",
+      "item": [
+        {
+          "name": "Add a Firecrawl key",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/firecrawl-keys",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "firecrawl-keys"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"backup\",\n  \"api_key\": \"fc-...\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Firecrawl keys",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/firecrawl-keys",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "firecrawl-keys"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check Firecrawl credits",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/firecrawl-keys/check-credits",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "firecrawl-keys",
+                "check-credits"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show a Firecrawl key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/firecrawl-keys/{{firecrawl_key_id}}/key",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "firecrawl-keys",
+                "{{firecrawl_key_id}}",
+                "key"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enable or disable a Firecrawl key",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/firecrawl-keys/{{firecrawl_key_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "firecrawl-keys",
+                "{{firecrawl_key_id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Calls",
+      "item": [
+        {
+          "name": "List calls",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/firecrawl-calls",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "firecrawl-calls"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get a call",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/firecrawl-calls/{{call_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "firecrawl-calls",
+                "{{call_id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get call stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/stats",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "stats"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Count calls by status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/call-counts",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "call-counts"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Workers",
+      "item": [
+        {
+          "name": "List workers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/workers",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "workers"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enable or disable a worker",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/workers/{{worker_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "workers",
+                "{{worker_id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List worker jobs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/worker-jobs",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "worker-jobs"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel a queued job",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/worker-jobs/{{worker_job_id}}/cancel",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "worker-jobs",
+                "{{worker_job_id}}",
+                "cancel"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send a queued job to a worker",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/worker-jobs/{{worker_job_id}}/send-to-worker",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "worker-jobs",
+                "{{worker_job_id}}",
+                "send-to-worker"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send a queued job to the cloud",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/worker-jobs/{{worker_job_id}}/send-to-cloud",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "worker-jobs",
+                "{{worker_job_id}}",
+                "send-to-cloud"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Service",
+      "item": [
+        {
+          "name": "Check health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/health",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+// Firecrawl keys page: the pool, an add form, search, credit checks, and key details.
+
+import { api, withSearch } from '../api.js';
+import { keyTools } from '../components/key_tools.js';
+import { when } from '../lib/format.js';
+
+const BASE = '/admin/firecrawl-keys/';
+
+export function firecrawlKeysPage() {
+  return {
+    ...keyTools(BASE),
+    keys: [],
+    search: '',
+    newKey: { name: '', api_key: '' },
+    // The key whose details are open
+    rowOpen: null,
+    checking: false,
+    // Whole pool, from the last unfiltered list; a search leaves them as they were
+    poolSize: 0,
+    poolReady: 0,
+    creditsAt: null,
+    ready: false,
+    loading: false,
+    seq: 0,
+
+    async init() {
+      await this.refresh();
+    },
+
+    destroy() {
+      this.stopSearch();
+    },
+
+    async refresh() {
+      this.loading = true;
+      try {
+        await this.load();
+        window.Alpine.store('app').clearError();
+      } catch (error) {
+        window.Alpine.store('app').fail(error);
+      } finally {
+        this.loading = false;
+        this.ready = true;
+      }
+    },
+
+    async load() {
+      await Promise.all([this.loadKeys(), window.Alpine.store('counts').load()]);
+    },
+
+    async loadKeys() {
+      const seq = ++this.seq;
+      const searching = Boolean(this.search.trim());
+      const keys = await api('GET', withSearch('/admin/firecrawl-keys', this.search));
+      if (!searching) {
+        this.notePool(keys);
+      }
+      if (seq === this.seq) {
+        this.keys = keys;
+      }
+    },
+
+    // Pool size, ready keys, and the latest credit check, from a list of every key
+    notePool(keys) {
+      const times = keys
+        .map((key) => key.credits_checked_at)
+        .filter(Boolean)
+        .sort();
+      this.poolSize = keys.length;
+      this.poolReady = keys.filter((key) => this.state(key).text === 'ready').length;
+      this.creditsAt = times.length ? times[times.length - 1] : null;
+    },
+
+    toggleRow(id) {
+      this.rowOpen = this.rowOpen === id ? null : id;
+    },
+
+    async create() {
+      try {
+        await api('POST', '/admin/firecrawl-keys', this.newKey);
+        this.newKey = { name: '', api_key: '' };
+        window.Alpine.store('toasts').show('Key added');
+        await this.refresh();
+      } catch (error) {
+        window.Alpine.store('app').fail(error);
+      }
+    },
+
+    async checkCredits() {
+      this.checking = true;
+      try {
+        const seq = ++this.seq;
+        const keys = await api('POST', '/admin/firecrawl-keys/check-credits');
+        this.notePool(keys);
+        // The reply lists every key; a search reloads to show its matches
+        if (this.search.trim()) {
+          await this.loadKeys();
+        } else if (seq === this.seq) {
+          this.keys = keys;
+        }
+        window.Alpine.store('app').clearError();
+      } catch (error) {
+        window.Alpine.store('app').fail(error);
+      } finally {
+        this.checking = false;
+      }
+    },
+
+    // Badge tone and text of a key's pool state
+    state(key) {
+      const now = Date.now();
+      if (!key.enabled) {
+        return { tone: 'gray', text: 'disabled' };
+      }
+      if (key.spent_until && new Date(key.spent_until) > now) {
+        return { tone: 'amber', text: `out of credits until ${when(key.spent_until)}` };
+      }
+      if (key.sleep_until && new Date(key.sleep_until) > now) {
+        return { tone: 'amber', text: `rate limited until ${when(key.sleep_until)}` };
+      }
+      return { tone: 'green', text: 'ready' };
+    },
+
+    // Row tint follows the state
+    rowClass(key) {
+      const tints = { green: 'row-completed', amber: 'row-amber', gray: 'row-queued row-muted' };
+      const failed = key.credits_remaining === null && key.credits_error;
+      return [failed ? 'row-failed' : tints[this.state(key).tone], this.rowOpen === key.id && 'row-open'];
+    },
+
+    panelClass(key) {
+      const panels = { green: 'panel-green', amber: 'panel-amber', gray: 'panel' };
+      return panels[this.state(key).tone];
+    },
+
+    // "1,234 of 3,000"; "1,400 (plan 1,000)" when coupon or extra credits top the plan
+    creditsText(key) {
+      if (key.credits_remaining === null) {
+        return key.credits_error ? 'check failed' : 'not checked';
+      }
+      const left = key.credits_remaining.toLocaleString();
+      if (!key.plan_credits) {
+        return left;
+      }
+      const plan = key.plan_credits.toLocaleString();
+      return key.credits_remaining <= key.plan_credits ? `${left} of ${plan}` : `${left} (plan ${plan})`;
+    },
+
+    // Plan credits used this period; null when unknown, as extra credits sit in the count left
+    creditsUsed(key) {
+      if (!key.plan_credits || key.credits_remaining === null) {
+        return null;
+      }
+      return key.credits_remaining <= key.plan_credits ? key.plan_credits - key.credits_remaining : null;
+    },
+
+    // Credits left as a % of the plan, for the meter
+    creditsPct(key) {
+      if (!key.plan_credits || key.credits_remaining === null) {
+        return null;
+      }
+      return Math.min(100, (key.credits_remaining / key.plan_credits) * 100);
+    },
+
+    // Under 10% of the plan left
+    creditsLow(key) {
+      return key.plan_credits > 0 && key.credits_remaining !== null && key.credits_remaining / key.plan_credits < 0.1;
+    },
+
+    // "1 match", "3 matches"
+    matchText(count) {
+      return `${count} ${count === 1 ? 'match' : 'matches'}`;
+    },
+  };
+}

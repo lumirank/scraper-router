@@ -1,0 +1,31 @@
+<!-- 1 pool key in full, under its row; needs `k` in scope -->
+<div class="panel" :class="panelClass(k)">
+  <div class="panel-head">
+    <div class="panel-badges grow">
+      <h3 x-text="'Firecrawl key ' + k.name"></h3>
+      <span class="pill" x-badge="state(k)"></span>
+    </div>
+    <button type="button" class="btn btn-md" x-on:click.stop="rowOpen = null">Minimise</button>
+  </div>
+  <dl class="fact-grid fact-box">
+    <div><dt>Credits left</dt><dd :class="creditsLow(k) && 'danger-text'" x-text="creditsText(k)"></dd></div>
+    <div><dt>Plan credits</dt><dd x-text="k.plan_credits === null ? 'unknown' : $fmt.number(k.plan_credits) + ' (without coupon or pay-as-you-go credits)'"></dd></div>
+    <div x-show="creditsUsed(k) !== null"><dt>Used this period</dt><dd x-text="$fmt.number(creditsUsed(k) ?? 0)"></dd></div>
+    <div><dt>Credits reset</dt><dd x-text="$fmt.when(k.billing_period_end) || 'unknown'"></dd></div>
+    <div><dt>Credits checked</dt><dd x-text="$fmt.when(k.credits_checked_at) || 'not yet'"></dd></div>
+    <div><dt>Calls</dt><dd x-text="$fmt.number(k.calls)"></dd></div>
+    <div><dt>Failures</dt><dd x-text="$fmt.number(k.failures)"></dd></div>
+    <div><dt>Last used</dt><dd x-text="$fmt.when(k.last_used_at) || 'never'"></dd></div>
+    <div><dt>Source</dt><dd x-text="k.from_env ? 'FIRECRAWL_API_KEYS' : 'dashboard'"></dd></div>
+    <div><dt>Added</dt><dd x-text="$fmt.when(k.created_at)"></dd></div>
+  </dl>
+  <div class="block">
+    <h4>Calls by status, all time</h4>
+    <template x-for="counts in [$store.counts.of('firecrawl_keys', k.id)]" :key="k.id">
+      <div data-partial="partials/count_chips.html"></div>
+    </template>
+  </div>
+  <p class="muted">Calls count under the last pool key they took. Firecrawl counts credits per team; keys of 1 team show the same numbers.</p>
+  <p class="note-bad wrap" x-show="k.credits_error" x-text="'Credit check: ' + k.credits_error"></p>
+  <p class="note-bad wrap" x-show="k.last_error" x-text="'Last error: ' + k.last_error"></p>
+</div>

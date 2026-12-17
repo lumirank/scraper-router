@@ -1,0 +1,279 @@
+/* Tables, row tints by status, the details panel under an open row, and try lists. */
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.table th {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+  padding: 10px var(--space-4);
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.table td {
+  font-size: var(--text-md);
+  color: var(--text);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.table tbody:last-child > tr:last-child > td {
+  border-bottom: none;
+}
+
+.table .num {
+  text-align: right;
+}
+
+/* Minimum widths: the table scrolls sideways inside its card below these */
+.w-640 { min-width: 640px; }
+.w-760 { min-width: 760px; }
+.w-900 { min-width: 900px; }
+.w-960 { min-width: 960px; }
+.w-1000 { min-width: 1000px; }
+.w-540 { min-width: 540px; }
+
+.table-boxed {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* A boxed table wider than its box scrolls sideways; auto still clips to the corners */
+.table-boxed.table-scroll {
+  overflow-x: auto;
+}
+
+.row-click {
+  cursor: pointer;
+}
+
+.row-click:hover > td {
+  background: var(--hover);
+}
+
+/* Keyboard focus ring inside the row, so the scrolling table box does not clip it */
+.row-click:focus-visible {
+  outline-offset: -2px;
+}
+
+.row-running > td { background: var(--row-running); }
+.row-failed > td { background: var(--row-failed); }
+.row-completed > td { background: var(--row-completed); }
+.row-queued > td { background: var(--row-queued); }
+.row-amber > td { background: var(--row-amber); }
+.row-muted > td { color: var(--muted); }
+
+.row-open > td {
+  background: var(--row-selected);
+  font-weight: 600;
+}
+
+.row-open.row-completed > td { background: var(--row-completed-open); }
+.row-open.row-failed > td { background: var(--row-failed-open); }
+.row-open.row-amber > td { background: var(--row-amber-open); }
+
+.details-row > td {
+  padding: 0;
+  border-bottom: 1px solid var(--border-soft);
+  white-space: normal;
+}
+
+/* The panel under an open row; its tint follows the row's status */
+.panel {
+  padding: var(--space-5) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--panel-accent-bg);
+  border-top: 1px solid var(--panel-accent-line);
+  border-bottom: 1px solid var(--panel-accent-line);
+  font-weight: 400;
+}
+
+.panel-green { background: var(--panel-green-bg); border-color: var(--panel-green-line); }
+.panel-blue { background: var(--panel-blue-bg); border-color: var(--panel-blue-line); }
+.panel-red { background: var(--panel-red-bg); border-color: var(--panel-red-line); }
+.panel-amber { background: var(--panel-amber-bg); border-color: var(--panel-amber-line); }
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.panel-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-title h2,
+.panel-title h3 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.panel-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.panel-url {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+/* Tries of 1 call, in order: workers, the self-hosted Firecrawl, pool keys */
+.tries {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--space-3);
+  align-items: baseline;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-3);
+  font-size: var(--text-md);
+}
+
+.try-red { background: var(--try-red-bg); border-color: var(--try-red-line); }
+.try-amber { background: var(--try-amber-bg); border-color: var(--try-amber-line); }
+.try-green { background: var(--try-green-bg); border-color: var(--try-green-line); }
+.try-blue { background: var(--try-blue-bg); border-color: var(--try-blue-line); }
+
+.try-name {
+  font-weight: 600;
+}
+
+.try-meta {
+  color: var(--muted);
+}
+
+.try-error {
+  flex: 1 1 100%;
+  color: var(--red-fg);
+}
+
+/* Column widths, as % of the table, set on <col> */
+.c-4 {
+  width: 4%;
+}
+
+.c-5 {
+  width: 5%;
+}
+
+.c-6 {
+  width: 6%;
+}
+
+.c-7 {
+  width: 7%;
+}
+
+.c-8 {
+  width: 8%;
+}
+
+.c-9 {
+  width: 9%;
+}
+
+.c-10 {
+  width: 10%;
+}
+
+.c-11 {
+  width: 11%;
+}
+
+.c-12 {
+  width: 12%;
+}
+
+.c-13 {
+  width: 13%;
+}
+
+.c-14 {
+  width: 14%;
+}
+
+.c-15 {
+  width: 15%;
+}
+
+.c-18 {
+  width: 18%;
+}
+
+.c-20 {
+  width: 20%;
+}
+
+.c-22 {
+  width: 22%;
+}
+
+.c-24 {
+  width: 24%;
+}
+
+.c-26 {
+  width: 26%;
+}
+
+.c-30 {
+  width: 30%;
+}
+
+.c-34 {
+  width: 34%;
+}
+
+.c-37 {
+  width: 37%;
+}
+
+.c-40 {
+  width: 40%;
+}
+
+.c-52 {
+  width: 52%;
+}
+
+.c-16 {
+  width: 16%;
+}
+
+.c-31 {
+  width: 31%;
+}

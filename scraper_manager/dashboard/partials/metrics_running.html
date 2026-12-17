@@ -1,0 +1,45 @@
+<!-- Queued and running calls; a click opens the call's details under its row -->
+<section class="card card-table">
+  <div class="card-head">
+    <h2 x-text="'Running: ' + $fmt.plural(activeCalls.length, 'call')"></h2>
+    <span class="live">every 2.5s</span>
+    <span class="muted" x-show="activeCalls.length > 0">Click a call for its details.</span>
+  </div>
+  <div class="empty" x-show="!ready"><p class="muted">Loading...</p></div>
+  <div class="empty" x-show="ready && activeCalls.length === 0">
+    <span class="empty-icon" x-icon.22="'pulse'"></span>
+    <p>No call is running.</p>
+  </div>
+  <div class="table-scroll" x-show="activeCalls.length > 0">
+    <table class="table w-960">
+      <colgroup><col class="c-12" /><col class="c-8" /><col class="c-11" /><col class="c-26" /><col class="c-14" /><col class="c-5" /><col class="c-10" /><col class="c-7" /><col class="c-7" /></colgroup>
+      <thead>
+        <tr><th scope="col">Started</th><th scope="col">Type</th><th scope="col">Client</th><th scope="col">URL or query</th><th scope="col">Running on</th><th scope="col" class="num">Try</th><th scope="col">Failed workers</th><th scope="col" class="num">Queued</th><th scope="col" class="num">Elapsed</th></tr>
+      </thead>
+      <template x-for="c in activeCalls" :key="c.id">
+        <tbody>
+          <tr class="row-click" :class="$status.callRow(c, isOpen(c))" x-clickable :aria-expanded="isOpen(c)" x-on:click="openCall(c.id)">
+            <td><span x-trunc="$fmt.when(c.started_at)"></span></td>
+            <td><span class="tag" x-badge="['type', c.operation]"></span></td>
+            <td><span x-trunc="c.client"></span></td>
+            <td><span class="mono" x-url="c.url || ''"></span></td>
+            <td><span class="pill" x-badge="{ tone: $call.stageTone(c), text: $call.stageText(c) }"></span></td>
+            <td class="num" x-text="c.retries + 1"></td>
+            <td class="danger-text"><span x-trunc="c.failed_workers.join(', ')"></span></td>
+            <td class="num" x-text="$fmt.ms(c.queued_ms)"></td>
+            <td class="num" x-text="$fmt.duration(c.elapsed_seconds)"></td>
+          </tr>
+          <template x-if="isOpen(c)">
+            <tr class="details-row">
+              <td colspan="9">
+                <template x-for="call in (detail ? [detail] : [])" :key="call.id">
+                  <div data-partial="partials/call_details.html"></div>
+                </template>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </template>
+    </table>
+  </div>
+</section>

@@ -1,0 +1,53 @@
+<!-- Docs page: 1 card per doc; the 2 guides open in the reader below -->
+<template x-if="$store.app.page === 'docs'">
+  <section class="page" x-data="docsPage">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>API docs</h1>
+      </div>
+      <p class="page-about">How clients call this server. Swagger and ReDoc read the live API.</p>
+    </header>
+
+    <section class="grid-docs" aria-label="Docs">
+      <template x-for="item in docs" :key="item.href">
+        <article class="card doc" :class="isOpen(item) && 'doc-active'">
+          <span class="doc-icon" :class="'tone-' + item.tone" x-icon.20="item.icon"></span>
+          <div>
+            <h2 x-text="item.title"></h2>
+            <p class="muted" x-text="item.about"></p>
+          </div>
+          <div class="doc-actions">
+            <template x-if="item.inline">
+              <button type="button" class="btn btn-sm" x-on:click="open(item)" x-text="isOpen(item) ? 'Close' : 'Read here'"></button>
+            </template>
+            <template x-if="item.download">
+              <a class="btn btn-sm" :href="item.href" download>
+                <span x-icon.16="'download'"></span><span>Download</span>
+              </a>
+            </template>
+            <template x-if="!item.download">
+              <a class="doc-link" :href="item.href" target="_blank" rel="noopener">
+                <span>Open in a new tab</span><span x-icon.14="'external'"></span>
+              </a>
+            </template>
+          </div>
+        </article>
+      </template>
+    </section>
+
+    <template x-if="doc">
+      <section class="card card-table">
+        <div class="card-head">
+          <h2 x-text="doc.title"></h2>
+          <span class="head-note mono" x-text="doc.href"></span>
+          <div class="btn-group btn-group-end">
+            <button type="button" class="btn btn-sm" x-on:click="$copy(text)">Copy</button>
+            <button type="button" class="btn btn-sm" x-on:click="refresh()">Reload</button>
+            <button type="button" class="btn btn-sm" x-on:click="close()">Close</button>
+          </div>
+        </div>
+        <pre class="code code-light code-tall" x-text="text"></pre>
+      </section>
+    </template>
+  </section>
+</template>

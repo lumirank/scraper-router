@@ -1,0 +1,33 @@
+<!-- Server window: scrolls inside its body; a click outside or Escape closes it -->
+<div x-data="serverWindow" x-on:keydown.escape.window="$store.app.server && close()" x-effect="document.body.classList.toggle('no-scroll', Boolean($store.app.server))">
+  <!-- A 1-item loop: inner parts read the loop variable, so a close queues no update inside -->
+  <template x-for="server in ($store.app.server ? [$store.app.server] : [])" :key="server.id">
+    <div class="overlay" x-on:click.self="close()">
+      <section class="modal" role="dialog" aria-modal="true" x-ref="dialog" x-on:keydown.tab="keepFocus($event)" :aria-label="server.name + ' details and output'">
+        <header class="modal-head">
+          <h2 x-text="server.name"></h2>
+          <span class="pill" x-badge="['worker', server.status]"></span>
+          <span class="muted grow" x-text="server.checked_at ? 'heartbeat ' + $fmt.when(server.checked_at) : 'no heartbeat yet'"></span>
+          <button type="button" class="btn btn-md" x-ref="close" x-on:click="close()">Close</button>
+        </header>
+        <div class="modal-body">
+          <div class="block">
+            <h3>Calls by status, all time</h3>
+            <template x-for="counts in [$store.counts.of('servers', server.id)]" :key="server.id">
+              <div data-partial="partials/count_chips.html"></div>
+            </template>
+          </div>
+          <div data-partial="partials/server_health.html"></div>
+          <div data-partial="partials/server_calls.html"></div>
+          <div class="block">
+            <div class="block-head">
+              <h3>Status report</h3>
+              <button type="button" class="btn btn-sm" x-show="server.status_report" x-on:click="$copy($fmt.json(server.status_report))">Copy</button>
+            </div>
+            <pre class="code code-tall" x-text="server.status_report ? $fmt.json(server.status_report) : 'No heartbeat reply yet.'"></pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </template>
+</div>

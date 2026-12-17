@@ -1,0 +1,5 @@
+<!-- Short note after an action, bottom centre -->
+<div class="toast" role="status" aria-live="polite" x-show="$store.toasts.text" x-cloak x-transition.opacity :class="$store.toasts.tone !== 'ok' && 'toast-' + $store.toasts.tone">
+  <span x-icon.16="$store.toasts.tone === 'bad' ? 'alert' : 'check'"></span>
+  <span x-text="$store.toasts.text"></span>
+</div>

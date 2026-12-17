@@ -1,0 +1,9 @@
+<!-- Calls by status as coloured chips; needs `counts` in scope, from $store.counts.of() -->
+<div class="chips">
+  <span class="chip" x-badge="['count', 'queued', 'Queued ' + $fmt.number(counts.queued)]"></span>
+  <span class="chip" x-badge="['count', 'running', 'Running ' + $fmt.number(counts.running)]"></span>
+  <span class="chip" x-badge="['count', 'completed', 'Completed ' + $fmt.number(counts.completed)]"></span>
+  <span class="chip" x-badge="['count', 'failed', 'Failed ' + $fmt.number(counts.failed)]"></span>
+  <span class="chip" x-badge="['count', 'total', 'Total ' + $fmt.number(counts.total)]"></span>
+  <span class="chip" x-badge="['count', 'succeeded', 'Succeeded ' + ($fmt.success(counts) || 'no calls')]"></span>
+</div>

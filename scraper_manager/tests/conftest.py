@@ -1,0 +1,110 @@
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Tests run against their own database next to the app database
+TEST_DB_NAME = "scraper_manager_test"
+APP_DB_URL = os.getenv("DB_URL", "").strip() or (
+    "postgresql+psycopg://scraper_manager:scraper_manager@localhost:5436/scraper_manager"
+)
+TEST_DB_URL = APP_DB_URL.rsplit("/", 1)[0] + "/" + TEST_DB_NAME
+os.environ["DB_URL"] = TEST_DB_URL
+# Tests add their own pool keys and fakes; none come from .env
+os.environ["FIRECRAWL_API_KEYS"] = ""
+os.environ["SELF_HOSTED_FIRECRAWL_URL"] = ""
+os.environ["SELF_HOSTED_FIRECRAWL_API_KEY"] = ""
+# Tests that answer as a worker turn heartbeats on themselves
+os.environ["WORKER_HEARTBEAT_SECONDS"] = "0"
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+
+from db import SessionLocal, engine
+
+
+def _create_test_database():
+    admin = create_engine(APP_DB_URL, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        exists = connection.scalar(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"),
+            {"name": TEST_DB_NAME},
+        )
+        if not exists:
+            connection.execute(text(f'CREATE DATABASE "{TEST_DB_NAME}"'))
+    admin.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_database():
+    """Create the test database once and migrate it to head."""
+    _create_test_database()
+    command.upgrade(Config("alembic.ini"), "head")
+    yield
+    engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def clean_tables():
+    """Empty every table before each test."""
+    with engine.begin() as connection:
+        tables = connection.scalars(
+            text(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+                "AND tablename <> 'alembic_version'"
+            )
+        ).all()
+        if tables:
+            connection.execute(text(f"TRUNCATE {', '.join(tables)} CASCADE"))
+
+
+@pytest.fixture
+def db_session():
+    with SessionLocal() as session:
+        yield session
+
+
+@pytest.fixture(autouse=True)
+def no_real_firecrawl(monkeypatch):
+    """A closed local port as the Firecrawl API, unless a test uses fake_firecrawl."""
+    import server
+    from utils import firecrawl_client
+
+    monkeypatch.setattr(firecrawl_client, "FIRECRAWL_BASE_URL", "http://127.0.0.1:9/v2")
+    monkeypatch.setattr(server, "FIRECRAWL_CREDITS_CHECK_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
+def self_hosted_unsupported(monkeypatch):
+    """The default SELF_HOSTED_UNSUPPORTED, whatever the local .env says."""
+    from utils import firecrawl_client
+
+    default = {"json", "screenshot", "search"}
+    monkeypatch.setattr(firecrawl_client, "SELF_HOSTED_UNSUPPORTED", default)
+
+
+@pytest.fixture
+def fake_firecrawl(monkeypatch):
+    """A fake Firecrawl the pool's requests go to."""
+    from tests.fake_firecrawl import FakeFirecrawl
+    from utils import firecrawl_client
+
+    fake = FakeFirecrawl()
+    monkeypatch.setattr(firecrawl_client, "FIRECRAWL_BASE_URL", fake.base_url)
+    yield fake
+    fake.close()
+
+
+@pytest.fixture
+def fake_self_hosted(monkeypatch):
+    """A fake self-hosted Firecrawl the proxy tries first."""
+    from tests.fake_firecrawl import FakeFirecrawl
+    from utils import firecrawl_client
+
+    fake = FakeFirecrawl()
+    monkeypatch.setattr(firecrawl_client, "SELF_HOSTED_FIRECRAWL_URL", fake.base_url)
+    yield fake
+    fake.close()

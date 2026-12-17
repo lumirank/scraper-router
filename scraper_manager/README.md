@@ -1,0 +1,346 @@
+# scraper_manager server
+
+Takes scrape requests from clients on its own API and runs them on a self-hosted Firecrawl, falling back to a pool of Firecrawl API keys. The reply has the same shape either way.
+
+- See [`architecture.md`](./architecture.md) for the design.
+- See [`CLAUDE.md`](./CLAUDE.md) for the working rules.
+
+## Setup
+
+Requires Python 3.12 or later and Docker.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+docker compose up -d
+alembic upgrade head
+python main.py --create-user admin
+```
+
+- `make setup` runs these steps but the last; then `make create-user USERNAME=admin`.
+- `make help` lists every target; each one runs from `.venv`, so no activate step.
+- `make docker-start`, `docker-stop`, `docker-restart`, `docker-logs`, and `docker-ps` manage the Postgres container.
+  - `docker-start` waits for the Postgres healthcheck.
+- Run every command from this folder; `.venv` lives here, and `ls -a` shows it.
+- `alembic upgrade head` creates the tables.
+- `--create-user` prompts for the password twice: 8 characters to 72 bytes.
+  - No default user exists; sign in with one you create.
+  - No password reset exists; create another user instead.
+
+- The app connects through `DB_URL` in `.env`.
+  - Format: `postgresql+psycopg://user:password@host:port/database`.
+  - The default points at the container: user, password, and database are all `scraper_manager`.
+  - Point it at any other Postgres to skip the container.
+- The container listens on `127.0.0.1:5436`, set by `POSTGRES_PORT`.
+- Postgres data lives in `./data/postgres` on the host, so it survives `docker compose down`.
+- The container owns `./data/postgres`; delete it with `sudo` to reset the database.
+
+## Run
+
+```bash
+python main.py --serve
+```
+
+- `make serve` runs the same.
+- `make start` starts Postgres, waits for it, runs `alembic upgrade head`, then serves.
+- The API listens on `SERVER_HOST:SERVER_PORT`, `127.0.0.1:8060` by default.
+- `PUBLIC_URL` is the URL clients and browsers use: `http://127.0.0.1:8060` locally, `https://scraper.example.com` in production.
+  - Swagger (`/docs`), `/openapi.json`, `docs/openapi.json`, `docs/api-reference.md`, and Postman's `BASE` take it.
+  - Unset: `http://127.0.0.1:8060`.
+- `GET /health` answers 200 when Postgres answers, else 503.
+- API docs at `/docs`; the same schema as `docs/openapi.json`.
+- Dashboard at `/dashboard/`; `/` redirects there.
+  - Its files send `Cache-Control: no-cache`, so a browser picks up a deploy on the next load.
+- The server does not reload: restart it after a code or `.env` change.
+- In `/docs`, admin routes work after a dashboard sign in in the same browser; they share the cookie.
+
+## Deploy
+
+```bash
+deployment/deploy.sh
+```
+
+- `make deploy` runs the same; it asks before it uploads.
+- Every server prompt goes on only after you type `yes` and press Enter.
+- Deploys this folder as it is on disk: committed, uncommitted, and new files.
+  - Skips files `.gitignore` matches, so `.env`, `.venv`, and `data/` stay local.
+- Target: `DEPLOY_HOST` (required, e.g. `root@scraper.example.com`), folder `/opt/scraper_manager`.
+  - `DEPLOY_DIR` overrides the folder.
+- The server needs Python 3.12 or later, and Docker with the compose plugin.
+  - The deploy installs `python3.X-venv` through `apt-get` when `venv` lacks `ensurepip`.
+- Each deploy replaces the source files and keeps `.env`, `.venv`, and `data/`.
+  - The old service runs until the end; then the deploy restarts it.
+- Before it asks or uploads, the deploy reads the server's `.env` over ssh.
+  - No `.env`: it stops; create it from `.env.example` on the server, then deploy again.
+  - `PUBLIC_URL` missing or empty: it cancels; every other key has a default.
+  - `PUBLIC_URL` must start with `http://` or `https://`.
+  - Set `APP_DEBUG=false`; set `AUTH_COOKIE_SECURE=true` behind HTTPS.
+- It installs `deployment/scraper_manager.service` as a systemd service and restarts it.
+  - The service starts Postgres, runs `alembic upgrade head`, then serves.
+  - It starts on boot and restarts after a crash.
+- Server targets run over ssh from this folder:
+  - Each asks before it connects to the server.
+  - `make server-migrate`: lists pending migrations, asks again, then runs `alembic upgrade head` on the server.
+  - `make server-migrate-current`: asks, then shows the revision the server's database is at.
+  - `make server-migrate-down`: shows the revision, asks again, then undoes the server's latest migration.
+  - Each takes `DEPLOY_HOST=...` and `DEPLOY_DIR=...`, e.g. `make server-migrate-current DEPLOY_HOST=root@host`.
+- A deploy migrates already: the service runs `alembic upgrade head` at each start.
+  - `make server-migrate` covers a migration without a restart, or a retry after a failed start.
+- Create the first dashboard user on the server: `cd /opt/scraper_manager && .venv/bin/python main.py --create-user admin`.
+
+## Container
+
+```bash
+make server-up
+make server-create-user USERNAME=admin
+```
+
+- `Dockerfile` builds the server image; Postgres runs in its own container.
+- `server-up` builds `scraper-manager:local`, starts Postgres and the server, and waits for both.
+  - It uses `docker-compose.yml` plus `compose.server.yml`.
+  - The server mounts `.env` read-only; `DB_URL` points at the `postgres` service.
+- The container runs `alembic upgrade head`, then serves on `127.0.0.1:8060`.
+- `make server-logs` follows the logs; `make server-down` stops both.
+- `docker-compose.example.yml` runs the published image with Postgres, on a host without the repo.
+- Published image: `ghcr.io/lumirank/scraper-manager`, on a `scraper-manager-v*` tag.
+- See [`docs/docker-guide.md`](./docs/docker-guide.md) for build, run, update, and publish.
+
+## Dashboard
+
+- Sign in with a user from `--create-user`.
+- Servers tab: live worker cards, running jobs, and the queue; refreshes every 2.5s.
+  - Each card shows Succeeded; Details and output shows its calls by status.
+  - Calls by server: each worker, self-hosted, and the Firecrawl API; click a row for its counts.
+  - Each job shows its try number, start time, queue wait, and the workers that failed it.
+- Metrics tab: running calls, then counts and charts for the last 10m, 1h (default), 24h, or 7d.
+  - Calls by status: tables by client, server, and Firecrawl key, with Succeeded (completed out of total).
+  - Running calls refresh every 2.5s, stats every 10s.
+  - Passed, failed, by worker, by Firecrawl API, retries, queue wait, duration.
+  - Charts: passed and failed over time, calls by server, totals by server, worker tries.
+  - Average queue and process time per call over time; the column height is the average total time.
+  - The Enabled switch stops or resumes new jobs to a server.
+  - Send a queued job to a server or the cloud, or cancel it.
+  - Details and output: health checks, containers, its last 20 calls, including ones it failed, with replies.
+- Access keys tab: Client keys and Worker keys sub-tabs, each with its own keys.
+  - Client keys show calls and Succeeded; click one for its calls by status.
+  - Type a name and generate; the sub-tab sets the kind, the server picks a random unique key.
+  - The eye button shows the full key, the crossed eye hides it; Copy copies it.
+  - The switch enables or disables a key.
+  - The search box finds keys by name or any part of the key.
+- Firecrawl keys tab: add a pool key, see its state, credits left, reset date, calls, failures, and last used.
+  - Credits refresh every 15 min (`FIRECRAWL_CREDITS_CHECK_SECONDS`); Check credits refreshes them now.
+  - Credits left above the plan, from coupon or extra credits, show as "1,400 (plan 1,000)".
+  - Click a key for its details: plan credits, used this period, calls by status, last error, and the credit check error.
+  - Firecrawl counts credits per team, so keys of 1 team show the same numbers.
+  - The eye button shows the full Firecrawl key.
+  - The search box finds keys by name or any part of the key.
+- Calls tab: Firecrawl requests with start time, queue wait, retries, failed workers, and last update.
+  - 50 per page, last updated first; First, Previous, Next, and Last move between pages.
+  - Filters: status, type, served by, client, worker, URL or query text, and a start time range.
+  - Every filter starts on All: no filter; Apply, or Enter, runs them; Clear resets them.
+  - Status: queued, running, completed (below 400), or failed; the HTTP code shows in the details.
+  - Refreshes every 2.5s; last updated first, so running calls stay near the top, with where they run and elapsed time.
+  - Click a running call: its details reload every 2.5s, and stay open when it ends.
+  - Click a row: its details open under it, with each worker try, request, and reply.
+  - Minimise, or click the row again, to close them.
+- Docs tab: links to Swagger UI, ReDoc, the API guide, the API reference, and the Postman collection.
+- URLs and queries that start with http or https open in a new tab, from rows and details.
+- Below 1024px wide, the burger at the top left opens the menu.
+- Keyboard: Tab to a row, then Enter or Space opens it; Escape closes the server window.
+- On touch screens, tap a chart column or bar for its numbers.
+- Each page has its own link, such as `/dashboard/#/calls`.
+- Plain HTML, CSS, and Alpine.js from `dashboard/alpine.min.js`; no build step.
+- Layout and design rules: `dashboard/design_guideline.md`.
+
+## Dashboard Login
+
+- `POST /auth/login` with `{"username": "...", "password": "..."}` sets the `scraper_manager_session` cookie.
+- The cookie lasts `AUTH_SESSION_TTL_HOURS`, 168 by default.
+- A cleanup at server start, then every 7 days, deletes expired sessions from the database.
+- Set `AUTH_COOKIE_SECURE=true` behind HTTPS.
+- `POST /auth/logout` ends the session.
+- `/admin` routes answer 401 without a valid session.
+- `GET /admin/me` returns the signed in username.
+
+## API Keys
+
+- Sign in first; `/admin` routes need the session cookie.
+- `POST /admin/api-keys` with `{"name": "...", "kind": "client"}` returns the full key.
+  - `kind` is `client` for scrape senders, `worker` for self-hosted workers.
+  - Keys look like `sc_` (client) or `sf_` (worker) plus 43 random url-safe characters.
+- `GET /admin/api-keys/{id}/key` returns the full key at any time.
+  - Keys made before full keys were stored show only their prefix.
+- `GET /admin/api-keys?q=` keeps keys whose name, full key, or prefix holds the text, any case.
+- Clients send the key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+- `GET /client/me` checks a client key.
+- `PATCH /admin/api-keys/{id}` with `{"enabled": false}` disables a key.
+- In `/docs`, the Authorize button sets `X-API-Key` for client routes.
+- A signed in admin calls client routes with no key; calls log under the key `admin <username>`.
+
+## Firecrawl Keys
+
+- `FIRECRAWL_API_KEYS` in `.env` holds the pool keys, separated by commas: `fc-key-1,fc-key-2`.
+  - The server syncs them at start: new keys are added, listed keys enabled.
+  - A key removed from the list gets disabled at the next start; its stats stay.
+  - Env keys show as `env ...<last 4>` with `from_env: true`.
+- Keys rotate round robin: each call takes the enabled key used longest ago.
+  - Out of credits (402): the key rests 900s, the call moves to the next key.
+  - Rate limited (429): the key sleeps for `Retry-After`, the call moves to the next key.
+- `POST /admin/firecrawl-keys` with `{"name": "...", "api_key": "fc-..."}` adds a key outside the env list.
+  - A key already in the pool gets 409 with the name it has there.
+- `GET /admin/firecrawl-keys` lists keys with calls, failures, last error, and sleep or spent times.
+  - `?q=` keeps keys whose name or full key holds the text, any case.
+- `GET /admin/firecrawl-keys/{id}/key` returns the full Firecrawl key.
+- `PATCH /admin/firecrawl-keys/{id}` with `{"enabled": false}` takes a key out of the pool.
+- `POST /admin/firecrawl-keys/check-credits` asks Firecrawl for every key's credits now.
+  - An env key comes back at the next start; remove it from `FIRECRAWL_API_KEYS` to drop it for good.
+- `FIRECRAWL_BASE_URL` points at the Firecrawl API, `https://api.firecrawl.dev/v2` by default.
+
+## Workers
+
+- Self-hosted workers run `worker_shell` and connect to `WS /ws/worker`.
+- Each worker needs a `worker` access key, sent as `Authorization: Bearer <sf_ key>`.
+- `GET /admin/workers` lists workers: status (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), pending jobs, concurrency, job counts, last error.
+- `PATCH /admin/workers/{id}` with `{"enabled": false}` stops new jobs to a worker.
+  - `status_report` holds the worker's latest `worker_status` reply: checks, queue, Docker, Firecrawl, system.
+- `GET /admin/worker-jobs` lists jobs running on workers and jobs waiting in the queue.
+  - `POST /admin/worker-jobs/{id}/cancel` cancels a queued job; the client gets 503 `job_cancelled`.
+  - `POST /admin/worker-jobs/{id}/send-to-cloud` sends a queued job to the key pool now.
+  - `POST /admin/worker-jobs/{id}/send-to-worker` runs a queued job on a chosen worker next.
+- Each call's row is in Postgres from the moment it comes in; it changes as the call runs.
+  - `GET /admin/firecrawl-calls?active=true` lists queued and running calls.
+  - A running call's row gets a write at least every `CALL_UPDATE_SECONDS`, 5 by default.
+  - A restart marks calls it cut off as `failed`.
+- `GET /admin/stats?minutes=60` counts calls over 1 to 10080 minutes, 60 by default: passed, failed, by server, per worker, per time bucket.
+  - `counts`: queued, running, completed, failed, total per client, server, and Firecrawl key.
+- `GET /admin/call-counts` gives the same counts over all time.
+  - Each bucket also has average queue time and process time.
+- Scrapes and maps go to workers first, round robin; search and crawl skip workers.
+  - A worker takes up to `concurrency` jobs at once; extra jobs wait in a queue.
+  - A failed, timed out, refused, or lost job moves to the next worker.
+  - The key pool gets it once every connected worker failed it, or when none is connected.
+  - `WORKER_MAX_FAILURES` failed jobs in a row put a worker in cooldown for `WORKER_COOLDOWN_SECONDS`.
+- The server sends each worker a `worker_status` heartbeat on connect and every `WORKER_HEARTBEAT_SECONDS`.
+  - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, or its Firecrawl API down, marks it `unhealthy`; it takes no new jobs.
+  - With every connected worker unhealthy, jobs go to the key pool.
+- The call log shows the worker that served each call, and each failed worker's error.
+
+## Firecrawl API
+
+| Route | What it does |
+|---|---|
+| `POST /firecrawl/scrape` | Scrape 1 page. |
+| `POST /firecrawl/map` | List a site's URLs. |
+| `POST /firecrawl/search` | Search the web; scrape the results with `formats`. |
+| `POST /firecrawl/crawl` | Start a crawl; returns a `job_id` at once. |
+| `GET /firecrawl/crawl/{job_id}` | Crawl progress and pages; `?skip=` for more pages. |
+| `DELETE /firecrawl/crawl/{job_id}` | Cancel a crawl. |
+
+- Every route takes a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+- Bodies use our own snake_case fields; unknown fields get 422.
+  - Scrape and crawl share page fields: `formats` (`markdown`, `html`, `raw_html`, `links`, `screenshot`, `json`), `json_schema`, `json_prompt`, `only_main_content`, `include_tags`, `exclude_tags`, `wait_for_ms`, `timeout_ms`, `headers`.
+  - A crawl visits 100 pages unless `limit` says otherwise.
+  - Field lists per route: `docs/api-guide.md` and `/docs`.
+- Every reply has the same envelope, whoever served it:
+  - Success: `{"success": true, "call_id": 42, "served_by": "self_hosted", "data": {...}}`.
+  - Error: `{"success": false, "call_id": 42, "error": {"code": "...", "message": "..."}}`; branch on `code`.
+- A request on a real Firecrawl key spends Firecrawl credits.
+- With `SELF_HOSTED_FIRECRAWL_URL` set, the self-hosted Firecrawl gets each request first.
+  - An operation or format in `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default, skips it and goes to the key pool.
+  - A connect error, timeout, 4xx, 5xx, non-JSON reply, `"success": false`, no data, or a missing requested format falls back to the key pool.
+  - A crawl's polls and cancel go to whichever Firecrawl started it, with the same pool key.
+  - The call log shows `served_by` and `self_hosted_error`; a skip starts with `Skipped:`.
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 400 | `firecrawl_rejected` | Firecrawl refused a value in the request. |
+| 401 | `invalid_key` | Missing, wrong, or disabled client key. |
+| 402 | `pool_out_of_credits` | Every pool key is out of credits. |
+| 404 | `job_not_found` | No crawl with this id for this client key. |
+| 422 | none | The body fails validation; FastAPI's `detail` list. |
+| 429 | `pool_rate_limited` | Every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`, 30 by default; see `Retry-After`. |
+| 502 | `firecrawl_unreachable` | Firecrawl did not answer. |
+| 502 | `firecrawl_failed` | Firecrawl replied with an error. |
+| 502 | `job_key_gone` | The pool key that started the crawl is gone. |
+| 503 | `no_pool_key` | No enabled pool key. |
+| 503 | `job_cancelled` | An admin cancelled the request while it waited for a worker. |
+| 504 | `firecrawl_timeout` | Firecrawl took longer than `timeout_ms`. |
+
+- `GET /admin/firecrawl-calls` lists 1 page of calls: type, URL or query, served by, status, time, and the keys used.
+  - `limit` and `offset` pick the page; `total` counts every match.
+  - Filters: `status`, `operation`, `served_by`, `client`, `worker`, `q` (URL text), `since`, `until`.
+  - `client`, `client_key`: name and prefix of the client API key that sent it.
+  - `firecrawl_keys`: every pool key tried, in order, with its outcome.
+  - Outcomes: `replied`, `out_of_credits`, `rate_limited`, `error`.
+- `GET /admin/firecrawl-calls/{id}` adds the request body and the reply.
+  - Payloads stay `RESPONSE_RETENTION_DAYS`; 0, the default, keeps them; the call rows stay after that.
+
+```bash
+curl -X POST http://127.0.0.1:8060/firecrawl/scrape \
+  -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
+  -d '{"url": "https://example.com", "formats": ["markdown"]}'
+```
+
+## API Docs
+
+- [`docs/api-guide.md`](./docs/api-guide.md): client keys, scrape flow, errors, quickstart, Postman; hand-written.
+- [`docs/api-reference.md`](./docs/api-reference.md): every endpoint, its body, replies, and errors.
+- [`docs/openapi.json`](./docs/openapi.json): the OpenAPI schema.
+- `docs/postman/scraper_manager.postman_collection.json`: 1 Postman request per endpoint.
+  - Run Sign in first; admin requests use its cookie.
+  - Set the `api_key` variable to a client key for the Scrape requests.
+- All 3 files come from the code: route docstrings, `tags`, `responses`, and model field docstrings.
+- Regenerate them after an API change:
+
+```bash
+python main.py --api-docs
+```
+
+- `make api-docs` runs the same.
+- `tests/test_api_docs.py` fails while they are stale or a route or field lacks a docstring.
+
+## Tests
+
+```bash
+pytest
+```
+
+- `make test` starts Postgres, then runs the same.
+- `make check` runs `make lint`, then the tests.
+- Needs the Postgres container running.
+- Uses its own `scraper_manager_test` database; the app database stays untouched.
+- After editing an existing migration, drop the test database with `make test-db-reset`; the next `pytest` recreates it:
+
+```bash
+docker compose exec postgres psql -U scraper_manager -c "DROP DATABASE scraper_manager_test"
+```
+
+## Migrations
+
+```bash
+alembic revision --autogenerate -m "<message>"
+alembic upgrade head
+alembic current
+alembic check
+alembic downgrade -1
+```
+
+- `make migrate-new NAME=add_workers_table`, `make migrate`, `make migrate-current`, `make migrate-check`, and `make migrate-down` run the same; each starts Postgres first.
+- `alembic current`: the revision the database is at.
+- `alembic check`: fails when `db/models.py` and the migrations differ.
+- `alembic downgrade -1`: undoes the latest migration.
+- Change `db/models.py` first.
+- Read the generated file before committing it; autogenerate misses renames.
+- Name every constraint; autogenerate leaves `None`, which breaks downgrade.
+- ruff formats new revisions through the `alembic.ini` hooks.
+
+## Lint
+
+```bash
+ruff check .
+ruff format .
+```
+
+- `make lint` runs `ruff check .` and `ruff format --check .`; `make format` runs `ruff format .`.

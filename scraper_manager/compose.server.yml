@@ -1,0 +1,29 @@
+# Runs the server image next to the Postgres service in docker-compose.yml.
+# Usage: docker compose -f docker-compose.yml -f compose.server.yml up -d --build
+
+services:
+  server:
+    build: .
+    image: scraper-manager:local
+    container_name: scraper_manager_server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # These override the mounted .env inside the container.
+    environment:
+      # Postgres service on the compose network; matches docker-compose.yml
+      DB_URL: postgresql+psycopg://scraper_manager:scraper_manager@postgres:5432/scraper_manager
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8060
+    ports:
+      # 127.0.0.1 only; a reverse proxy on the host serves it to the internet
+      - "127.0.0.1:${SERVER_PORT:-8060}:8060"
+    volumes:
+      # make server-up creates .env from .env.example when missing
+      - ./.env:/app/.env:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
