@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API reference | Scraper Router</title>
+  <meta name="description" content="Scraper Router API: scrape, map, search, and crawl through 1 Firecrawl gateway. Every route, field, reply, and error code.">
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <script>(function(){try{var t=localStorage.getItem("sr-theme");if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t)}catch(e){}})()</script>
+</head>
+<body>
+
+<header class="site-header site-header--wide">
+  <div class="container site-header__inner">
+    <a class="brand" href="../">
+      <img class="brand__mark" src="../assets/logo.svg" alt="">
+      Scraper Router
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="./">Docs</a>
+      <a href="installation.html">Install</a>
+      <a href="api.html" aria-current="page">API reference</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn--ghost btn--sm" href="https://github.com/lumirank/scraper-router">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.82 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        GitHub
+      </a>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">
+        <svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      </button>
+      <button class="icon-btn menu-btn" type="button" data-menu-toggle aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="sidebar" aria-label="Docs">
+    <div class="sidebar__group">
+      <p class="sidebar__title">Getting started</p>
+      <a href="./">Introduction</a>
+      <a href="./#quickstart">Quickstart</a>
+      <a href="installation.html">Installation</a>
+    </div>
+    <div class="sidebar__group">
+      <p class="sidebar__title">API basics</p>
+      <a href="#overview">Overview</a>
+      <a href="#auth">Authentication</a>
+      <a href="#conventions">Conventions</a>
+      <a href="#replies">Replies</a>
+      <a href="#page">Page object</a>
+    </div>
+    <div class="sidebar__group">
+      <p class="sidebar__title">Endpoints</p>
+      <a href="#scrape"><span class="method method--post">POST</span>Scrape</a>
+      <a href="#map"><span class="method method--post">POST</span>Map</a>
+      <a href="#search"><span class="method method--post">POST</span>Search</a>
+      <a href="#crawl"><span class="method method--post">POST</span>Start a crawl</a>
+      <a href="#crawl-status"><span class="method method--get">GET</span>Crawl status</a>
+      <a href="#crawl-cancel"><span class="method method--delete">DEL</span>Cancel a crawl</a>
+      <a href="#client-me"><span class="method method--get">GET</span>Check a key</a>
+      <a href="#health"><span class="method method--get">GET</span>Health</a>
+    </div>
+    <div class="sidebar__group">
+      <p class="sidebar__title">Guides</p>
+      <a href="#errors">Errors</a>
+      <a href="#routing">Routing and fallback</a>
+      <a href="#timeouts">Timeouts and retries</a>
+      <a href="#tools">Swagger and Postman</a>
+    </div>
+  </aside>
+
+  <main class="content">
+    <article class="prose">
+      <span class="breadcrumb">API reference</span>
+      <h1>API reference</h1>
+      <p class="lead">1 HTTP API for Firecrawl: scrape, map, search, and crawl with strict fields and 1 reply shape, whichever Firecrawl ran the request.</p>
+
+      <h2 id="overview">Overview</h2>
+      <h3 id="base-url">Base URL</h3>
+      <p>Every route lives on your own server. The server's <code>PUBLIC_URL</code> sets the address.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Environment</th><th>Base URL</th></tr></thead>
+          <tbody>
+            <tr><td>Local</td><td><code>http://127.0.0.1:8060</code></td></tr>
+            <tr><td>Production</td><td><code>https://scraper.example.com</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="setup">Examples setup</h3>
+      <p>The examples on this page use these 2 values:</p>
+      <div class="code" data-group="lang">
+        <div class="code__bar">
+          <button class="code__tab" type="button" data-tab="curl">cURL</button>
+          <button class="code__tab" type="button" data-tab="python">Python</button>
+          <button class="code__tab" type="button" data-tab="js">Node.js</button>
+        </div>
+<pre data-tab="curl" data-lang="bash"><code>BASE=http://127.0.0.1:8060
+KEY=sc_your_client_key</code></pre>
+<pre data-tab="python" data-lang="python" hidden><code>import os
+
+import requests
+
+BASE = "http://127.0.0.1:8060"
+KEY = os.environ["SCRAPER_KEY"]</code></pre>
+<pre data-tab="js" data-lang="js" hidden><code>// Node.js 18 or later; fetch is built in
+const BASE = "http://127.0.0.1:8060";
+const KEY = process.env.SCRAPER_KEY;</code></pre>
+      </div>
+
+      <h3 id="endpoints">Endpoints</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Route</th><th>What it does</th><th>Self-hosted first</th></tr></thead>
+          <tbody>
+            <tr><td><span class="method method--post">POST</span> <a href="#scrape"><code>/firecrawl/scrape</code></a></td><td>Scrape 1 page</td><td>Yes</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#map"><code>/firecrawl/map</code></a></td><td>List a site's URLs</td><td>Yes</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#search"><code>/firecrawl/search</code></a></td><td>Search the web; scrape results with <code>formats</code></td><td>No, by default</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#crawl"><code>/firecrawl/crawl</code></a></td><td>Start a crawl; returns a <code>job_id</code></td><td>Yes</td></tr>
+            <tr><td><span class="method method--get">GET</span> <a href="#crawl-status"><code>/firecrawl/crawl/{job_id}</code></a></td><td>Crawl progress and pages</td><td>Where it started</td></tr>
+            <tr><td><span class="method method--delete">DELETE</span> <a href="#crawl-cancel"><code>/firecrawl/crawl/{job_id}</code></a></td><td>Cancel a crawl</td><td>Where it started</td></tr>
+            <tr><td><span class="method method--get">GET</span> <a href="#client-me"><code>/client/me</code></a></td><td>Check a client key</td><td></td></tr>
+            <tr><td><span class="method method--get">GET</span> <a href="#health"><code>/health</code></a></td><td>Server and database state</td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="auth">Authentication</h2>
+      <p>Send a client key with every <code>/firecrawl</code> and <code>/client</code> request, in either header:</p>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">headers</span></div>
+<pre data-lang="bash"><code>Authorization: Bearer sc_your_client_key
+# or
+X-API-Key: sc_your_client_key</code></pre>
+      </div>
+      <ul>
+        <li>Create a key in the dashboard: Access keys tab, a name, kind <code>client</code>, Generate key.</li>
+        <li>Client keys start with <code>sc_</code>, plus 43 random url-safe characters.</li>
+        <li>Worker keys start with <code>sf_</code>. API routes refuse them with <code>401</code>.</li>
+        <li>Disable a key in the dashboard. Requests with it get <code>401</code> until you enable it again.</li>
+        <li><code>/health</code> needs no key.</li>
+      </ul>
+      <div class="callout callout--warn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/></svg>
+        <p>Client keys are secrets. Call the API from a backend, never from browser code.</p>
+      </div>
+
+      <h2 id="conventions">Conventions</h2>
+      <ul>
+        <li><strong>JSON.</strong> Send <code>Content-Type: application/json</code>. Replies are JSON.</li>
+        <li><strong>snake_case.</strong> Every request and reply field.</li>
+        <li><strong>Strict bodies.</strong> An unknown field gets <code>422</code>, so a typo never passes silently.</li>
+        <li><strong>Timestamps.</strong> ISO 8601 in UTC with an offset, such as <code>2026-12-03T09:30:00.123456+00:00</code>.</li>
+        <li><strong>Versioning.</strong> Version 1. New endpoints and reply fields can appear; ignore fields you do not know.</li>
+      </ul>
+
+      <h2 id="replies">Replies</h2>
+      <p>Every success has the same envelope:</p>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "success": true,
+  "call_id": 42,
+  "served_by": "self_hosted",
+  "data": { }
+}</code></pre>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code> on success.</td></tr>
+            <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>Finds the call in the dashboard Calls tab. Crawl polls and cancels have none.</td></tr>
+            <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code>, <code>self_hosted</code>, or <code>firecrawl_api</code>. <code>worker</code> appears on scrape and map only.</td></tr>
+            <tr><td><code>data</code></td><td class="type">object</td><td>The result. Same shape whichever path ran it.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A failure carries an <code>error</code> object instead. See <a href="#errors">Errors</a>.</p>
+
+      <h2 id="page">Page object</h2>
+      <p>Scrape returns 1 page. Crawl and search return lists of pages. A page has the same fields everywhere.</p>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">page</span></div>
+<pre data-lang="json"><code>{
+  "markdown": "# Example Domain ...",
+  "html": null,
+  "raw_html": null,
+  "links": null,
+  "screenshot": null,
+  "json": null,
+  "warning": null,
+  "metadata": {
+    "title": "Example Domain",
+    "description": null,
+    "language": "en",
+    "source_url": "https://example.com",
+    "url": "https://example.com/",
+    "status_code": 200,
+    "content_type": "text/html"
+  }
+}</code></pre>
+      </div>
+      <ul>
+        <li>A format you did not request is <code>null</code>.</li>
+        <li><code>metadata.status_code</code> is the page's own status. A page's 404 is still a successful scrape.</li>
+        <li><code>metadata.source_url</code> is the URL you sent; <code>metadata.url</code> is the URL after redirects.</li>
+      </ul>
+
+      <h3 id="page-fields" data-toc-item data-toc-label="Page fields">Page fields</h3>
+      <p>Scrape and crawl take these fields to say how to read each page.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>formats</code></td><td class="type">array</td><td><code>["markdown"]</code></td><td>Any of <code>markdown</code>, <code>html</code>, <code>raw_html</code>, <code>links</code>, <code>screenshot</code>, <code>json</code>.</td></tr>
+            <tr><td><code>json_schema</code></td><td class="type">object</td><td></td><td>JSON Schema the <code>json</code> result follows.</td></tr>
+            <tr><td><code>json_prompt</code></td><td class="type">string</td><td></td><td>What to extract into the <code>json</code> result.</td></tr>
+            <tr><td><code>only_main_content</code></td><td class="type">boolean</td><td><code>true</code></td><td>Drop headers, navigation, and footers.</td></tr>
+            <tr><td><code>include_tags</code></td><td class="type">array of string</td><td></td><td>Keep only these HTML tags, classes, or ids.</td></tr>
+            <tr><td><code>exclude_tags</code></td><td class="type">array of string</td><td></td><td>Remove these HTML tags, classes, or ids.</td></tr>
+            <tr><td><code>wait_for_ms</code></td><td class="type">integer, 0 to 60000</td><td></td><td>Wait after a page loads, before reading it.</td></tr>
+            <tr><td><code>timeout_ms</code></td><td class="type">integer, 1000 to 300000</td><td></td><td>Give up on a page after this long.</td></tr>
+            <tr><td><code>headers</code></td><td class="type">object</td><td></td><td>HTTP headers sent to each page, such as a cookie or user agent.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><code>json</code> needs <code>json_schema</code> or <code>json_prompt</code>.</li>
+        <li><code>json_schema</code> or <code>json_prompt</code> without <code>json</code> in <code>formats</code> gets <code>422</code>.</li>
+        <li><code>json</code> and <code>screenshot</code> skip self-hosted Firecrawl by default and run on the pool.</li>
+      </ul>
+
+      <!-- Scrape -->
+      <section class="endpoint">
+        <h2 id="scrape">Scrape a page</h2>
+        <div class="endpoint__route"><span class="method method--post">POST</span>/firecrawl/scrape</div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">Workers first</span><span class="pill">Pool fallback</span></div>
+        <p>Reads 1 page. Send <code>url</code> plus any <a href="#page-fields">page fields</a>. <code>data</code> is 1 <a href="#page">page</a>.</p>
+
+        <h4>Body</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td>The page, http or https.</td></tr>
+              <tr><td><a href="#page-fields">page fields</a></td><td class="type"></td><td><code>formats</code>, <code>json_schema</code>, <code>json_prompt</code>, <code>only_main_content</code>, <code>include_tags</code>, <code>exclude_tags</code>, <code>wait_for_ms</code>, <code>timeout_ms</code>, <code>headers</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Request</h4>
+        <div class="code" data-group="lang">
+          <div class="code__bar">
+            <button class="code__tab" type="button" data-tab="curl">cURL</button>
+            <button class="code__tab" type="button" data-tab="python">Python</button>
+            <button class="code__tab" type="button" data-tab="js">Node.js</button>
+          </div>
+<pre data-tab="curl" data-lang="bash"><code>curl -s -X POST $BASE/firecrawl/scrape \
+  -H "Authorization: Bearer $KEY" \
+  -H "content-type: application/json" \
+  -d '{
+    "url": "https://example.com/product/1",
+    "formats": ["markdown", "json"],
+    "json_schema": {"type": "object", "properties": {"price": {"type": "number"}}},
+    "timeout_ms": 60000
+  }'</code></pre>
+<pre data-tab="python" data-lang="python" hidden><code>reply = requests.post(
+    f"{BASE}/firecrawl/scrape",
+    headers={"Authorization": f"Bearer {KEY}"},
+    json={
+        "url": "https://example.com/product/1",
+        "formats": ["markdown", "json"],
+        "json_schema": {"type": "object", "properties": {"price": {"type": "number"}}},
+        "timeout_ms": 60000,
+    },
+    timeout=330,
+)
+page = reply.json()["data"]
+print(page["json"]["price"])</code></pre>
+<pre data-tab="js" data-lang="js" hidden><code>const reply = await fetch(`${BASE}/firecrawl/scrape`, {
+  method: "POST",
+  headers: { "Authorization": `Bearer ${KEY}`, "content-type": "application/json" },
+  body: JSON.stringify({
+    url: "https://example.com/product/1",
+    formats: ["markdown", "json"],
+    json_schema: { type: "object", properties: { price: { type: "number" } } },
+    timeout_ms: 60000,
+  }),
+});
+const { data: page } = await reply.json();
+console.log(page.json.price);</code></pre>
+        </div>
+
+        <h4>Reply</h4>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "success": true,
+  "call_id": 4182,
+  "served_by": "firecrawl_api",
+  "data": {
+    "markdown": "# Product 1\n\nPrice: $19.00 ...",
+    "html": null,
+    "raw_html": null,
+    "links": null,
+    "screenshot": null,
+    "json": { "price": 19.0 },
+    "warning": null,
+    "metadata": {
+      "title": "Product 1",
+      "source_url": "https://example.com/product/1",
+      "url": "https://example.com/product/1",
+      "status_code": 200,
+      "content_type": "text/html"
+    }
+  }
+}</code></pre>
+        </div>
+        <p>Errors: <code>400</code>, <code>401</code>, <code>402</code>, <code>422</code>, <code>429</code>, <code>502</code>, <code>503</code>, <code>504</code>. See <a href="#errors">Errors</a>.</p>
+      </section>
+
+      <!-- Map -->
+      <section class="endpoint">
+        <h2 id="map">List a site's URLs</h2>
+        <div class="endpoint__route"><span class="method method--post">POST</span>/firecrawl/map</div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">Workers first</span><span class="pill">Pool fallback</span></div>
+        <p>Lists a site's URLs without scraping them. Fast and cheap; use it to pick pages before a scrape or crawl.</p>
+
+        <h4>Body</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>The site.</td></tr>
+              <tr><td><code>search</code></td><td class="type">string</td><td></td><td>Order the URLs by relevance to this text.</td></tr>
+              <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td>Firecrawl's 5000</td><td>Most URLs to return.</td></tr>
+              <tr><td><code>include_subdomains</code></td><td class="type">boolean</td><td><code>true</code></td><td>Include URLs on subdomains.</td></tr>
+              <tr><td><code>ignore_query_parameters</code></td><td class="type">boolean</td><td><code>true</code></td><td>Treat URLs that differ only by query string as 1.</td></tr>
+              <tr><td><code>sitemap</code></td><td class="type">string</td><td><code>include</code></td><td><code>include</code> the sitemap, <code>skip</code> it, or use <code>only</code> the sitemap.</td></tr>
+              <tr><td><code>timeout_ms</code></td><td class="type">integer</td><td></td><td>Give up after this long.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Request</h4>
+        <div class="code" data-group="lang">
+          <div class="code__bar">
+            <button class="code__tab" type="button" data-tab="curl">cURL</button>
+            <button class="code__tab" type="button" data-tab="python">Python</button>
+            <button class="code__tab" type="button" data-tab="js">Node.js</button>
+          </div>
+<pre data-tab="curl" data-lang="bash"><code>curl -s -X POST $BASE/firecrawl/map \
+  -H "Authorization: Bearer $KEY" \
+  -H "content-type: application/json" \
+  -d '{"url": "https://example.com", "search": "pricing", "limit": 100}'</code></pre>
+<pre data-tab="python" data-lang="python" hidden><code>reply = requests.post(
+    f"{BASE}/firecrawl/map",
+    headers={"Authorization": f"Bearer {KEY}"},
+    json={"url": "https://example.com", "search": "pricing", "limit": 100},
+    timeout=330,
+)
+for link in reply.json()["data"]["links"]:
+    print(link["url"])</code></pre>
+<pre data-tab="js" data-lang="js" hidden><code>const reply = await fetch(`${BASE}/firecrawl/map`, {
+  method: "POST",
+  headers: { "Authorization": `Bearer ${KEY}`, "content-type": "application/json" },
+  body: JSON.stringify({ url: "https://example.com", search: "pricing", limit: 100 }),
+});
+const { data } = await reply.json();
+data.links.forEach((link) => console.log(link.url));</code></pre>
+        </div>
+
+        <h4>Reply</h4>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "success": true,
+  "call_id": 4183,
+  "served_by": "worker",
+  "data": {
+    "links": [
+      {
+        "url": "https://example.com/pricing",
+        "title": "Pricing",
+        "description": "Plans and prices"
+      },
+      {
+        "url": "https://example.com/docs/billing",
+        "title": "Billing",
+        "description": null
+      }
+    ]
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <!-- Search -->
+      <section class="endpoint">
+        <h2 id="search">Search the web</h2>
+        <div class="endpoint__route"><span class="method method--post">POST</span>/firecrawl/search</div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">Pool by default</span></div>
+        <p>Searches the web, news, or images. Add <code>formats</code> to scrape each web and news result in the same call.</p>
+
+        <h4>Body</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>query</code> <span class="req">required</span></td><td class="type">string, up to 500</td><td></td><td>What to search for.</td></tr>
+              <tr><td><code>limit</code></td><td class="type">integer, 1 to 100</td><td><code>10</code></td><td>Most results per source.</td></tr>
+              <tr><td><code>sources</code></td><td class="type">array</td><td><code>["web"]</code></td><td>Any of <code>web</code>, <code>news</code>, <code>images</code>.</td></tr>
+              <tr><td><code>time_range</code></td><td class="type">string</td><td></td><td><code>hour</code>, <code>day</code>, <code>week</code>, <code>month</code>, or <code>year</code>.</td></tr>
+              <tr><td><code>country</code></td><td class="type">string</td><td></td><td>2 letter country code, such as <code>US</code>.</td></tr>
+              <tr><td><code>location</code></td><td class="type">string</td><td></td><td>Place, such as <code>San Francisco,California,United States</code>.</td></tr>
+              <tr><td><code>include_domains</code></td><td class="type">array of string</td><td></td><td>Only results from these domains.</td></tr>
+              <tr><td><code>exclude_domains</code></td><td class="type">array of string</td><td></td><td>No results from these domains. Not with <code>include_domains</code>.</td></tr>
+              <tr><td><code>formats</code></td><td class="type">array</td><td></td><td>Scrape each web and news result: <code>markdown</code>, <code>html</code>, <code>raw_html</code>, <code>links</code>, <code>screenshot</code>.</td></tr>
+              <tr><td><code>only_main_content</code></td><td class="type">boolean</td><td><code>true</code></td><td>With <code>formats</code>, drop headers, navigation, and footers.</td></tr>
+              <tr><td><code>timeout_ms</code></td><td class="type">integer</td><td></td><td>Give up after this long.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+          <p>A search without <code>formats</code> costs fewer Firecrawl credits.</p>
+        </div>
+
+        <h4>Request</h4>
+        <div class="code" data-group="lang">
+          <div class="code__bar">
+            <button class="code__tab" type="button" data-tab="curl">cURL</button>
+            <button class="code__tab" type="button" data-tab="python">Python</button>
+            <button class="code__tab" type="button" data-tab="js">Node.js</button>
+          </div>
+<pre data-tab="curl" data-lang="bash"><code>curl -s -X POST $BASE/firecrawl/search \
+  -H "Authorization: Bearer $KEY" \
+  -H "content-type: application/json" \
+  -d '{"query": "firecrawl self hosting", "limit": 5, "sources": ["web", "news"]}'</code></pre>
+<pre data-tab="python" data-lang="python" hidden><code>reply = requests.post(
+    f"{BASE}/firecrawl/search",
+    headers={"Authorization": f"Bearer {KEY}"},
+    json={"query": "firecrawl self hosting", "limit": 5, "sources": ["web", "news"]},
+    timeout=330,
+)
+for result in reply.json()["data"]["web"]:
+    print(result["title"], result["url"])</code></pre>
+<pre data-tab="js" data-lang="js" hidden><code>const reply = await fetch(`${BASE}/firecrawl/search`, {
+  method: "POST",
+  headers: { "Authorization": `Bearer ${KEY}`, "content-type": "application/json" },
+  body: JSON.stringify({ query: "firecrawl self hosting", limit: 5, sources: ["web", "news"] }),
+});
+const { data } = await reply.json();
+data.web.forEach((r) => console.log(r.title, r.url));</code></pre>
+        </div>
+
+        <h4>Reply</h4>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "success": true,
+  "call_id": 4184,
+  "served_by": "firecrawl_api",
+  "data": {
+    "web": [
+      {
+        "url": "https://github.com/firecrawl/firecrawl",
+        "title": "firecrawl/firecrawl",
+        "description": "Turn websites into LLM-ready data ...",
+        "page": null
+      }
+    ],
+    "news": [
+      {
+        "url": "https://news.example.com/story",
+        "title": "A news story",
+        "snippet": "...",
+        "date": "2 days ago",
+        "image_url": null,
+        "position": 1,
+        "page": null
+      }
+    ],
+    "images": null,
+    "warning": null
+  }
+}</code></pre>
+        </div>
+        <ul>
+          <li>A source you did not request is <code>null</code>.</li>
+          <li>Web result: <code>url</code>, <code>title</code>, <code>description</code>, <code>page</code>.</li>
+          <li>News result: <code>url</code>, <code>title</code>, <code>snippet</code>, <code>date</code>, <code>image_url</code>, <code>position</code>, <code>page</code>.</li>
+          <li>Image result: <code>url</code>, <code>title</code>, <code>image_url</code>, <code>image_width</code>, <code>image_height</code>, <code>position</code>.</li>
+          <li><code>page</code> is a <a href="#page">page</a> with <code>formats</code>, or <code>null</code> without.</li>
+        </ul>
+      </section>
+
+      <!-- Crawl -->
+      <section class="endpoint">
+        <h2 id="crawl">Start a crawl</h2>
+        <div class="endpoint__route"><span class="method method--post">POST</span>/firecrawl/crawl</div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">Self-hosted first</span><span class="pill">Async job</span></div>
+        <p>Starts a crawl of up to <code>limit</code> pages and returns its <code>job_id</code> at once. Then <a href="#crawl-status">poll the job</a> for progress and pages.</p>
+
+        <h4>Body</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>Where the crawl starts.</td></tr>
+              <tr><td><code>limit</code></td><td class="type">integer, 1 to 10000</td><td><code>100</code></td><td>Most pages to crawl.</td></tr>
+              <tr><td><code>include_paths</code></td><td class="type">array of string</td><td></td><td>Only URL paths matching these regular expressions.</td></tr>
+              <tr><td><code>exclude_paths</code></td><td class="type">array of string</td><td></td><td>Skip URL paths matching these regular expressions.</td></tr>
+              <tr><td><code>max_discovery_depth</code></td><td class="type">integer</td><td></td><td>How many links deep to follow; the start page and sitemap pages are 0.</td></tr>
+              <tr><td><code>sitemap</code></td><td class="type">string</td><td><code>include</code></td><td><code>include</code> the sitemap pages as start points, or <code>skip</code> the sitemap.</td></tr>
+              <tr><td><code>crawl_entire_domain</code></td><td class="type">boolean</td><td><code>false</code></td><td>Follow links outside the start path, on the same domain.</td></tr>
+              <tr><td><code>allow_subdomains</code></td><td class="type">boolean</td><td><code>false</code></td><td>Follow links to subdomains.</td></tr>
+              <tr><td><code>allow_external_links</code></td><td class="type">boolean</td><td><code>false</code></td><td>Follow links to other domains.</td></tr>
+              <tr><td><code>ignore_query_parameters</code></td><td class="type">boolean</td><td><code>false</code></td><td>Treat URLs that differ only by query string as 1.</td></tr>
+              <tr><td><a href="#page-fields">page fields</a></td><td class="type"></td><td></td><td>How to read each page.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Request</h4>
+        <div class="code" data-group="lang">
+          <div class="code__bar">
+            <button class="code__tab" type="button" data-tab="curl">cURL</button>
+            <button class="code__tab" type="button" data-tab="python">Python</button>
+            <button class="code__tab" type="button" data-tab="js">Node.js</button>
+          </div>
+<pre data-tab="curl" data-lang="bash"><code>curl -s -X POST $BASE/firecrawl/crawl \
+  -H "Authorization: Bearer $KEY" \
+  -H "content-type: application/json" \
+  -d '{"url": "https://example.com/blog", "limit": 50, "include_paths": ["^/blog/.*"]}'</code></pre>
+<pre data-tab="python" data-lang="python" hidden><code>import time
+
+started = requests.post(
+    f"{BASE}/firecrawl/crawl",
+    headers={"Authorization": f"Bearer {KEY}"},
+    json={"url": "https://example.com/blog", "limit": 50, "include_paths": ["^/blog/.*"]},
+    timeout=60,
+).json()
+job_id = started["data"]["job_id"]
+
+
+def poll(skip=None):
+    return requests.get(
+        f"{BASE}/firecrawl/crawl/{job_id}",
+        headers={"Authorization": f"Bearer {KEY}"},
+        params={"skip": skip} if skip else {},
+        timeout=60,
+    ).json()["data"]
+
+
+# Wait for the crawl to finish
+status = poll()
+while status["status"] == "scraping":
+    time.sleep(5)
+    status = poll()
+
+# Read every part of the results
+pages = status["pages"]
+while status["next_skip"]:
+    status = poll(status["next_skip"])
+    pages += status["pages"]
+
+print(status["status"], len(pages), "pages")</code></pre>
+<pre data-tab="js" data-lang="js" hidden><code>const headers = { "Authorization": `Bearer ${KEY}`, "content-type": "application/json" };
+
+const started = await fetch(`${BASE}/firecrawl/crawl`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ url: "https://example.com/blog", limit: 50, include_paths: ["^/blog/.*"] }),
+}).then((r) => r.json());
+const jobId = started.data.job_id;
+
+const poll = async (skip) => {
+  const query = skip ? `?skip=${skip}` : "";
+  const reply = await fetch(`${BASE}/firecrawl/crawl/${jobId}${query}`, { headers });
+  return (await reply.json()).data;
+};
+
+// Wait for the crawl to finish
+let status = await poll();
+while (status.status === "scraping") {
+  await new Promise((done) => setTimeout(done, 5000));
+  status = await poll();
+}
+
+// Read every part of the results
+const pages = [...status.pages];
+while (status.next_skip) {
+  status = await poll(status.next_skip);
+  pages.push(...status.pages);
+}
+console.log(status.status, pages.length, "pages");</code></pre>
+        </div>
+
+        <h4>Reply</h4>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "success": true,
+  "call_id": 4185,
+  "served_by": "self_hosted",
+  "data": {
+    "job_id": "8f6d2c1e-4b7a-4e0f-9a51-3d2c7b1e6f90",
+    "status": "scraping"
+  }
+}</code></pre>
+        </div>
+        <ul>
+          <li><code>served_by</code> is <code>self_hosted</code> or <code>firecrawl_api</code>. Every poll goes to the same one.</li>
+        </ul>
+      </section>
+
+      <section class="endpoint">
+        <h2 id="crawl-status">Get a crawl's status</h2>
+        <div class="endpoint__route"><span class="method method--get">GET</span>/firecrawl/crawl/{job_id}</div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">Paged</span></div>
+        <p>Progress and the pages read so far. Poll every few seconds until <code>status</code> leaves <code>scraping</code>.</p>
+
+        <h4>Parameters</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>job_id</code> <span class="req">required</span></td><td>path</td><td class="type">string (uuid)</td><td><code>data.job_id</code> from Start a crawl.</td></tr>
+              <tr><td><code>skip</code></td><td>query</td><td class="type">integer</td><td>The <code>next_skip</code> of the previous poll, for more pages.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Request</h4>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">cURL</span></div>
+<pre data-lang="bash"><code>curl -s $BASE/firecrawl/crawl/$JOB_ID -H "Authorization: Bearer $KEY"
+
+# Next part of the results
+curl -s "$BASE/firecrawl/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pre>
+        </div>
+
+        <h4>Reply</h4>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "success": true,
+  "served_by": "firecrawl_api",
+  "data": {
+    "job_id": "8f6d2c1e-4b7a-4e0f-9a51-3d2c7b1e6f90",
+    "status": "scraping",
+    "total": 40,
+    "completed": 12,
+    "credits_used": 12,
+    "expires_at": "2026-12-04T10:00:00.000Z",
+    "next_skip": 12,
+    "pages": [
+      { "markdown": "# First post ...", "metadata": { "url": "https://example.com/blog/1" } }
+    ]
+  }
+}</code></pre>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>status</code></td><td class="type">string</td><td><code>scraping</code>, <code>completed</code>, <code>failed</code>, or <code>cancelled</code>.</td></tr>
+              <tr><td><code>total</code></td><td class="type">integer or null</td><td>Pages found so far.</td></tr>
+              <tr><td><code>completed</code></td><td class="type">integer or null</td><td>Pages read so far.</td></tr>
+              <tr><td><code>credits_used</code></td><td class="type">integer or null</td><td>Firecrawl credits spent so far.</td></tr>
+              <tr><td><code>expires_at</code></td><td class="type">string or null</td><td>When Firecrawl deletes the results.</td></tr>
+              <tr><td><code>next_skip</code></td><td class="type">integer or null</td><td>More pages wait: send it as <code>skip</code>. Null once every page is in.</td></tr>
+              <tr><td><code>pages</code></td><td class="type">array of page</td><td>The <a href="#page">pages</a> in this part of the results.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>Each reply holds up to about 10 MB of pages.</li>
+          <li>Only the client key that started a crawl can poll or cancel it. Any other key gets <code>404</code>.</li>
+        </ul>
+      </section>
+
+      <section class="endpoint">
+        <h2 id="crawl-cancel">Cancel a crawl</h2>
+        <div class="endpoint__route"><span class="method method--delete">DELETE</span>/firecrawl/crawl/{job_id}</div>
+        <div class="pills"><span class="pill">Client key</span></div>
+        <p>Stops a running crawl. Pages read before the cancel stay readable through the status route.</p>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">cURL</span></div>
+<pre data-lang="bash"><code>curl -s -X DELETE $BASE/firecrawl/crawl/$JOB_ID -H "Authorization: Bearer $KEY"</code></pre>
+        </div>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "success": true,
+  "served_by": "firecrawl_api",
+  "data": {
+    "job_id": "8f6d2c1e-4b7a-4e0f-9a51-3d2c7b1e6f90",
+    "status": "cancelled"
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="endpoint">
+        <h2 id="client-me">Check a client key</h2>
+        <div class="endpoint__route"><span class="method method--get">GET</span>/client/me</div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">No credits</span></div>
+        <p>Returns the name and kind of the key you sent. Use it to test a key at startup.</p>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">cURL</span></div>
+<pre data-lang="bash"><code>curl -s $BASE/client/me -H "Authorization: Bearer $KEY"</code></pre>
+        </div>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "name": "billing-service",
+  "kind": "client"
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="endpoint">
+        <h2 id="health">Check health</h2>
+        <div class="endpoint__route"><span class="method method--get">GET</span>/health</div>
+        <div class="pills"><span class="pill">No auth</span></div>
+        <p>Checks that the server and Postgres answer. Use it for load balancer and uptime checks.</p>
+        <div class="code">
+          <div class="code__bar"><span class="code__title">200 OK</span></div>
+<pre data-lang="json"><code>{
+  "status": "ok",
+  "database": "ok"
+}</code></pre>
+        </div>
+        <ul>
+          <li>Postgres down: <code>503</code> with <code>"status": "error"</code> and <code>"database": "unreachable"</code>.</li>
+        </ul>
+      </section>
+
+      <h2 id="errors">Errors</h2>
+      <p>A failed request returns an HTTP error status and this body:</p>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">402 Payment Required</span></div>
+<pre data-lang="json"><code>{
+  "success": false,
+  "call_id": 42,
+  "error": {
+    "code": "pool_out_of_credits",
+    "message": "All 2 Firecrawl keys are out of credits"
+  }
+}</code></pre>
+      </div>
+      <ul>
+        <li>Branch on <code>error.code</code>. <code>message</code> is for people and can change.</li>
+        <li><code>call_id</code> is null for a bad client key, a crawl poll or cancel, and a failed log write.</li>
+      </ul>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Status</th><th><code>error.code</code></th><th>Meaning</th><th>Retry?</th></tr></thead>
+          <tbody>
+            <tr><td><span class="status status--4">400</span></td><td><code>firecrawl_rejected</code></td><td>Firecrawl refused a value in the request.</td><td>No; fix the request.</td></tr>
+            <tr><td><span class="status status--4">401</span></td><td><code>invalid_key</code></td><td>Missing, wrong, or disabled client key.</td><td>No.</td></tr>
+            <tr><td><span class="status status--4">402</span></td><td><code>pool_out_of_credits</code></td><td>Every pool key is out of credits.</td><td>Later.</td></tr>
+            <tr><td><span class="status status--4">404</span></td><td><code>job_not_found</code></td><td>No crawl with this id for this client key.</td><td>No.</td></tr>
+            <tr><td><span class="status status--4">429</span></td><td><code>pool_rate_limited</code></td><td>Every pool key stayed rate limited past <code>PROXY_KEY_WAIT_SECONDS</code>.</td><td>After <code>Retry-After</code>.</td></tr>
+            <tr><td><span class="status status--5">502</span></td><td><code>firecrawl_unreachable</code></td><td>Firecrawl did not answer: connect error or timeout.</td><td>Yes.</td></tr>
+            <tr><td><span class="status status--5">502</span></td><td><code>firecrawl_failed</code></td><td>Firecrawl replied with an error.</td><td>Yes.</td></tr>
+            <tr><td><span class="status status--5">502</span></td><td><code>job_key_gone</code></td><td>The pool key that started the crawl is gone.</td><td>No.</td></tr>
+            <tr><td><span class="status status--5">503</span></td><td><code>no_pool_key</code></td><td>No enabled pool key.</td><td>Later.</td></tr>
+            <tr><td><span class="status status--5">503</span></td><td><code>job_cancelled</code></td><td>An admin cancelled the request while it waited for a worker.</td><td>Resend it.</td></tr>
+            <tr><td><span class="status status--5">504</span></td><td><code>firecrawl_timeout</code></td><td>Firecrawl took longer than <code>timeout_ms</code>.</td><td>Yes, with a longer <code>timeout_ms</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="validation" data-toc-item data-toc-label="Validation errors">Validation errors</h3>
+      <p>A bad body gets <span class="status status--4">422</span> with 1 <code>detail</code> entry per problem:</p>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">422 Unprocessable Entity</span></div>
+<pre data-lang="json"><code>{
+  "detail": [
+    {
+      "type": "value_error",
+      "loc": ["body"],
+      "msg": "Value error, format json needs json_schema or json_prompt"
+    }
+  ]
+}</code></pre>
+      </div>
+
+      <h3 id="handling" data-toc-item data-toc-label="Handle every case">Handle every case</h3>
+      <div class="code" data-group="lang">
+        <div class="code__bar">
+          <button class="code__tab" type="button" data-tab="curl">cURL</button>
+          <button class="code__tab" type="button" data-tab="python">Python</button>
+          <button class="code__tab" type="button" data-tab="js">Node.js</button>
+        </div>
+<pre data-tab="curl" data-lang="bash"><code># Print the status code, then the body
+curl -s -w "\n%{http_code}\n" -X POST $BASE/firecrawl/scrape \
+  -H "Authorization: Bearer $KEY" \
+  -H "content-type: application/json" \
+  -d '{"url": "https://example.com"}'</code></pre>
+<pre data-tab="python" data-lang="python" hidden><code>body = reply.json()
+if body.get("success"):
+    print(body["data"]["markdown"])
+elif "error" in body:
+    print("failed:", reply.status_code, body["error"]["code"], body["error"]["message"])
+else:
+    print("invalid request:", body["detail"])</code></pre>
+<pre data-tab="js" data-lang="js" hidden><code>const body = await reply.json();
+if (body.success) {
+  console.log(body.data.markdown);
+} else if (body.error) {
+  console.error("failed:", reply.status, body.error.code, body.error.message);
+} else {
+  console.error("invalid request:", body.detail);
+}</code></pre>
+      </div>
+
+      <h2 id="routing">Routing and fallback</h2>
+      <ol>
+        <li>The server checks the client key, then the body.</li>
+        <li>Scrape and map go to a connected worker first.</li>
+        <li>With no worker, the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code> runs it.
+          <ul>
+            <li><code>SELF_HOSTED_UNSUPPORTED</code> skips it: <code>json,screenshot,search</code> by default.</li>
+            <li>A connect error, timeout, 4xx, 5xx, non-JSON reply, <code>"success": false</code>, no data, or a missing requested format falls back.</li>
+          </ul>
+        </li>
+        <li>The pool key used longest ago runs it on the Firecrawl API.
+          <ul>
+            <li><code>402</code>: the key rests 900 seconds; the next key runs.</li>
+            <li><code>429</code>: the key sleeps for <code>Retry-After</code>; the next key runs.</li>
+          </ul>
+        </li>
+        <li>The call log stores the request, the reply, and every pool key tried.</li>
+        <li>A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.</li>
+      </ol>
+
+      <h2 id="timeouts">Timeouts and retries</h2>
+      <ul>
+        <li>Without <code>timeout_ms</code>, the server waits up to <code>FIRECRAWL_DEFAULT_TIMEOUT_SECONDS</code>, 315 by default.</li>
+        <li>A worker try plus the pool can take longer. Set your client timeout above the server's, such as 330 seconds.</li>
+        <li>Retry <code>502</code> and <code>504</code> with backoff. Retry <code>429</code> after <code>Retry-After</code>.</li>
+        <li>Never retry <code>400</code>, <code>401</code>, or <code>422</code>; fix the request or key.</li>
+        <li>Scrape, map, search, and crawl can spend Firecrawl credits when the pool runs them.</li>
+      </ul>
+
+      <h2 id="tools">Swagger and Postman</h2>
+      <ul>
+        <li>A running server serves Swagger UI at <code>/docs</code> and the schema at <code>/openapi.json</code>.</li>
+        <li>The repo holds the same schema: <a href="https://github.com/lumirank/scraper-router/blob/main/scraper_manager/docs/openapi.json"><code>openapi.json</code></a>.</li>
+        <li>Full generated reference: <a href="https://github.com/lumirank/scraper-router/blob/main/scraper_manager/docs/api-reference.md"><code>api-reference.md</code></a>.</li>
+        <li>Postman collection: <a href="https://github.com/lumirank/scraper-router/tree/main/scraper_manager/docs/postman"><code>scraper_manager/docs/postman/</code></a>.
+          <ul>
+            <li>Set the collection variables <code>BASE</code> and <code>api_key</code>.</li>
+          </ul>
+        </li>
+      </ul>
+
+      <nav class="pager" aria-label="Pages">
+        <a href="installation.html"><small>Previous</small>Installation</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc__title">On this page</p>
+    <div data-toc></div>
+  </aside>
+</div>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

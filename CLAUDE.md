@@ -34,9 +34,10 @@ This file is the starting point for any AI assistant working in this repository.
 | [`scraper_manager/`](./scraper_manager) | The server: job API, FC key pool, worker websocket, Postgres, dashboard |
 | [`worker_shell/`](./worker_shell)       | The self-hosted worker: websocket, in-memory queue, Firecrawl compose   |
 | [`docs/`](./docs)                       | Flow docs and the websocket protocol                                    |
+| [`website/`](./website)                 | Landing page and docs site: static HTML, published to GitHub Pages      |
 
 - The sub-projects build, test, and deploy independently.
-- The repo root holds only shared docs and the installer: `CLAUDE.md`, `architecture.md`, `README.md`, `docs/`, `install.sh`.
+- The repo root holds only shared docs, the installer, and the docs site: `CLAUDE.md`, `architecture.md`, `README.md`, `docs/`, `install.sh`, `website/`.
 - `.github/workflows/` holds CI; GitHub reads workflows only from the repo root.
 - Each part is a standalone uv project with its own `pyproject.toml`, `uv.lock`, `.venv`, `.env`, `.env.example`, `docker-compose.yml`, `Makefile`, and `tests/`.
 - Each part keeps its source files directly in `<part>/src/`, installed under the part's package name.

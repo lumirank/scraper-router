@@ -7,6 +7,7 @@ Open-source scraping gateway for [Firecrawl](https://github.com/firecrawl/firecr
 - Web dashboard: users, keys, Firecrawl key pool, workers, call log.
 - 1-line installer for the server or a worker, with Docker or systemd.
 - Design and internals: [`architecture.md`](./architecture.md).
+- Docs site with the full API reference: [`website/`](./website).
 
 ## Contents
 
@@ -283,6 +284,7 @@ curl -s -X POST $BASE/firecrawl/crawl -H "Authorization: Bearer $KEY" \
 - Run `make`, `uv`, and `docker compose` from the part's folder; `make help` lists every target.
 - Setup and commands: [`scraper_manager/README.md`](./scraper_manager/README.md), [`worker_shell/README.md`](./worker_shell/README.md).
 - Websocket messages between them: [`docs/websocket_protocol.md`](./docs/websocket_protocol.md).
+- Landing page and docs site: [`website/`](./website); preview and publish steps in [`website/README.md`](./website/README.md).
 - A `scraper-manager-v*` or `worker-shell-v*` tag builds and pushes the image to GHCR.
 - Issues and pull requests are welcome; run the part's `make lint` and `make test` before you open one.
 

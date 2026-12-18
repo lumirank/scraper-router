@@ -69,7 +69,10 @@ System view across all parts, plus the internals of each part.
 
 ## Repo Layout
 
-- Repo root holds only shared docs and the installer: `CLAUDE.md`, `architecture.md`, `README.md`, `docs/`, `install.sh`.
+- Repo root holds only shared docs, the installer, and the docs site: `CLAUDE.md`, `architecture.md`, `README.md`, `docs/`, `install.sh`, `website/`.
+- `website/` holds the landing page and docs site: static HTML, CSS, and JS, no build step.
+  - `.github/workflows/website.yml` publishes it to GitHub Pages.
+  - It is not a uv project; it has only `README.md` beside its pages.
 - `install.sh` installs the manager or a worker on 1 machine, with Docker or Native (systemd):
   - Docker: the part's `docker-compose.example.yml` with the published image; asks only the required `.env` keys
   - Native: git sparse checkout of the part into `/opt/scraper-router`, then a systemd service it writes itself
