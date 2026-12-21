@@ -54,11 +54,20 @@ SearchSource = Literal["web", "news", "images"]
 Sitemap = Literal["include", "skip", "only"]
 CrawlSitemap = Literal["include", "skip"]
 ServedBy = Literal["self_hosted", "firecrawl_api"]
+# Scraper a request runs on; only firecrawl runs map, search, and crawl
+Provider = Literal["firecrawl", "crawl4ai"]
 # Scrapes and maps also run on workers
 WorkerServedBy = Literal["worker", "self_hosted", "firecrawl_api"]
 
 
-class UrlField(DocModel):
+class ProviderField(DocModel):
+    """A request that names its scraper."""
+
+    provider: Provider = Field(default="firecrawl", examples=["firecrawl"])
+    """The scraper to run on: `firecrawl` or `crawl4ai`."""
+
+
+class UrlField(ProviderField):
     """A request for 1 site or page."""
 
     url: WebUrl = Field(examples=["https://example.com"])
@@ -111,7 +120,10 @@ class PageOptions(DocModel):
 
 
 class ScrapeRequest(PageOptions, UrlField):
-    """A page to scrape and what to return."""
+    """A page to scrape and what to return.
+
+    `crawl4ai` runs on workers only; it takes every field except `headers` and
+    format `json`."""
 
 
 class MapRequest(UrlField):
@@ -133,7 +145,7 @@ class MapRequest(UrlField):
     """Give up after this long."""
 
 
-class SearchRequest(DocModel):
+class SearchRequest(ProviderField):
     """A web search, with optional scraping of each result; unknown fields get 422."""
 
     model_config = ConfigDict(extra="forbid")
@@ -325,7 +337,7 @@ class CrawlJob(DocModel):
     """A crawl job and its status."""
 
     job_id: uuid.UUID
-    """Poll `GET /firecrawl/crawl/{job_id}` with it."""
+    """Poll `GET /crawl/{job_id}` with it."""
     status: str
     """`scraping` at the start; `cancelled` after a cancel."""
 
@@ -358,11 +370,10 @@ class ScrapeResult(DocModel):
     """Always true."""
     call_id: int | None
     """The call log id; null when the log write failed."""
+    provider: Provider
+    """The scraper that ran it: `firecrawl` or `crawl4ai`."""
     served_by: WorkerServedBy
-    """`worker`, `self_hosted`, or `firecrawl_api`.
-
-    `worker` runs on the worker's Firecrawl: self-hosted, or the API with its own key.
-    """
+    """`worker`, `self_hosted`, or `firecrawl_api`; `crawl4ai` is always `worker`."""
     data: Page
     """The scraped page."""
 
@@ -374,11 +385,10 @@ class MapResult(DocModel):
     """Always true."""
     call_id: int | None
     """The call log id; null when the log write failed."""
+    provider: Provider
+    """Always `firecrawl`."""
     served_by: WorkerServedBy
-    """`worker`, `self_hosted`, or `firecrawl_api`.
-
-    `worker` runs on the worker's Firecrawl: self-hosted, or the API with its own key.
-    """
+    """`worker`, `self_hosted`, or `firecrawl_api`."""
     data: MapData
     """The URLs found."""
 
@@ -390,6 +400,8 @@ class SearchResult(DocModel):
     """Always true."""
     call_id: int | None
     """The call log id; null when the log write failed."""
+    provider: Provider
+    """Always `firecrawl`."""
     served_by: ServedBy
     """`self_hosted` or `firecrawl_api`."""
     data: SearchData
@@ -403,6 +415,8 @@ class CrawlStarted(DocModel):
     """Always true."""
     call_id: int | None
     """The call log id; null when the log write failed."""
+    provider: Provider
+    """Always `firecrawl`."""
     served_by: ServedBy
     """`self_hosted` or `firecrawl_api`; every poll goes to the same one."""
     data: CrawlJob
@@ -441,7 +455,7 @@ class ErrorDetail(DocModel):
 
 
 class ErrorReply(DocModel):
-    """A failed Firecrawl request."""
+    """A failed request."""
 
     success: bool = False
     """Always false."""
@@ -509,7 +523,7 @@ class ApiKeyCreate(DocModel):
     name: KeyName = Field(examples=["scraping worker access key"])
     """Any name, 1 to 100 characters, to tell keys apart."""
     kind: Literal["client", "worker"] = Field(examples=["client"])
-    """`client` sends scrapes; `worker` is a self-hosted Firecrawl worker."""
+    """`client` sends scrapes; `worker` is a self-hosted scraper worker."""
 
 
 class ApiKeyUpdate(DocModel):
@@ -666,8 +680,8 @@ CallServedBy = Literal["worker", "self_hosted", "firecrawl_api", "none"]
 CallOperation = Literal["scrape", "search", "map", "crawl"]
 
 
-class FirecrawlCallOut(DocModel):
-    """1 Firecrawl request a client sent, without its payload."""
+class CallOut(DocModel):
+    """1 request a client sent, without its payload."""
 
     id: int
     """The call's id; also the `job_id` its workers get."""
@@ -679,6 +693,8 @@ class FirecrawlCallOut(DocModel):
     """Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`."""
     operation: str
     """`scrape`, `search`, `map`, or `crawl`."""
+    provider: str
+    """The scraper it runs on: `firecrawl` or `crawl4ai`."""
     client: str
     """Name of the client access key that sent it."""
     client_key: str
@@ -726,7 +742,7 @@ class FirecrawlCallOut(DocModel):
     """When the call log row was written."""
 
 
-class FirecrawlCallPage(DocModel):
+class CallPage(DocModel):
     """1 page of the calls that match the filters."""
 
     total: int
@@ -735,7 +751,7 @@ class FirecrawlCallPage(DocModel):
     """Matching calls skipped before this page."""
     limit: int
     """Most calls on this page."""
-    calls: list[FirecrawlCallOut]
+    calls: list[CallOut]
     """This page's calls, last updated first."""
 
 
@@ -751,7 +767,7 @@ class WorkerOut(DocModel):
     status: Literal["ready", "busy", "cooldown", "unhealthy", "disabled", "offline"]
     """`ready`: takes jobs. `busy`: every slot is in use. `cooldown`: sits out
     after too many failed jobs in a row. `unhealthy`: its latest heartbeat got
-    no reply or found its Firecrawl API down. `disabled`: an admin turned it
+    no reply or found every provider API down. `disabled`: an admin turned it
     off. `offline`: not connected."""
     enabled: bool
     """False: the server sends it no jobs."""
@@ -763,21 +779,26 @@ class WorkerOut(DocModel):
     """Failed jobs since its last success or cooldown."""
     cooldown_seconds: int
     """Seconds left in its cooldown; 0 when none."""
+    providers: list[str]
+    """Providers it runs, from its latest hello."""
+    providers_down: list[str]
+    """Providers whose API its latest heartbeat found down; they get no new jobs."""
     health_error: str | None
-    """Why its latest heartbeat failed; null when healthy."""
+    """Why its latest heartbeat failed, or which provider APIs are down; null when
+    all is well."""
     checked_at: datetime | None
     """When its latest heartbeat ended; null before the first one."""
     status_report: dict | None
-    """Its latest `worker_status_result`: checks, queue, Docker, Firecrawl,
+    """Its latest `worker_status_result`: checks, queue, Docker, providers,
     and system state. See docs/websocket_protocol.md."""
     concurrency: int
     """Jobs it runs at once, from the latest hello."""
     jobs_completed: int
-    """Scrapes it completed."""
+    """Jobs it completed."""
     jobs_failed: int
-    """Scrapes that failed, timed out, or lost the connection."""
+    """Jobs that failed, timed out, or lost the connection."""
     jobs_rejected: int
-    """Scrapes it refused with `fetch_rejected`."""
+    """Jobs it refused with `fetch_rejected` or `map_rejected`."""
     last_error: str | None
     """The latest failure's text."""
     connected_at: datetime | None
@@ -810,7 +831,9 @@ class WorkerJobOut(DocModel):
     status: Literal["running", "queued"]
     """`running` on a worker, or `queued` until a worker is free."""
     operation: str
-    """The Firecrawl operation, such as `scrape`."""
+    """The operation, such as `scrape`."""
+    provider: str
+    """The scraper it runs on: `firecrawl` or `crawl4ai`."""
     target: str
     """The URL, or the query of a search."""
     client: str
@@ -995,8 +1018,8 @@ class StatsOut(DocModel):
     in the window."""
 
 
-class FirecrawlCallDetail(FirecrawlCallOut):
-    """1 Firecrawl request with its request body and reply."""
+class CallDetail(CallOut):
+    """1 request with its request body and reply."""
 
     request: dict | None
     """The body the client sent; null once retention deleted it."""

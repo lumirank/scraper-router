@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 580" width="1160" height="580" role="img" aria-labelledby="arch-title arch-desc">
+<title id="arch-title">Scraper Router architecture</title>
+<desc id="arch-desc">Client apps call scraper_manager over HTTPS with a client key. The provider in each request picks the scraper: Firecrawl or Crawl4AI. Workers connect out to the server over a websocket and run Firecrawl, Crawl4AI, or both. A job goes to a worker that runs its provider. Firecrawl requests then fall back to a self-hosted Firecrawl, then to the Firecrawl API through a pool of keys. Crawl4AI runs on workers only. Postgres stores calls, keys, and logs.</desc>
+<style>
+text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.dg-bg { fill: #ffffff; }
+.dg-group { fill: none; stroke: #cfd4dc; stroke-dasharray: 5 5; }
+.dg-box, .dg-db { fill: #ffffff; stroke: #cfd4dc; }
+.dg-box--cloud { stroke: #79c3d3; }
+.dg-hub { fill: #f9f9fe; stroke: #4f46e5; stroke-width: 1.5; }
+.dg-chip { fill: #f7f8fa; stroke: #e3e6ec; }
+.dg-chip--accent { fill: #eef0ff; stroke: #a9a6ef; }
+.dg-title { fill: #0f1729; font-size: 17px; font-weight: 700; }
+.dg-chip-title { fill: #0f1729; font-size: 14px; font-weight: 600; }
+.dg-sub { fill: #6b7486; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 11.5px; }
+.dg-label, .dg-edge { fill: #6b7486; font-size: 11px; font-weight: 650; letter-spacing: 0.08em; }
+.dg-edge { fill: #4f46e5; }
+.dg-line { fill: none; stroke: #6b7486; stroke-width: 1.5; }
+.dg-arrowhead { fill: #6b7486; }
+.dg-flow { stroke-dasharray: 6 5; animation: dg-dash 1.1s linear infinite; }
+@keyframes dg-dash { to { stroke-dashoffset: -22; } }
+@media (prefers-reduced-motion: reduce) { .dg-flow { animation: none; } }
+.dg-badge circle { fill: #4f46e5; }
+.dg-badge text { fill: #ffffff; font: 700 12px ui-monospace, Menlo, Consolas, monospace; }
+.dg-pill--fc { fill: #fff3ea; stroke: #f6a46a; }
+.dg-pill--c4 { fill: #e9f8f2; stroke: #6fd1ad; }
+.dg-pill-text { font-size: 12px; font-weight: 650; }
+.dg-pill-text--fc { fill: #c2410c; }
+.dg-pill-text--c4 { fill: #047857; }
+</style>
+<rect class="dg-bg" x="0" y="0" width="1160" height="580"/>
+<defs>
+  <marker id="dg-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path class="dg-arrowhead" d="M0 0 10 5 0 10z"/>
+  </marker>
+</defs>
+
+<!-- Client apps -->
+<rect class="dg-group" x="10" y="160" width="200" height="260" rx="14"/>
+<text class="dg-label" x="30" y="188">CLIENT APPS</text>
+<text class="dg-sub" x="30" y="206">any HTTP client</text>
+<rect class="dg-chip" x="30" y="224" width="160" height="50" rx="9"/>
+<text class="dg-chip-title" x="110" y="254" text-anchor="middle">Backend services</text>
+<rect class="dg-chip" x="30" y="284" width="160" height="50" rx="9"/>
+<text class="dg-chip-title" x="110" y="314" text-anchor="middle">Scripts and cron</text>
+<rect class="dg-chip" x="30" y="344" width="160" height="50" rx="9"/>
+<text class="dg-chip-title" x="110" y="374" text-anchor="middle">Data pipelines</text>
+
+<!-- Clients to server -->
+<path class="dg-line dg-flow" d="M212 290H316" marker-end="url(#dg-arrow)"/>
+<text class="dg-edge" x="264" y="278" text-anchor="middle">HTTPS</text>
+<text class="dg-sub" x="264" y="310" text-anchor="middle">client key</text>
+<text class="dg-sub" x="264" y="326" text-anchor="middle">+ provider</text>
+
+<!-- Server host -->
+<rect class="dg-group" x="320" y="30" width="440" height="540" rx="16"/>
+<text class="dg-label" x="340" y="58">SERVER HOST</text>
+<text class="dg-sub" x="740" y="58" text-anchor="end">Docker or systemd</text>
+
+<rect class="dg-hub" x="340" y="76" width="400" height="300" rx="12"/>
+<text class="dg-title" x="362" y="106">scraper_manager</text>
+<text class="dg-sub" x="362" y="125">FastAPI, 1 process</text>
+
+<rect class="dg-chip" x="360" y="144" width="175" height="62" rx="9"/>
+<text class="dg-chip-title" x="376" y="170">Job API</text>
+<text class="dg-sub" x="376" y="190">4 routes, client key</text>
+<rect class="dg-chip dg-chip--accent" x="545" y="144" width="175" height="62" rx="9"/>
+<text class="dg-chip-title" x="561" y="170">Provider router</text>
+<text class="dg-sub" x="561" y="190">firecrawl | crawl4ai</text>
+
+<rect class="dg-chip" x="360" y="214" width="175" height="62" rx="9"/>
+<text class="dg-chip-title" x="376" y="240">Worker hub</text>
+<text class="dg-sub" x="376" y="260">/ws/worker</text>
+<rect class="dg-chip" x="545" y="214" width="175" height="62" rx="9"/>
+<text class="dg-chip-title" x="561" y="240">Firecrawl key pool</text>
+<text class="dg-sub" x="561" y="260">rotates on 402, 429</text>
+
+<rect class="dg-chip" x="360" y="284" width="175" height="62" rx="9"/>
+<text class="dg-chip-title" x="376" y="310">Dashboard</text>
+<text class="dg-sub" x="376" y="330">users, keys, workers</text>
+<rect class="dg-chip" x="545" y="284" width="175" height="62" rx="9"/>
+<text class="dg-chip-title" x="561" y="310">Call log</text>
+<text class="dg-sub" x="561" y="330">per call, by provider</text>
+
+<!-- Postgres -->
+<path class="dg-line" d="M540 376V408"/>
+<path class="dg-db" d="M460 422v64c0 7 36 12 80 12s80-5 80-12v-64"/>
+<ellipse class="dg-db" cx="540" cy="422" rx="80" ry="12"/>
+<text class="dg-chip-title" x="540" y="462" text-anchor="middle">Postgres 16</text>
+<text class="dg-sub" x="540" y="481" text-anchor="middle">calls, keys, logs</text>
+
+<!-- Your machines -->
+<rect class="dg-group" x="880" y="30" width="270" height="286" rx="14"/>
+<text class="dg-label" x="900" y="58">YOUR MACHINES</text>
+<rect class="dg-box" x="900" y="74" width="230" height="104" rx="10"/>
+<text class="dg-chip-title" x="918" y="102">VM or server</text>
+<text class="dg-sub" x="918" y="122">worker_shell</text>
+<rect class="dg-pill dg-pill--fc" x="918" y="138" width="86" height="24" rx="12"/>
+<text class="dg-pill-text dg-pill-text--fc" x="961" y="154" text-anchor="middle">Firecrawl</text>
+<rect class="dg-pill dg-pill--c4" x="1014" y="138" width="82" height="24" rx="12"/>
+<text class="dg-pill-text dg-pill-text--c4" x="1055" y="154" text-anchor="middle">Crawl4AI</text>
+<rect class="dg-box" x="900" y="194" width="230" height="104" rx="10"/>
+<text class="dg-chip-title" x="918" y="222">Home PC, behind NAT</text>
+<text class="dg-sub" x="918" y="242">worker_shell</text>
+<rect class="dg-pill dg-pill--c4" x="918" y="258" width="82" height="24" rx="12"/>
+<text class="dg-pill-text dg-pill-text--c4" x="959" y="274" text-anchor="middle">Crawl4AI</text>
+
+<!-- Workers dial out to the server -->
+<path class="dg-line dg-flow" d="M898 126H840V186H764" marker-end="url(#dg-arrow)"/>
+<path class="dg-line dg-flow" d="M898 246H840V186"/>
+<g class="dg-badge"><circle cx="802" cy="186" r="11"/><text x="802" y="190" text-anchor="middle">1</text></g>
+<text class="dg-edge" x="802" y="218" text-anchor="middle">WEBSOCKET</text>
+<text class="dg-sub" x="802" y="234" text-anchor="middle">dial out</text>
+
+<!-- Self-hosted Firecrawl -->
+<rect class="dg-box" x="880" y="340" width="270" height="100" rx="10"/>
+<text class="dg-chip-title" x="900" y="368">Self-hosted Firecrawl</text>
+<text class="dg-sub" x="900" y="388">SELF_HOSTED_FIRECRAWL_URL</text>
+<rect class="dg-pill dg-pill--fc" x="900" y="402" width="86" height="24" rx="12"/>
+<text class="dg-pill-text dg-pill-text--fc" x="943" y="418" text-anchor="middle">Firecrawl</text>
+<path class="dg-line dg-flow" d="M762 390H876" marker-end="url(#dg-arrow)"/>
+<g class="dg-badge"><circle cx="820" cy="390" r="11"/><text x="820" y="394" text-anchor="middle">2</text></g>
+<text class="dg-edge" x="820" y="369" text-anchor="middle">HTTP</text>
+
+<!-- Firecrawl API -->
+<rect class="dg-box dg-box--cloud" x="880" y="466" width="270" height="100" rx="10"/>
+<text class="dg-chip-title" x="900" y="494">Firecrawl API</text>
+<text class="dg-sub" x="900" y="514">pool keys Fc1, Fc2, ...</text>
+<rect class="dg-pill dg-pill--fc" x="900" y="528" width="86" height="24" rx="12"/>
+<text class="dg-pill-text dg-pill-text--fc" x="943" y="544" text-anchor="middle">Firecrawl</text>
+<path class="dg-line dg-flow" d="M762 516H876" marker-end="url(#dg-arrow)"/>
+<g class="dg-badge"><circle cx="820" cy="516" r="11"/><text x="820" y="520" text-anchor="middle">3</text></g>
+<text class="dg-edge" x="820" y="495" text-anchor="middle">HTTPS</text>
+<text class="dg-sub" x="820" y="547" text-anchor="middle">fallback</text>
+</svg>

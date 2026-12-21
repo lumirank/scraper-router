@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from worker_shell import containers, envfile, service
+from worker_shell import containers, envfile, providers, service
 from worker_shell.config import PROJECT_DIR
 
 REQUIRED_KEYS = ("WORKER_API_KEY",)
@@ -96,10 +96,15 @@ def config_info(current: dict[str, str], loaded: dict[str, str] | None = None) -
     if loaded is not None:
         keys = set(current) | set(loaded)
         pending = sorted(k for k in keys if current.get(k) != loaded.get(k))
+    names = providers.enabled(current)
+    required = [*REQUIRED_KEYS]
+    for name in names:
+        required += providers.PROVIDERS[name].required_keys
     return {
-        "missing": [k for k in REQUIRED_KEYS if not current.get(k)],
+        "missing": [k for k in required if not current.get(k)],
         "pending_restart": pending,
-        "firecrawl_tag": current.get("FIRECRAWL_TAG", ""),
+        "providers": names,
+        "tags": {n: current.get(providers.PROVIDERS[n].tag_key, "") for n in names},
     }
 
 
@@ -113,7 +118,7 @@ def build_checks(
     system: dict[str, Any],
     docker: dict[str, Any],
     stack: containers.StackState,
-    api_up: bool,
+    api_up: dict[str, bool],
     extra: list[Check] | None = None,
 ) -> list[Check]:
     checks = [
@@ -131,7 +136,10 @@ def build_checks(
             or f"engine {docker['server_version']}, compose {docker['compose_version']}",
         ),
         Check("containers", stack.overall == "running", stack.summary()),
-        Check("firecrawl_api", api_up, "answers" if api_up else "no answer"),
+        *(
+            Check(f"{name}_api", up, "answers" if up else "no answer")
+            for name, up in api_up.items()
+        ),
         _disk_check(system),
         _memory_check(system),
     ]

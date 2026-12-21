@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from db.models import (
     CALL_ACTIVE_STATUSES,
     ApiKey,
-    FirecrawlCall,
+    Call,
     FirecrawlKey,
     Worker,
 )
@@ -21,23 +21,23 @@ def call_stats(session: Session, since: datetime, bucket: timedelta) -> dict:
     """Counts and times of ended calls that started at or after since.
 
     Plus the calls queued and running now."""
-    ended = FirecrawlCall.status.not_in(CALL_ACTIVE_STATUSES)
-    in_window = (FirecrawlCall.started_at >= since) & ended
-    passed = FirecrawlCall.status_code < 400
-    served = func.coalesce(FirecrawlCall.served_by, "none")
+    ended = Call.status.not_in(CALL_ACTIVE_STATUSES)
+    in_window = (Call.started_at >= since) & ended
+    passed = Call.status_code < 400
+    served = func.coalesce(Call.served_by, "none")
     # Run time after the queue: workers, self-hosted, and the key pool
-    process_ms = func.greatest(FirecrawlCall.duration_ms - FirecrawlCall.queued_ms, 0)
+    process_ms = func.greatest(Call.duration_ms - Call.queued_ms, 0)
 
     totals = session.execute(
         select(
             func.count(),
             func.count().filter(passed),
-            func.coalesce(func.sum(FirecrawlCall.retries), 0),
-            func.count().filter(FirecrawlCall.retries > 0),
-            func.avg(FirecrawlCall.queued_ms),
-            func.percentile_cont(0.95).within_group(FirecrawlCall.queued_ms),
-            func.avg(FirecrawlCall.duration_ms),
-            func.percentile_cont(0.95).within_group(FirecrawlCall.duration_ms),
+            func.coalesce(func.sum(Call.retries), 0),
+            func.count().filter(Call.retries > 0),
+            func.avg(Call.queued_ms),
+            func.percentile_cont(0.95).within_group(Call.queued_ms),
+            func.avg(Call.duration_ms),
+            func.percentile_cont(0.95).within_group(Call.duration_ms),
         ).where(in_window)
     ).one()
     processed, ok, retries, retried, q_avg, q_p95, d_avg, d_p95 = totals
@@ -48,7 +48,7 @@ def call_stats(session: Session, since: datetime, bucket: timedelta) -> dict:
     ):
         by_server[name]["passed" if is_ok else "failed"] += count
 
-    start = func.date_bin(bucket, FirecrawlCall.started_at, _BUCKET_ORIGIN)
+    start = func.date_bin(bucket, Call.started_at, _BUCKET_ORIGIN)
     rows = session.execute(
         select(
             start,
@@ -58,7 +58,7 @@ def call_stats(session: Session, since: datetime, bucket: timedelta) -> dict:
                 func.sum(case((served == name, 1), else_=0).cast(Integer))
                 for name in _SERVED_BY
             ),
-            func.avg(FirecrawlCall.queued_ms),
+            func.avg(Call.queued_ms),
             func.avg(process_ms),
         )
         .where(in_window)
@@ -87,7 +87,7 @@ def call_stats(session: Session, since: datetime, bucket: timedelta) -> dict:
     for name, outcome, count in session.execute(
         text(
             "SELECT a->>'name', a->>'outcome', count(*) "
-            "FROM firecrawl_calls, jsonb_array_elements(worker_attempts) a "
+            "FROM calls, jsonb_array_elements(worker_attempts) a "
             "WHERE started_at >= :since AND status IN ('completed', 'failed') "
             "GROUP BY 1, 2"
         ),
@@ -101,9 +101,9 @@ def call_stats(session: Session, since: datetime, bucket: timedelta) -> dict:
 
     now_counts = dict(
         session.execute(
-            select(FirecrawlCall.status, func.count())
-            .where(FirecrawlCall.status.in_(CALL_ACTIVE_STATUSES))
-            .group_by(FirecrawlCall.status)
+            select(Call.status, func.count())
+            .where(Call.status.in_(CALL_ACTIVE_STATUSES))
+            .group_by(Call.status)
         ).all()
     )
     return {
@@ -131,8 +131,8 @@ def call_counts(session: Session, since: datetime | None = None) -> dict:
     after since, or every call when since is None. A call counts under the
     last server it ran on: a worker, self_hosted, or firecrawl_api; waiting
     while queued for a worker; none for old rows with no stage."""
-    status = FirecrawlCall.status
-    in_window = FirecrawlCall.started_at >= since if since else true()
+    status = Call.status
+    in_window = Call.started_at >= since if since else true()
     counts = (
         func.count().filter(status == "queued"),
         func.count().filter(status == "running"),
@@ -161,7 +161,7 @@ def call_counts(session: Session, since: datetime | None = None) -> dict:
         {"id": r["keys"][0], "name": r["keys"][1], **_counts(r)}
         for r in rows(
             select(ApiKey.id, ApiKey.name, *counts)
-            .join(ApiKey, ApiKey.id == FirecrawlCall.api_key_id)
+            .join(ApiKey, ApiKey.id == Call.api_key_id)
             .group_by(ApiKey.id, ApiKey.name)
         )
     ]
@@ -169,15 +169,15 @@ def call_counts(session: Session, since: datetime | None = None) -> dict:
         {"id": r["keys"][0], "name": r["keys"][1], **_counts(r)}
         for r in rows(
             select(FirecrawlKey.id, FirecrawlKey.name, *counts)
-            .join(FirecrawlKey, FirecrawlKey.id == FirecrawlCall.firecrawl_key_id)
+            .join(FirecrawlKey, FirecrawlKey.id == Call.firecrawl_key_id)
             .group_by(FirecrawlKey.id, FirecrawlKey.name)
         )
     ]
-    stage = func.coalesce(FirecrawlCall.stage, FirecrawlCall.served_by, "none")
+    stage = func.coalesce(Call.stage, Call.served_by, "none")
     servers = []
     for r in rows(
         select(stage, Worker.id, Worker.name, *counts)
-        .outerjoin(Worker, Worker.id == FirecrawlCall.worker_id)
+        .outerjoin(Worker, Worker.id == Call.worker_id)
         .group_by(stage, Worker.id, Worker.name)
     ):
         kind, worker_id, worker_name = r["keys"]

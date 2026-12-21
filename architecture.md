@@ -2,6 +2,12 @@
 
 System view across all parts, plus the internals of each part.
 
+- Scraper Router routes each client request to a scraper provider.
+- Providers:
+  - `firecrawl`: scrape, map, search, crawl; workers, a self-hosted Firecrawl, or the Firecrawl API key pool.
+  - `crawl4ai`: scrape; workers only, image `unclecode/crawl4ai`.
+- The request body's `provider` picks it, `firecrawl` by default.
+
 ## Deployment
 
 ```
@@ -12,13 +18,13 @@ System view across all parts, plus the internals of each part.
 +----------------------+        |  - FC API key pool        |       +---------------------+
                                 |    (Fc1, Fc2, ...)        |  WS   +---------------------+
                                 |  - worker websocket       |<------| PC: Firecrawl       |
-                                |  - dashboard              |       | + worker_shell      |
-                                |  - Postgres (Docker)      |       +---------------------+
-                                +---------------------------+
+                                |  - dashboard              |       | + Crawl4AI          |
+                                |  - Postgres (Docker)      |       | + worker_shell      |
+                                +---------------------------+       +---------------------+
 ```
 
 - Clients are any apps that call the HTTP API with a client key. They are not scraping workers.
-- Scraping workers are the self-hosted Firecrawl machines on the right.
+- Scraping workers are the machines on the right; each runs Firecrawl, Crawl4AI, or both.
 - `scraper_manager/deployment/deploy.sh` deploys the server to `DEPLOY_HOST` as a systemd service.
 - `scraper_manager` also ships as an image, `ghcr.io/lumirank/scraper-manager`, run next to a Postgres container.
 
@@ -29,17 +35,19 @@ System view across all parts, plus the internals of each part.
   - Authenticate with an API key.
 - **scraper_manager**
   - Accepts jobs, stores them, and returns results.
+  - Routes each request to the provider in its body.
   - Holds a pool of Firecrawl API keys.
-  - Accepts websocket connections from workers and sends them jobs.
-  - Falls back to the FC key pool when no worker gives a reliable response.
+  - Accepts websocket connections from workers and sends each job to a worker that runs its provider.
+  - Firecrawl: falls back to the FC key pool when no worker gives a reliable response.
+  - Crawl4AI: workers only; no fallback.
   - Serves a dashboard behind username and password login.
   - Runs as a systemd service, or in a Docker container: `scraper_manager/docs/docker-guide.md`.
 - **worker_shell**
-  - Runs next to a self-hosted Firecrawl instance.
-  - Opens an outbound websocket to `scraper_manager`.
-  - Queues received jobs, runs them on local Firecrawl, and sends back results.
-  - Answers server control requests: health status, Firecrawl containers up, down, restart, logs, `.env` read and write, worker restart.
-  - Ships the `worker-shell` command for install, reinstall, update, status, settings, and Firecrawl containers.
+  - Runs the providers in its `PROVIDERS` setting on its machine: Firecrawl, Crawl4AI, or both.
+  - Opens an outbound websocket to `scraper_manager`; its hello lists its providers.
+  - Queues received jobs, runs each on the local provider it names, and sends back results.
+  - Answers server control requests: health status, provider containers up, down, restart, logs, `.env` read and write, worker restart.
+  - Ships the `worker-shell` command for install, reinstall, update, status, settings, and provider containers.
   - Starts on boot through a systemd service, or runs in a Docker container.
 
 ## Connection Direction
@@ -60,16 +68,22 @@ System view across all parts, plus the internals of each part.
 
 - Postgres 16 in Docker.
 - Data directory is a host bind mount, so data survives container removal.
-- Stores jobs, job status, output for a few days, errors, logs, worker stats, FC key stats, users, and API keys.
+- Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
+- Tables: `users`, `auth_sessions`, `api_keys`, `firecrawl_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`.
+- 1 Alembic migration creates the whole schema.
 
 ## Phases
 
 1. Server scrapes through the FC key pool. Users, API keys, Postgres.
 2. Server accepts worker websocket connections and dispatches jobs, with the FC key pool as fallback.
+3. Providers: Crawl4AI joins Firecrawl; routes drop the `/firecrawl` prefix; `provider` in the body routes.
 
 ## Repo Layout
 
 - Repo root holds only shared docs, the installer, and the docs site: `CLAUDE.md`, `architecture.md`, `README.md`, `docs/`, `install.sh`, `website/`.
+- `docs/architecture.svg`: the architecture diagram `README.md` shows.
+  - Standalone: its own styles and a white background, so it reads on light and dark GitHub themes.
+  - `website/index.html` holds the same diagram inline, styled by `website/assets/css/site.css`; change both together.
 - `website/` holds the landing page and docs site: static HTML, CSS, and JS, no build step.
   - `.github/workflows/website.yml` publishes it to GitHub Pages.
   - It is not a uv project; it has only `README.md` beside its pages.
@@ -95,11 +109,16 @@ scraper_manager --fetch, map--> ServerConnection --enqueue--> QueueService
                                                                  |
                                                        N consumer tasks
                                                                  |
-                                                          FirecrawlClient --HTTP--> Firecrawl (worker_shell/docker-compose.yml)
-                                                                 |               scrape: /v2/scrape, map: /v2/map
+                                                    job.provider picks the client
+                                                       |                     |
+                                                FirecrawlClient        Crawl4aiClient
+                                                       |                     |
+                                          Firecrawl (profile firecrawl)  Crawl4AI (profile crawl4ai)
+                                          scrape: /v2/scrape             scrape: POST /crawl
+                                          map: /v2/map
 scraper_manager <--fetch_result, map_result-- ServerConnection <-- Outbox
 
-scraper_manager --docker_up, ...--> ServerConnection --> ControlHandler --> containers (docker compose)
+scraper_manager --docker_up, ...--> ServerConnection --> ControlHandler --> containers (docker compose --profile ...)
 scraper_manager <--docker_up_result-- ServerConnection <-- Outbox <-----------+
 ```
 
@@ -111,8 +130,9 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `Settings` reads env vars and `worker_shell/.env`.
   - `SERVER_WS_URL` defaults to `ws://127.0.0.1:8060/ws/worker` when empty or unset.
 - `protocol.py`
-  - Protocol v3 message names, builders, and the job and control request parsers.
-  - `Job`: `job_id`, `url`, `options`, `type` (`fetch` or `map`).
+  - Protocol v4 message names, builders, and the job and control request parsers.
+  - `Job`: `job_id`, `url`, `options`, `type` (`fetch` or `map`), `provider`.
+  - `hello` carries `providers`.
   - `job_result` and `job_rejected` build `<type>_result` and `<type>_rejected`.
   - `ControlRequest`: `type`, `request_id`, and request fields with defaults.
 - `queue_service.py`
@@ -122,14 +142,23 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - Holds `fetch` and `map` jobs together.
   - Tracks queued and running `job_id`s to block duplicates, across both job types.
   - Logs a handler exception and keeps the consumer alive.
-- `firecrawl.py`
-  - `FirecrawlClient.scrape` POSTs `{**options, "url": url}` to `FIRECRAWL_URL` + `FIRECRAWL_SCRAPE_PATH`; result data is the response `data`.
-  - `FirecrawlClient.map` POSTs the same body to `FIRECRAWL_URL` + `FIRECRAWL_MAP_PATH`; result data is `{"links": [...]}`.
-  - Returns `ScrapeOutcome`; never raises on HTTP or transport errors.
+- `providers/`
+  - `__init__.py`: `PROVIDERS` registry: compose service, URL key, tag key, job types, required keys per provider.
+    - `parse_providers` checks `PROVIDERS`; `enabled` reads it leniently; `health_url` per provider.
+  - `base.py`: `ScrapeOutcome`, the result every client returns.
+  - `firecrawl.py`: `FirecrawlClient`
+    - `scrape` POSTs `{**options, "url": url}` to `FIRECRAWL_URL` + `FIRECRAWL_SCRAPE_PATH`; result data is the response `data`.
+    - `map` POSTs the same body to `FIRECRAWL_URL` + `FIRECRAWL_MAP_PATH`; result data is `{"links": [...]}`.
+  - `crawl4ai.py`: `Crawl4aiClient`
+    - `scrape` POSTs `{**options, "urls": [url]}` to `CRAWL4AI_URL/crawl`, with `CRAWL4AI_API_TOKEN` as Bearer.
+    - Result data is `results[0]`; a result with `success: false` fails with its `error_message`; a 4xx with `detail`.
+    - Health: `GET /health`, no token.
+  - Every client has `run(job_type, url, options)`, `base_url`, `health_url`; never raises on HTTP or transport errors.
 - `connection.py`
   - `ServerConnection.run_forever`: connect, send `hello`, read frames, reconnect on loss.
   - Backoff doubles from `RECONNECT_MIN_SECONDS` to `RECONNECT_MAX_SECONDS`, with jitter.
   - Each `fetch` and `map` goes to `QueueService.enqueue`; a refusal sends `<type>_rejected`.
+  - A job whose provider is not enabled, or does not run its type, gets `<type>_rejected` with `invalid`.
   - Each control request goes to `ControlHandler.dispatch`.
   - An unknown `type` gets an `unsupported` reply.
   - `Outbox`: FIFO of outgoing messages; a message leaves only after a successful send.
@@ -137,18 +166,20 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `ControlHandler`: runs each control request in its own task and puts `<type>_result` on the outbox.
   - Docker calls run in a thread; the websocket and jobs keep running.
   - `docker_up`, `docker_down`, `docker_restart` hold 1 lock; a second one gets `busy`.
-  - `docker_up` and `docker_restart` poll the Firecrawl API until `timeout_seconds`.
-  - `worker_status` gathers every `health` check, queue and job counts, and connection state.
+  - `docker_up` and `docker_restart` poll every enabled provider API until `timeout_seconds`.
+  - `worker_status` gathers every `health` check, queue and job counts, connection state, and `providers` state.
   - `config_get` and `config_set` read and write `.env` through `envfile`; secrets go out masked.
   - Settings, checks, and `pending_restart` use `envfile.read_effective`: `.env` with env vars on top.
   - `config_set` logs a warning for keys an env var overrides.
   - `config_set` with `restart` and `worker_restart` call the restarter after the reply.
 - `health.py`
   - Host, Docker, and settings facts: `system_info`, `docker_info`, `service_info`, `config_info`.
-  - `build_checks`: named pass or fail checks; `worker_status` and `worker-shell status` share them.
+  - `build_checks`: named pass or fail checks, 1 `<provider>_api` per provider; `worker_status` and `worker-shell status` share them.
+  - `config_info`: `CRAWL4AI_API_TOKEN` counts as required with `crawl4ai` enabled.
 - `app.py`
   - Builds the parts and runs them.
-  - Job handler: scrape or map by job type, then put `<type>_result` on the outbox.
+  - `build_clients`: 1 client per provider in `PROVIDERS`.
+  - Job handler: the job's provider client runs it, then puts `<type>_result` on the outbox.
   - With `service.restarts_on_exit`, a restart request sends the outbox for up to 10 seconds, then exits.
   - systemd `Restart=always` or the container `restart: unless-stopped` starts it again.
   - Writes connection state and job counts to `.state/status.json`.
@@ -157,7 +188,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `read_status`: returns the file only while its process lives.
 - `manage.py`
   - `worker-shell` CLI: `install`, `reinstall`, `update`, `uninstall`, `status`, `config`, `set`, `start`, `stop`, `restart`, `docker`, `logs`, `run`.
-  - `docker [status|up|down|restart]` manages the Firecrawl containers.
+  - `docker [status|up|down|restart]` manages the provider containers; `logs --provider NAME` shows 1 provider API log.
   - `config`, `status`, `docker` show `.env` with env vars on top; `set` warns for keys an env var overrides.
   - `run` starts the worker; systemd calls it.
 - `envfile.py`
@@ -170,7 +201,8 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - Reads the service state; runs `systemctl` start, stop, restart, and uninstall through `sudo`.
   - `restarts_on_exit`: `INVOCATION_ID` from systemd, or `WORKER_RESTART_ON_EXIT=true` from the image.
 - `containers.py`
-  - Runs `docker compose` on `worker_shell/docker-compose.yml`.
+  - Runs `docker compose` on `worker_shell/docker-compose.yml`, with 1 `--profile` per provider in `PROVIDERS`.
+  - `down` and `restart` pass every provider profile, so a disabled provider stops too.
   - `stack_state`: state, health, and status per compose service; `missing` when no container exists.
   - Overall state: `running`, `partial`, `stopped`, or `unknown`.
   - `up`, `down`, `restart`; `up` can pull images first.
@@ -182,12 +214,12 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
 - `install.sh` installs everything:
   - uv and `uv sync`
   - `.env` settings, through `worker-shell set`
-  - Firecrawl containers
+  - provider containers, through `worker-shell docker up --pull`
   - `/etc/systemd/system/worker-shell.service`, enabled and started
   - `/usr/local/bin/worker-shell`, a wrapper for `.venv/bin/worker-shell`
 - `worker-shell install` and `reinstall` run `install.sh`.
 - The unit starts after `docker.service` and `network-online.target`.
-- `ExecStartPre` runs `docker compose up -d`; `ExecStart` runs `worker-shell run`.
+- `ExecStartPre` runs `worker-shell docker up --no-wait`; `ExecStart` runs `worker-shell run`.
 - `Restart=always` restarts the worker after a crash.
 
 ### Container
@@ -197,26 +229,26 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - dependencies through `uv sync --frozen --no-dev`; the package installs editable, so `PROJECT_DIR` is `/app`
   - `WORKER_RESTART_ON_EXIT=true`
 - `worker_shell/compose.worker.yml` runs it, project `worker_shell_worker`:
-  - `network_mode: host`, so `FIRECRAWL_URL=http://localhost:3002` works
+  - `network_mode: host`, so `localhost` reaches Firecrawl `3002` and Crawl4AI `11235`
   - mounts `/var/run/docker.sock`; the worker drives the host Docker
   - mounts `./.env` at `/app/.env`; `config_set` writes the host file
   - `restart: unless-stopped`
-- `docker-entrypoint.sh` runs `docker compose up -d` on `/app/docker-compose.yml`, then `worker-shell run`.
+- `docker-entrypoint.sh` runs `worker-shell docker up --no-wait`, then `worker-shell run`.
   - No `/app/.env`: it copies `/app/.env.example` there first.
   - `/app/.env` as a folder, from a missing host file: it exits with an error.
 - Without `.env` or env vars, the image still runs on defaults:
   - worker keys: `Settings` defaults in `config.py`; only `WORKER_API_KEY` has none
-  - Firecrawl keys: `${KEY:-default}` in `docker-compose.yml`
-  - `FIRECRAWL_AUTOSTART=false` skips the Firecrawl start.
-- Firecrawl stays in `docker-compose.yml`, outside the worker project; `docker_down` leaves the worker running.
-- `docker-compose.yml` sets `name: worker_shell`; the host and the container manage the same Firecrawl containers.
+  - provider keys: `${KEY:-default}` in `docker-compose.yml`
+  - `PROVIDER_AUTOSTART=false` skips the provider start.
+- The providers stay in `docker-compose.yml`, outside the worker project; `docker_down` leaves the worker running.
+- `docker-compose.yml` sets `name: worker_shell`; the host and the container manage the same provider containers.
 - Socket access gives the container root on the host Docker.
 - `.github/workflows/worker-shell-image.yml` publishes the image to `ghcr.io/lumirank/worker-shell`:
   - runs on a `worker-shell-v*` tag, or by hand
   - builds `linux/amd64` and `linux/arm64`; logs in with `GITHUB_TOKEN`
 - `worker_shell/docker-compose.example.yml` runs the published image on a host without the repo:
-  - `environment:` holds `SERVER_WS_URL`, `WORKER_API_KEY`, `WORKER_ID`; `WORKER_API_KEY` comes from `.env` beside it
-  - other keys use the image defaults: `Settings` and the Firecrawl compose `${KEY:-default}`
+  - `environment:` holds `SERVER_WS_URL`, `WORKER_API_KEY`, `WORKER_ID`, `PROVIDERS`, `CRAWL4AI_API_TOKEN`; secrets come from `.env` beside it
+  - other keys use the image defaults: `Settings` and the provider compose `${KEY:-default}`
   - lists every `.env.example` key as `${KEY:-default}`, the same defaults as the image
   - its entrypoint copies `/app/.env.example` to `/app/.env` when missing, for image tags before that entrypoint change
 - `worker_shell/docs/docker-guide.md` covers build, compose with the published image, and publish.
@@ -229,9 +261,15 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
 - A disconnect keeps both; jobs keep running and results go out after reconnect.
 - `config_set` writes `.env`; new values apply on the next worker start.
 
+### Providers
+
+- `worker_shell/docker-compose.yml` holds every provider; each service sits in its provider's profile.
+  - `PROVIDERS` in `.env` picks the profiles; `firecrawl` by default.
+  - Plain `docker compose up -d` starts nothing; `worker-shell docker up` passes the profiles.
+
 ### Firecrawl
 
-- `worker_shell/docker-compose.yml` runs prebuilt Firecrawl images:
+- Profile `firecrawl`; prebuilt Firecrawl images:
   - `api`: `ghcr.io/firecrawl/firecrawl:${FIRECRAWL_TAG}`, default `2.11.895`
   - `playwright-service`: `ghcr.io/firecrawl/playwright-service`, pinned by digest in `FIRECRAWL_PLAYWRIGHT_IMAGE`
   - `nuq-postgres`: `ghcr.io/firecrawl/nuq-postgres`, pinned by digest in `FIRECRAWL_POSTGRES_IMAGE`
@@ -240,3 +278,14 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
 - API binds to `127.0.0.1:${FIRECRAWL_PORT}`; no auth (`USE_DB_AUTHENTICATION=false`).
 - `restart: unless-stopped` brings Firecrawl back on boot.
 - `FIRECRAWL_TAG` pins the API image; change all 3 Firecrawl images together.
+
+### Crawl4AI
+
+- Profile `crawl4ai`; service `crawl4ai` from the official image `unclecode/crawl4ai:${CRAWL4AI_TAG}`, default `0.9.6`.
+- Binds to `127.0.0.1:${CRAWL4AI_PORT}`, default `11235`; `shm_size: 1g` for Chromium.
+- `CRAWL4AI_API_TOKEN` is required:
+  - without it the server binds to loopback inside the container, and the port stays closed
+  - every route but `GET /health` needs it as Bearer
+  - both installers generate one when `crawl4ai` is enabled
+- The image ships its own healthcheck; `restart: unless-stopped` brings it back on boot.
+- Runs `fetch` jobs only; it has no map, search, or Firecrawl-style crawl.

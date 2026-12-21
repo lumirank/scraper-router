@@ -34,7 +34,7 @@ from db import (
     KEY_NAME_MAX_LENGTH,
     WORKER_NAME_MAX_LENGTH,
     ApiKey,
-    FirecrawlJob,
+    Crawl,
     FirecrawlKey,
     SessionLocal,
     User,
@@ -42,25 +42,25 @@ from db import (
     call_stats,
     create_api_key,
     create_auth_session,
-    create_firecrawl_job,
+    create_crawl_job,
     create_firecrawl_key,
     database_ready,
     delete_auth_session,
     delete_expired_auth_sessions,
     delete_old_call_payloads,
     fail_unfinished_calls,
-    finish_firecrawl_call,
+    finish_call,
     get_api_key,
     get_api_key_by_name,
     get_auth_session_user,
-    get_client_firecrawl_job,
-    get_firecrawl_call,
+    get_call,
+    get_client_crawl_job,
     get_firecrawl_key,
     get_firecrawl_key_by_value,
     get_session,
     get_user_by_username,
     list_api_keys,
-    list_firecrawl_calls,
+    list_calls,
     list_firecrawl_keys,
     list_workers,
     record_firecrawl_key_failure,
@@ -69,14 +69,14 @@ from db import (
     record_worker_result,
     set_all_workers_offline,
     set_api_key_enabled,
-    set_firecrawl_job_status,
+    set_crawl_job_status,
     set_firecrawl_key_enabled,
     set_worker_enabled,
     set_worker_offline,
     set_worker_online,
-    start_firecrawl_call,
-    touch_firecrawl_calls,
-    update_firecrawl_call,
+    start_call,
+    touch_calls,
+    update_call,
     use_api_key,
 )
 from schemas import (
@@ -86,7 +86,10 @@ from schemas import (
     ApiKeyOut,
     ApiKeyUpdate,
     CallCountsOut,
+    CallDetail,
     CallOperation,
+    CallOut,
+    CallPage,
     CallServedBy,
     CallStatus,
     ClientOut,
@@ -96,9 +99,6 @@ from schemas import (
     CrawlStatusResult,
     DocModel,
     ErrorReply,
-    FirecrawlCallDetail,
-    FirecrawlCallOut,
-    FirecrawlCallPage,
     FirecrawlKeyCreate,
     FirecrawlKeyOut,
     FirecrawlKeyUpdate,
@@ -108,6 +108,7 @@ from schemas import (
     LoginRequest,
     MapRequest,
     MapResult,
+    Provider,
     ScrapeRequest,
     ScrapeResult,
     SearchRequest,
@@ -130,6 +131,9 @@ from utils import (
     verify_password,
 )
 from utils.active_calls import active_calls
+from utils.crawl4ai_fields import read_scrape as read_crawl4ai_scrape
+from utils.crawl4ai_fields import scrape_body as crawl4ai_scrape_body
+from utils.crawl4ai_fields import unsupported_reason as crawl4ai_unsupported_reason
 from utils.firecrawl_client import (
     CreditCheckError,
     FirecrawlReply,
@@ -170,6 +174,7 @@ from utils.worker_hub import (
     WorkerConnection,
     WorkerResult,
     attempt_view,
+    crawl4ai_scrape_message,
     map_message,
     parse_hello,
     scrape_message,
@@ -243,7 +248,7 @@ def touch_active_calls(stop: threading.Event):
             continue
         try:
             with SessionLocal() as session:
-                touch_firecrawl_calls(session, call_ids)
+                touch_calls(session, call_ids)
         except SQLAlchemyError as e:
             logger.error(f"Call update skipped, Postgres unreachable: {e}")
 
@@ -342,20 +347,22 @@ ERROR_TEXT = {
     404: "No such id.",
     409: "The key is already in the pool.",
 }
-# Errors the /firecrawl routes answer with, by status, with the codes each carries
-FIRECRAWL_ERROR_TEXT = {
-    400: "`firecrawl_rejected`: Firecrawl refused a value in the request.",
+# Errors the scraper routes answer with, by status, with the codes each carries
+SCRAPER_ERROR_TEXT = {
+    400: "`provider_rejected`: the provider refused a value in the request. "
+    "`provider_unsupported`: the provider does not run this operation or field.",
     401: "`invalid_key`: missing, wrong, or disabled client key.",
     402: "`pool_out_of_credits`: every pool key is out of credits.",
     404: "`job_not_found`: no crawl with this id for this client key.",
     429: "`pool_rate_limited`: every pool key stayed rate limited past "
     "PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
-    502: "`firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: "
-    "Firecrawl replied with an error. `job_key_gone`: the pool key that started "
+    502: "`provider_unreachable`: the provider did not answer. `provider_failed`: "
+    "the provider replied with an error. `job_key_gone`: the pool key that started "
     "the crawl is gone.",
     503: "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled "
-    "the request while it waited for a worker.",
-    504: "`firecrawl_timeout`: Firecrawl took longer than `timeout_ms`.",
+    "the request while it waited for a worker. `no_provider_worker`: no connected "
+    "worker runs this provider.",
+    504: "`provider_timeout`: the provider took longer than `timeout_ms`.",
 }
 
 
@@ -365,10 +372,10 @@ def _errors(*codes: int, texts: dict[int, str] | None = None) -> dict:
     return {code: {"model": ApiError, "description": texts[code]} for code in codes}
 
 
-def _firecrawl_errors(*codes: int) -> dict:
-    """Documented error replies for a /firecrawl route."""
+def _scraper_errors(*codes: int) -> dict:
+    """Documented error replies for a scraper route."""
     return {
-        code: {"model": ErrorReply, "description": FIRECRAWL_ERROR_TEXT[code]}
+        code: {"model": ErrorReply, "description": SCRAPER_ERROR_TEXT[code]}
         for code in codes
     }
 
@@ -424,7 +431,7 @@ def require_client_key(
 
 
 ClientKey = Annotated[ApiKey, Depends(require_client_key)]
-# The /firecrawl routes answer a bad key themselves, in their own error shape
+# The scraper routes answer a bad key themselves, in their own error shape
 ClientKeyOrNone = Annotated[ApiKey | None, Depends(client_key_or_none)]
 
 
@@ -668,12 +675,12 @@ def admin_update_firecrawl_key(
 
 
 @app.get(
-    "/admin/firecrawl-calls",
-    response_model=FirecrawlCallPage,
+    "/admin/calls",
+    response_model=CallPage,
     tags=["Calls"],
     responses=_errors(401),
 )
-def admin_list_firecrawl_calls(
+def admin_list_calls(
     db: DbSession,
     user: CurrentUser,
     limit: Annotated[
@@ -692,6 +699,9 @@ def admin_list_firecrawl_calls(
     ] = None,
     operation: Annotated[
         CallOperation | None, Query(description="Only this operation.")
+    ] = None,
+    provider: Annotated[
+        Provider | None, Query(description="Only calls on this provider.")
     ] = None,
     served_by: Annotated[
         CallServedBy | None,
@@ -728,13 +738,14 @@ def admin_list_firecrawl_calls(
     last updated first. A queued or running call gets an update at least every
     `CALL_UPDATE_SECONDS`, so it stays near the top. `total` counts every
     match."""
-    total, rows = list_firecrawl_calls(
+    total, rows = list_calls(
         db,
         limit,
         offset,
         active=active,
         statuses=status,
         operation=operation,
+        provider=provider,
         served_by=served_by,
         client_name=client,
         worker_name=worker,
@@ -742,27 +753,27 @@ def admin_list_firecrawl_calls(
         since=since,
         until=until,
     )
-    return FirecrawlCallPage(
+    return CallPage(
         total=total, offset=offset, limit=limit, calls=[_call_out(*r) for r in rows]
     )
 
 
 @app.get(
-    "/admin/firecrawl-calls/{call_id}",
-    response_model=FirecrawlCallDetail,
+    "/admin/calls/{call_id}",
+    response_model=CallDetail,
     tags=["Calls"],
     responses=_errors(401, 404),
 )
-def admin_get_firecrawl_call(call_id: int, db: DbSession, user: CurrentUser):
+def admin_get_call(call_id: int, db: DbSession, user: CurrentUser):
     """Get a call.
 
     1 call with its request body and full response. Both are null once
     `RESPONSE_RETENTION_DAYS` passes; 0 keeps them."""
-    row = get_firecrawl_call(db, call_id)
+    row = get_call(db, call_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Call not found")
     *call_row, payload = row
-    return FirecrawlCallDetail(
+    return CallDetail(
         **_call_out(*call_row).model_dump(),
         request=payload.request if payload else None,
         response=payload.response if payload else None,
@@ -980,6 +991,8 @@ def _worker_out(worker, api_key: ApiKey, live: dict | None) -> WorkerOut:
         pending=live.get("pending", 0) + live.get("orphans", 0),
         failures_in_row=live.get("failures", 0),
         cooldown_seconds=live.get("cooldown_seconds", 0),
+        providers=live.get("providers") or list(worker.providers),
+        providers_down=live.get("providers_down", []),
         health_error=live.get("health_error"),
         checked_at=(
             datetime.fromtimestamp(live["checked_at"], UTC)
@@ -1005,17 +1018,18 @@ def _cache_openapi() -> dict:
 
 def _call_out(
     call, client: ApiKey, pool_key: str | None, worker: str | None
-) -> FirecrawlCallOut:
+) -> CallOut:
     now = datetime.now(UTC)
     end = call.finished_at or now
     queued_ms = call.queued_ms
     if call.queued_at is not None:
         queued_ms += round((now - call.queued_at).total_seconds() * 1000)
-    return FirecrawlCallOut(
+    return CallOut(
         id=call.id,
         status=call.status,
         stage=call.stage,
         operation=call.operation,
+        provider=call.provider,
         client=client.name,
         client_key=client.key_prefix,
         firecrawl_keys=[
@@ -1063,68 +1077,77 @@ def client_me(api_key: ClientKey):
 
 
 @app.post(
-    "/firecrawl/scrape",
+    "/scrape",
     response_model=ScrapeResult,
     tags=["Scrape"],
-    responses=_firecrawl_errors(400, 401, 402, 429, 502, 503, 504),
+    responses=_scraper_errors(400, 401, 402, 429, 502, 503, 504),
 )
 def scrape(body: ScrapeRequest, db: DbSession, api_key: ClientKeyOrNone):
     """Scrape a page.
 
-    The self-hosted Firecrawl runs it first, unless a format is in
-    `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default. A self-hosted
-    error, or a reply missing a requested format, falls back to the Firecrawl API,
-    where a pool key out of credits (402) or rate limited (429) moves the call to
-    the next key."""
-    return _run(db, api_key, SCRAPE, body, scrape_body(_fields(body)), body.formats)
+    `provider` picks the scraper. `firecrawl`: workers first, then the self-hosted
+    Firecrawl unless a format is in `SELF_HOSTED_UNSUPPORTED`, then the Firecrawl
+    API, where a pool key out of credits (402) or rate limited (429) moves the call
+    to the next key. `crawl4ai`: workers that run Crawl4AI only, with no fallback;
+    503 `no_provider_worker` when none is connected."""
+    fields = _fields(body)
+    if body.provider == "crawl4ai":
+        reason = crawl4ai_unsupported_reason(fields)
+        if reason:
+            return _error_response(_Failure(400, "provider_unsupported", reason))
+        return _run(
+            db, api_key, CRAWL4AI_SCRAPE, body, crawl4ai_scrape_body(fields), []
+        )
+    return _run(db, api_key, SCRAPE, body, scrape_body(fields), body.formats)
 
 
 @app.post(
-    "/firecrawl/map",
+    "/map",
     response_model=MapResult,
     tags=["Map"],
-    responses=_firecrawl_errors(400, 401, 402, 429, 502, 503, 504),
+    responses=_scraper_errors(400, 401, 402, 429, 502, 503, 504),
 )
 def map_site(body: MapRequest, db: DbSession, api_key: ClientKeyOrNone):
     """List a site's URLs.
 
-    Reads the sitemap and links of a site without scraping each page. Runs on the
-    self-hosted Firecrawl first, with the same fallback as scrape."""
+    Reads the sitemap and links of a site without scraping each page. `firecrawl`
+    only; runs on workers and the self-hosted Firecrawl first, with the same
+    fallback as scrape."""
     return _run(db, api_key, MAP, body, map_body(_fields(body)), [])
 
 
 @app.post(
-    "/firecrawl/search",
+    "/search",
     response_model=SearchResult,
     tags=["Search"],
-    responses=_firecrawl_errors(400, 401, 402, 429, 502, 503, 504),
+    responses=_scraper_errors(400, 401, 402, 429, 502, 503, 504),
 )
 def search(body: SearchRequest, db: DbSession, api_key: ClientKeyOrNone):
     """Search the web.
 
     Returns web, news, or image results, and with `formats` scrapes each web and
-    news result. Runs on the Firecrawl API while `search` is in
+    news result. `firecrawl` only; runs on the Firecrawl API while `search` is in
     `SELF_HOSTED_UNSUPPORTED`, as it is by default."""
     formats = body.formats or []
     return _run(db, api_key, SEARCH, body, search_body(_fields(body)), formats)
 
 
 @app.post(
-    "/firecrawl/crawl",
+    "/crawl",
     response_model=CrawlStarted,
     tags=["Crawl"],
-    responses=_firecrawl_errors(400, 401, 402, 429, 502, 503, 504),
+    responses=_scraper_errors(400, 401, 402, 429, 502, 503, 504),
 )
 def crawl(body: CrawlRequest, db: DbSession, api_key: ClientKeyOrNone):
     """Start a crawl.
 
     Starts a crawl of up to `limit` pages and returns its job id at once. Poll
-    `GET /firecrawl/crawl/{job_id}` for progress and pages. The self-hosted
+    `GET /crawl/{job_id}` for progress and pages. `firecrawl` only; the self-hosted
     Firecrawl runs it first, with the same fallback as scrape; every poll goes to
     whichever Firecrawl started it."""
 
     def start_job(data: dict, served_by: str, firecrawl_key_id) -> dict:
-        job = create_firecrawl_job(
+        job = create_crawl_job(
             db, api_key.id, data["firecrawl_job_id"], served_by, firecrawl_key_id
         )
         return {"job_id": str(job.id), "status": job.status}
@@ -1141,10 +1164,10 @@ def crawl(body: CrawlRequest, db: DbSession, api_key: ClientKeyOrNone):
 
 
 @app.get(
-    "/firecrawl/crawl/{job_id}",
+    "/crawl/{job_id}",
     response_model=CrawlStatusResult,
     tags=["Crawl"],
-    responses=_firecrawl_errors(401, 402, 404, 429, 502, 504),
+    responses=_scraper_errors(401, 402, 404, 429, 502, 504),
 )
 def crawl_status(
     job_id: uuid.UUID,
@@ -1169,16 +1192,21 @@ def crawl_status(
     outcome = _call_job(db, job, "GET", params, read_crawl_status)
     if isinstance(outcome, _Failure):
         return _error_response(outcome)
-    set_firecrawl_job_status(db, job, outcome["status"])
+    set_crawl_job_status(db, job, outcome["status"])
     data = {"job_id": str(job.id), **outcome}
-    return {"success": True, "served_by": job.served_by, "data": data}
+    return {
+        "success": True,
+        "provider": "firecrawl",
+        "served_by": job.served_by,
+        "data": data,
+    }
 
 
 @app.delete(
-    "/firecrawl/crawl/{job_id}",
+    "/crawl/{job_id}",
     response_model=CrawlCancelled,
     tags=["Crawl"],
-    responses=_firecrawl_errors(401, 404, 429, 502),
+    responses=_scraper_errors(401, 404, 429, 502),
 )
 def cancel_crawl(job_id: uuid.UUID, db: DbSession, api_key: ClientKeyOrNone):
     """Cancel a crawl.
@@ -1191,21 +1219,28 @@ def cancel_crawl(job_id: uuid.UUID, db: DbSession, api_key: ClientKeyOrNone):
     outcome = _call_job(db, job, "DELETE", None, lambda reply: {})
     if isinstance(outcome, _Failure):
         return _error_response(outcome)
-    set_firecrawl_job_status(db, job, "cancelled")
+    set_crawl_job_status(db, job, "cancelled")
     data = {"job_id": str(job.id), "status": "cancelled"}
-    return {"success": True, "served_by": job.served_by, "data": data}
+    return {
+        "success": True,
+        "provider": "firecrawl",
+        "served_by": job.served_by,
+        "data": data,
+    }
 
 
 @dataclass(frozen=True)
 class _Operation:
-    """1 Firecrawl operation: its name, which is also its path, and its reply reader."""
+    """1 operation on 1 provider: its name, which is also its Firecrawl path, and
+    its reply reader."""
 
     name: str
     read: Callable[[dict], dict | None]
-    # Builds the worker message from the Firecrawl body; None: workers skip it
+    # Builds the worker message from the provider body; None: workers skip it
     worker_message: Callable[[dict], dict] | None = None
-    # Turns a worker result's data into the Firecrawl reply that read takes
+    # Turns a worker result's data into the reply that read takes
     worker_reply: Callable[[dict], dict] | None = None
+    provider: str = "firecrawl"
 
 
 SCRAPE = _Operation("scrape", read_scrape, scrape_message, lambda data: {"data": data})
@@ -1213,6 +1248,14 @@ SCRAPE = _Operation("scrape", read_scrape, scrape_message, lambda data: {"data":
 MAP = _Operation("map", read_map, map_message, lambda data: data)
 SEARCH = _Operation("search", read_search)
 CRAWL = _Operation("crawl", read_crawl_started)
+# Crawl4AI runs on workers only; a result's data is 1 Crawl4AI result
+CRAWL4AI_SCRAPE = _Operation(
+    "scrape",
+    lambda data: data,
+    crawl4ai_scrape_message,
+    lambda data: data,
+    provider="crawl4ai",
+)
 
 
 @dataclass(frozen=True)
@@ -1238,17 +1281,27 @@ def _run(
     formats: list[str],
     finish: Callable[[dict, str, uuid.UUID | None], dict] | None = None,
 ) -> JSONResponse:
-    """Run 1 Firecrawl operation: workers, self-hosted, then the pool; log; reply."""
+    """Run 1 operation: workers, then for Firecrawl self-hosted and the pool; log;
+    reply."""
     if api_key is None:
         return _error_response(_INVALID_KEY)
+    if body.provider != operation.provider:
+        message = f"{body.provider} does not run {operation.name}"
+        return _error_response(_Failure(400, "provider_unsupported", message))
 
     target = getattr(body, "url", None) or getattr(body, "query", None)
-    skip_reason = self_hosted_skip_reason(operation.name, formats)
+    workers_only = operation.provider != "firecrawl"
+    skip_reason = (
+        None if workers_only else self_hosted_skip_reason(operation.name, formats)
+    )
     use_workers = (
         skip_reason is None
         and operation.worker_message is not None
-        and worker_hub.has_workers()
+        and worker_hub.has_workers(operation.provider)
     )
+    if workers_only and not use_workers:
+        message = f"No connected worker runs {operation.provider}"
+        return _error_response(_Failure(503, "no_provider_worker", message))
     if use_workers:
         stage = "worker"
     elif firecrawl_client.SELF_HOSTED_FIRECRAWL_URL and skip_reason is None:
@@ -1259,6 +1312,7 @@ def _run(
         db,
         api_key.id,
         operation.name,
+        operation.provider,
         target,
         "queued" if use_workers else "running",
         stage,
@@ -1287,7 +1341,7 @@ def _run(
 def _start_call(db: Session, *args) -> int | None:
     """Store the call as it comes in; None when Postgres fails, and the call runs."""
     try:
-        return start_firecrawl_call(db, *args)
+        return start_call(db, *args)
     except SQLAlchemyError as e:
         db.rollback()
         logger.error(f"Call log write failed, the call still runs: {e}")
@@ -1299,7 +1353,7 @@ def _update_call(db: Session, call_id: int | None, **fields):
     if call_id is None:
         return
     try:
-        update_firecrawl_call(db, call_id, **fields)
+        update_call(db, call_id, **fields)
     except SQLAlchemyError as e:
         db.rollback()
         logger.error(f"Call {call_id} update failed: {e}")
@@ -1377,6 +1431,9 @@ def _run_call(
                 logger.warning(f"Worker {result.name} {result.outcome}: {result.error}")
     tries = [attempt_view(r) for r in worker_results]
 
+    if outcome is None and operation.provider != "firecrawl":
+        outcome = _worker_failure(operation.provider, worker_results)
+
     if (
         firecrawl_client.SELF_HOSTED_FIRECRAWL_URL
         and outcome is None
@@ -1427,6 +1484,7 @@ def _run_call(
         content = {
             "success": True,
             "call_id": None,
+            "provider": operation.provider,
             "served_by": served_by,
             "data": outcome,
         }
@@ -1435,7 +1493,7 @@ def _run_call(
     try_count = len(worker_results) + self_hosted_tried + len(attempts)
     if call_id is not None:
         try:
-            finish_firecrawl_call(
+            finish_call(
                 db,
                 call_id,
                 firecrawl_key_id=pool_key_id,
@@ -1502,21 +1560,35 @@ def _run_on_worker(
     Each worker's result in order; empty when no worker was connected."""
 
     def read(data: dict) -> dict | None:
+        if operation.provider == "crawl4ai":
+            return read_crawl4ai_scrape(data, body.formats)
         reply = operation.worker_reply(data)
         if missing_formats(firecrawl_body, reply):
             return None
         return operation.read(reply)
 
+    # Crawl4AI bodies carry the page timeout in their config; Firecrawl's in `timeout`
+    timeout_ms = getattr(body, "timeout_ms", None)
     return worker_hub.run(
         operation.name,
         getattr(body, "url", None) or getattr(body, "query", ""),
         api_key.name,
         operation.worker_message(firecrawl_body),
         read,
-        http_timeout_seconds(firecrawl_body),
+        http_timeout_seconds({"timeout": timeout_ms}),
         job_id,
         on_event,
     )
+
+
+def _worker_failure(provider: str, results: list[WorkerResult]) -> "_Failure":
+    """The failure for a workers-only provider once every worker failed the job."""
+    if not results:
+        return _Failure(503, "no_provider_worker", f"No worker took the {provider} job")
+    last = results[-1]
+    if last.outcome == "timeout":
+        return _Failure(504, "provider_timeout", f"{provider}: {last.error}")
+    return _Failure(502, "provider_failed", f"{provider}: {_worker_errors(results)}")
 
 
 def _worker_errors(results: list[WorkerResult]) -> str | None:
@@ -1558,7 +1630,7 @@ def _run_on_pool(
             return _Failure(429, "pool_rate_limited", str(e), retry_after), False
         return _Failure(503, "no_pool_key", str(e)), False
     except FirecrawlRequestError as e:
-        return _Failure(502, "firecrawl_unreachable", str(e)), False
+        return _Failure(502, "provider_unreachable", str(e)), False
 
     if reply.status_code >= 500 or reply.status_code in (401, 403):
         record_firecrawl_key_failure(
@@ -1571,11 +1643,11 @@ def _run_on_pool(
 
 def _client_job(
     db: Session, api_key: ApiKey | None, job_id: uuid.UUID
-) -> FirecrawlJob | _Failure:
+) -> Crawl | _Failure:
     """The crawl this client key started, else the failure to send."""
     if api_key is None:
         return _INVALID_KEY
-    job = get_client_firecrawl_job(db, job_id, api_key.id)
+    job = get_client_crawl_job(db, job_id, api_key.id)
     if job is None:
         return _Failure(404, "job_not_found", "No crawl with this id for this key")
     return job
@@ -1583,7 +1655,7 @@ def _client_job(
 
 def _call_job(
     db: Session,
-    job: FirecrawlJob,
+    job: Crawl,
     method: str,
     params: dict | None,
     read: Callable[[dict], dict | None],
@@ -1594,7 +1666,7 @@ def _call_job(
         if job.served_by == "self_hosted":
             if not firecrawl_client.SELF_HOSTED_FIRECRAWL_URL:
                 return _Failure(
-                    502, "firecrawl_unreachable", "SELF_HOSTED_FIRECRAWL_URL is not set"
+                    502, "provider_unreachable", "SELF_HOSTED_FIRECRAWL_URL is not set"
                 )
             reply = call_self_hosted(method, path, params)
         else:
@@ -1609,7 +1681,7 @@ def _call_job(
                 )
             reply = call_firecrawl(method, path, pool_key.api_key, params)
     except FirecrawlRequestError as e:
-        return _Failure(502, "firecrawl_unreachable", str(e))
+        return _Failure(502, "provider_unreachable", str(e))
     if reply.status_code == 404:
         return _Failure(404, "job_not_found", "Firecrawl has no crawl with this id")
     return _read_reply(reply, read)
@@ -1621,25 +1693,25 @@ def _read_reply(
     """Our data from a Firecrawl reply, or the failure it reports."""
     message = error_text(reply.content)
     if reply.status_code in (400, 422):
-        return _Failure(400, "firecrawl_rejected", message)
+        return _Failure(400, "provider_rejected", message)
     if reply.status_code == 402:
         return _Failure(402, "pool_out_of_credits", message)
     if reply.status_code == 408:
-        return _Failure(504, "firecrawl_timeout", message)
+        return _Failure(504, "provider_timeout", message)
     if reply.status_code == 429:
         retry_after = _retry_after(reply.retry_after)
         return _Failure(429, "pool_rate_limited", message, retry_after)
     if reply.status_code >= 400:
         return _Failure(
-            502, "firecrawl_failed", f"Firecrawl HTTP {reply.status_code}: {message}"
+            502, "provider_failed", f"Firecrawl HTTP {reply.status_code}: {message}"
         )
     try:
         parsed = json.loads(reply.content)
     except ValueError:
-        return _Failure(502, "firecrawl_failed", "Firecrawl reply is not JSON")
+        return _Failure(502, "provider_failed", "Firecrawl reply is not JSON")
     data = read(parsed) if isinstance(parsed, dict) else None
     if data is None or parsed.get("success") is False:
-        return _Failure(502, "firecrawl_failed", f"Firecrawl failed: {message}")
+        return _Failure(502, "provider_failed", f"Firecrawl failed: {message}")
     return data
 
 
@@ -1704,6 +1776,7 @@ async def worker_socket(websocket: WebSocket):
         name=hello.worker_id,
         concurrency=hello.concurrency,
         enabled=enabled,
+        providers=frozenset(hello.providers),
         send=websocket.send_text,
         close=lambda: websocket.close(WS_REPLACED, "replaced by a newer connection"),
         orphans=hello.queued,
@@ -1713,8 +1786,8 @@ async def worker_socket(websocket: WebSocket):
         with contextlib.suppress(RuntimeError):
             await old.close()
     logger.info(
-        f"Worker {conn.name} connected: {hello.concurrency} slots, "
-        f"{hello.queued} jobs still running"
+        f"Worker {conn.name} connected: {', '.join(hello.providers)}, "
+        f"{hello.concurrency} slots, {hello.queued} jobs still running"
     )
     try:
         while True:
@@ -1748,6 +1821,7 @@ def _worker_online(api_key_id: uuid.UUID, hello: Hello) -> tuple[uuid.UUID, bool
             api_key_id,
             hello.worker_id,
             hello.concurrency,
+            list(hello.providers),
         )
 
 

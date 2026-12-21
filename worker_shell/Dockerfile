@@ -1,4 +1,4 @@
-# worker_shell image: the worker plus the Docker CLI and Compose to manage Firecrawl on the host.
+# worker_shell image: the worker plus the Docker CLI and Compose to manage providers on the host.
 # Runs with the host Docker socket mounted; see compose.worker.yml.
 
 FROM docker:27.5.1-cli AS docker-cli

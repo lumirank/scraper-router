@@ -48,26 +48,24 @@ def test_crawl_polls_with_the_pool_key_that_started_it(
     fake_firecrawl.replies["fc-b"] = crawl_backend
 
     started = client.post(
-        "/firecrawl/crawl", json={"url": "https://example.com"}, headers=HEADERS
+        "/crawl", json={"url": "https://example.com"}, headers=HEADERS
     ).json()
     job_id = started["data"]["job_id"]
     start_key = fake_firecrawl.requests[0][1]
     assert fake_firecrawl.requests[0][2]["limit"] == 100
 
-    status = client.get(f"/firecrawl/crawl/{job_id}?skip=1", headers=HEADERS)
+    status = client.get(f"/crawl/{job_id}?skip=1", headers=HEADERS)
 
     assert fake_firecrawl.requests[1][:2] == ("/v2/crawl/fc-job-1?skip=1", start_key)
     data = status.json()["data"]
     assert (data["status"], data["completed"], data["next_skip"]) == ("scraping", 1, 1)
     assert data["pages"][0]["markdown"] == "# Page 1"
 
-    other = client.get(
-        f"/firecrawl/crawl/{job_id}", headers={"X-API-Key": OTHER_CLIENT_KEY}
-    )
+    other = client.get(f"/crawl/{job_id}", headers={"X-API-Key": OTHER_CLIENT_KEY})
     assert other.status_code == 404
     assert other.json()["error"]["code"] == "job_not_found"
 
-    cancelled = client.delete(f"/firecrawl/crawl/{job_id}", headers=HEADERS)
+    cancelled = client.delete(f"/crawl/{job_id}", headers=HEADERS)
     assert cancelled.json()["data"]["status"] == "cancelled"
     assert fake_firecrawl.requests[-1][:2] == ("/v2/crawl/fc-job-1", start_key)
 
@@ -79,13 +77,11 @@ def test_crawl_started_on_self_hosted_is_polled_there(
     fake_self_hosted.replies[""] = crawl_backend
 
     started = client.post(
-        "/firecrawl/crawl", json={"url": "https://example.com"}, headers=HEADERS
+        "/crawl", json={"url": "https://example.com"}, headers=HEADERS
     ).json()
     assert started["served_by"] == "self_hosted"
 
-    status = client.get(
-        f"/firecrawl/crawl/{started['data']['job_id']}", headers=HEADERS
-    )
+    status = client.get(f"/crawl/{started['data']['job_id']}", headers=HEADERS)
 
     assert status.json()["served_by"] == "self_hosted"
     assert [p for p, _, _ in fake_self_hosted.requests] == [

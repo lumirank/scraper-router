@@ -1,23 +1,18 @@
 """HTTP client for the local self-hosted Firecrawl API."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
+from worker_shell.providers.base import ScrapeOutcome, transport_error
+
 Extract = Callable[[dict[str, Any]], Any]
 
 
-@dataclass(frozen=True)
-class ScrapeOutcome:
-    success: bool
-    status_code: int | None
-    data: Any
-    error: str | None
-
-
 class FirecrawlClient:
+    name = "firecrawl"
+
     def __init__(
         self,
         base_url: str,
@@ -28,6 +23,9 @@ class FirecrawlClient:
         map_path: str = "/v2/map",
     ) -> None:
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self.base_url = base_url
+        # Any HTTP answer from the API root counts as up.
+        self.health_url = base_url
         self._scrape_path = scrape_path
         self._map_path = map_path
         self._http = httpx.AsyncClient(
@@ -36,6 +34,12 @@ class FirecrawlClient:
 
     async def aclose(self) -> None:
         await self._http.aclose()
+
+    async def run(self, job_type: str, url: str, options: dict[str, Any]) -> ScrapeOutcome:
+        """`fetch` runs scrape, `map` runs map."""
+        if job_type == "map":
+            return await self.map(url, options)
+        return await self.scrape(url, options)
 
     async def scrape(self, url: str, options: dict[str, Any]) -> ScrapeOutcome:
         """Firecrawl scrape; `data` is the response `data` field."""
@@ -55,7 +59,7 @@ class FirecrawlClient:
         try:
             resp = await self._http.post(path, json=body)
         except httpx.HTTPError as exc:
-            return ScrapeOutcome(False, None, None, f"{type(exc).__name__}: {exc}")
+            return transport_error(exc)
 
         try:
             payload = resp.json()

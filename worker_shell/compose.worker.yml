@@ -1,5 +1,5 @@
 # Runs worker_shell in a container: docker compose -f compose.worker.yml up -d
-# Firecrawl stays in docker-compose.yml; the worker starts it through the host Docker socket.
+# Providers stay in docker-compose.yml; the worker starts them through the host Docker socket.
 
 name: worker_shell_worker
 
@@ -10,7 +10,7 @@ services:
     container_name: worker-shell
     # Exit after worker_restart or config_set restart; Docker starts it again.
     restart: unless-stopped
-    # Host network: FIRECRAWL_URL=http://localhost:3002 reaches the Firecrawl API.
+    # Host network: localhost reaches the provider APIs, Firecrawl :3002 and Crawl4AI :11235.
     network_mode: host
     volumes:
       # Docker socket: root access to the host Docker daemon.

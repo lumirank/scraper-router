@@ -73,7 +73,7 @@ export function metricsPage() {
     // Running calls on every call; stats too when withStats
     async load(withStats) {
       const [active, stats] = await Promise.all([
-        api('GET', '/admin/firecrawl-calls?active=true'),
+        api('GET', '/admin/calls?active=true'),
         withStats ? api('GET', `/admin/stats?minutes=${this.minutes}`) : null,
       ]);
       this.activeCalls = active.calls;

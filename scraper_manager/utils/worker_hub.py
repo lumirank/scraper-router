@@ -13,7 +13,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 # Websocket protocol version; spec in docs/websocket_protocol.md
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 # Failed jobs in a row that put a worker in cooldown
 WORKER_MAX_FAILURES = int(os.getenv("WORKER_MAX_FAILURES") or 3)
 # Seconds a worker sits out after WORKER_MAX_FAILURES failed jobs
@@ -54,6 +54,8 @@ class Hello:
     worker_id: str
     concurrency: int
     queued: int
+    # Providers the worker runs, such as ("firecrawl", "crawl4ai")
+    providers: tuple[str, ...] = ("firecrawl",)
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,10 @@ class WorkerConnection:
     last_error: str | None = None
     # False: an admin disabled it; it takes no new jobs
     enabled: bool = True
+    # Providers from hello
+    providers: frozenset[str] = frozenset({"firecrawl"})
+    # Providers whose API the latest heartbeat found down; they take no new jobs
+    providers_down: frozenset[str] = frozenset()
     # From the latest heartbeat; healthy until a heartbeat says otherwise
     healthy: bool = True
     health_error: str | None = None
@@ -123,6 +129,14 @@ class WorkerConnection:
         """Enabled and healthy; a cooldown only delays its next job."""
         return self.enabled and self.healthy
 
+    def serves(self, provider: str) -> bool:
+        """Usable, runs this provider, and its API was up at the last heartbeat."""
+        return (
+            self.usable()
+            and provider in self.providers
+            and provider not in self.providers_down
+        )
+
 
 @dataclass(eq=False)
 class Job:
@@ -130,6 +144,7 @@ class Job:
 
     id: str
     operation: str
+    provider: str
     target: str
     client: str
     message: dict
@@ -178,20 +193,50 @@ def parse_hello(raw: str | bytes | None, name_max_length: int) -> Hello:
             raise HelloError(f"{key} must be an integer of 0 or more")
     if counts["concurrency"] < 1:
         raise HelloError("concurrency must be at least 1")
-    return Hello(worker_id=worker_id.strip(), **counts)
+    providers = msg.get("providers")
+    if (
+        not isinstance(providers, list)
+        or not providers
+        or not all(isinstance(p, str) and p for p in providers)
+    ):
+        raise HelloError("providers must be a non-empty list of names")
+    return Hello(
+        worker_id=worker_id.strip(), providers=tuple(dict.fromkeys(providers)), **counts
+    )
 
 
 def heartbeat_error(msg: dict) -> str | None:
-    """Why a worker_status reply makes the worker unfit for jobs; None when fit."""
+    """Why a worker_status reply makes the worker unfit for jobs; None when fit.
+
+    Unfit: a failed reply, or no provider API up."""
     if msg.get("type") == "unsupported":
         # A worker without worker_status gives no health signal
         return None
     if msg.get("type") != "worker_status_result" or msg.get("success") is not True:
         return f"worker_status failed: {msg.get('error') or msg.get('reason')}"
-    firecrawl = msg.get("firecrawl")
-    if not isinstance(firecrawl, dict) or firecrawl.get("api_up") is not True:
-        return "Firecrawl API is down"
+    providers = msg.get("providers")
+    if not isinstance(providers, dict) or not providers:
+        return "worker_status has no providers"
+    down = providers_down(msg)
+    if len(down) == len(providers):
+        return f"{_api_names(down)} down"
     return None
+
+
+def providers_down(msg: dict) -> frozenset[str]:
+    """Providers whose API a worker_status reply reports down."""
+    providers = msg.get("providers")
+    if msg.get("type") != "worker_status_result" or not isinstance(providers, dict):
+        return frozenset()
+    return frozenset(
+        name
+        for name, state in providers.items()
+        if not isinstance(state, dict) or state.get("api_up") is not True
+    )
+
+
+def _api_names(names) -> str:
+    return ", ".join(sorted(names)) + (" API is" if len(names) == 1 else " APIs are")
 
 
 def attempt_view(result: WorkerResult) -> dict:
@@ -207,19 +252,26 @@ def attempt_view(result: WorkerResult) -> dict:
     }
 
 
-def _job_message(kind: str, body: dict) -> dict:
-    options = {k: v for k, v in body.items() if k != "url"}
-    return {"type": kind, "url": body["url"], "options": options}
+def _job_message(kind: str, provider: str, url: str, options: dict) -> dict:
+    return {"type": kind, "provider": provider, "url": url, "options": options}
 
 
 def scrape_message(body: dict) -> dict:
     """A Firecrawl scrape body as a protocol fetch message."""
-    return _job_message("fetch", body)
+    options = {k: v for k, v in body.items() if k != "url"}
+    return _job_message("fetch", "firecrawl", body["url"], options)
 
 
 def map_message(body: dict) -> dict:
     """A Firecrawl map body as a protocol map message."""
-    return _job_message("map", body)
+    options = {k: v for k, v in body.items() if k != "url"}
+    return _job_message("map", "firecrawl", body["url"], options)
+
+
+def crawl4ai_scrape_message(body: dict) -> dict:
+    """A Crawl4AI /crawl body as a protocol fetch message; `urls` holds 1 URL."""
+    options = {k: v for k, v in body.items() if k != "urls"}
+    return _job_message("fetch", "crawl4ai", body["urls"][0], options)
 
 
 class WorkerHub:
@@ -310,8 +362,13 @@ class WorkerHub:
             self._pump()
         logger.info(f"Worker {conn.name}: no open job {job_id!r}")
 
-    def has_workers(self) -> bool:
-        return self.loop is not None and bool(self._workers)
+    def has_workers(self, provider: str | None = None) -> bool:
+        """A worker is connected; with provider, one whose hello lists it."""
+        if self.loop is None:
+            return False
+        if provider is None:
+            return bool(self._workers)
+        return any(provider in c.providers for c in self._workers.values())
 
     def run(
         self,
@@ -333,7 +390,7 @@ class WorkerHub:
 
         on_event runs in this thread, in order, for each change of the job:
         ("running", worker_id, name, queued_ms), ("try", WorkerResult), ("queued",)."""
-        if not self.has_workers():
+        if not self.has_workers(message["provider"]):
             return JobRun([], 0)
         events = queue.SimpleQueue()
         future = asyncio.run_coroutine_threadsafe(
@@ -382,6 +439,8 @@ class WorkerHub:
                     "failures": conn.failures,
                     "cooldown_seconds": max(round(conn.cooldown_until - now), 0),
                     "enabled": conn.enabled,
+                    "providers": sorted(conn.providers),
+                    "providers_down": sorted(conn.providers_down),
                     "healthy": conn.healthy,
                     "health_error": conn.health_error,
                     "report": conn.report,
@@ -411,11 +470,10 @@ class WorkerHub:
     def send_to_worker(self, job_id: str, worker_id: uuid.UUID) -> bool:
         """Run a queued job on this worker next; False if either is unusable."""
         conn = self._workers.get(worker_id)
-        if conn is None or not conn.usable():
+        job = self._find_queued(job_id)
+        if conn is None or job is None or not conn.serves(job.provider):
             return False
-        job = self._take_queued(job_id)
-        if job is None:
-            return False
+        self._queue.remove(job)
         job.pinned = worker_id
         job.tried.discard(worker_id)
         self._queue.appendleft(job)
@@ -464,6 +522,7 @@ class WorkerHub:
         job = Job(
             id=job_id or uuid.uuid4().hex,
             operation=operation,
+            provider=message["provider"],
             target=target,
             client=client,
             message=message,
@@ -525,7 +584,7 @@ class WorkerHub:
                 continue
             if job.pinned is not None:
                 pinned = self._workers.get(job.pinned)
-                if pinned is None or not pinned.usable():
+                if pinned is None or not pinned.serves(job.provider):
                     # Chosen worker gone or unusable; route as usual
                     job.pinned = None
                 elif pinned.free_slots() > 0:
@@ -534,13 +593,13 @@ class WorkerHub:
                 else:
                     continue
             if all(
-                conn.worker_id in job.tried or not conn.usable()
+                conn.worker_id in job.tried or not conn.serves(job.provider)
                 for conn in self._workers.values()
             ):
                 self._queue.remove(job)
                 job.assigned.set_result(None)
                 continue
-            conn = self._pick(job.tried)
+            conn = self._pick(job.tried, job.provider)
             if conn is not None:
                 self._assign(job, conn)
 
@@ -555,12 +614,13 @@ class WorkerHub:
         self._running[job.id] = job
         job.assigned.set_result(conn)
 
-    def _pick(self, tried: set[uuid.UUID]) -> WorkerConnection | None:
-        """The next worker in round robin order: untried, usable, free, no cooldown."""
+    def _pick(self, tried: set[uuid.UUID], provider: str) -> WorkerConnection | None:
+        """The next worker in round robin order: untried, serves provider, free,
+        no cooldown."""
         workers = list(self._workers.values())
         for i in range(len(workers)):
             conn = workers[(self._next + i) % len(workers)]
-            if conn.worker_id in tried or not conn.usable():
+            if conn.worker_id in tried or not conn.serves(provider):
                 continue
             if not conn.in_cooldown() and conn.free_slots() > 0:
                 self._next = (self._next + i + 1) % len(workers)
@@ -663,10 +723,12 @@ class WorkerHub:
                 conn, "worker_status", {}, WORKER_HEARTBEAT_TIMEOUT_SECONDS
             )
             error = heartbeat_error(msg)
+            down = providers_down(msg)
             report = {k: v for k, v in msg.items() if k not in REPORT_SKIP_FIELDS}
         except TimeoutError:
             seconds = WORKER_HEARTBEAT_TIMEOUT_SECONDS
             error, report = f"no worker_status reply in {seconds:.0f}s", conn.report
+            down = conn.providers_down
         except Exception:
             # The connection closed; remove() handles it
             return
@@ -674,16 +736,25 @@ class WorkerHub:
             conn.checking = False
         conn.checked_at = time.time()
         conn.report = report
+        # A healthy worker with 1 provider down still takes the other's jobs
+        error_note = f"{_api_names(down)} down" if error is None and down else None
+        conn.providers_down = down
         if conn.healthy != (error is None):
             state = "healthy again" if error is None else f"unhealthy: {error}"
             logger.warning(f"Worker {conn.name} is {state}")
-        conn.healthy, conn.health_error = error is None, error
+        conn.healthy, conn.health_error = error is None, error or error_note
         self._pump()
 
     def _spawn(self, coroutine):
         task = self.loop.create_task(coroutine)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    def _find_queued(self, job_id: str) -> Job | None:
+        for job in self._queue:
+            if job.id == job_id and not job.assigned.done():
+                return job
+        return None
 
     def _take_queued(self, job_id: str) -> Job | None:
         for job in self._queue:
@@ -700,6 +771,7 @@ class WorkerHub:
             "id": job.id,
             "status": "running" if job.worker else "queued",
             "operation": job.operation,
+            "provider": job.provider,
             "target": job.target,
             "client": job.client,
             "worker": job.worker.name if job.worker else None,

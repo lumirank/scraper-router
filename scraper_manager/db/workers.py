@@ -16,12 +16,14 @@ def set_worker_online(
     api_key_id: uuid.UUID,
     name: str,
     concurrency: int,
+    providers: list[str],
 ) -> tuple[uuid.UUID, bool]:
     """Upsert the worker from a hello; return its id and enabled."""
     now = datetime.now(UTC)
     values = {
         "online": True,
         "concurrency": concurrency,
+        "providers": providers,
         "connected_at": now,
         "last_seen_at": now,
     }

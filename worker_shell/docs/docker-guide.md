@@ -5,9 +5,10 @@ Run the worker in a container, and build, publish, and deploy its image.
 ## Overview
 
 - The worker container drives the host Docker through `/var/run/docker.sock`.
-- On start it runs Firecrawl from its own `/app/docker-compose.yml`, then `worker-shell run`.
-- Firecrawl runs as the compose project `worker_shell`, beside the worker, not inside it.
-- The worker uses the host network; `FIRECRAWL_URL=http://localhost:3002` reaches the Firecrawl API.
+- On start it runs `worker-shell docker up`: the providers in `PROVIDERS`, from its own `/app/docker-compose.yml`, then `worker-shell run`.
+  - `firecrawl`: the Firecrawl services; `crawl4ai`: the `unclecode/crawl4ai` service.
+- The providers run as the compose project `worker_shell`, beside the worker, not inside it.
+- The worker uses the host network; `localhost` reaches the provider APIs, Firecrawl on `3002` and Crawl4AI on `11235`.
 - Settings live in `/app/.env`; process env vars override it.
   - Build from source: the host `worker_shell/.env`, mounted; `config_set` writes it.
   - Published image: `environment:` in the compose file.
@@ -34,7 +35,7 @@ make container-set ARGS="api_key=KEY"
 make container-up
 ```
 
-- `container-up` builds the image, starts the worker, and the worker starts Firecrawl.
+- `container-up` builds the image, starts the worker, and the worker starts the providers.
 - `container-up` and `container-set` create `.env` from `.env.example` when missing.
 - `compose.worker.yml` defines the container; the Makefile wraps it.
 
@@ -47,14 +48,14 @@ make container-up
 | Change settings          | `make container-set ARGS="key=value"` |
 | Status and health checks | `make container-status`               |
 
-- `container-down` stops only the worker; stop Firecrawl with `make down`.
+- `container-down` stops only the worker; stop the providers with `make down`.
 - After `container-set`, apply the settings with `make container-up`.
 
 ## Published Image
 
 - Image: `ghcr.io/lumirank/worker-shell`.
 - Platforms: `linux/amd64`, `linux/arm64`.
-- The image holds the Firecrawl `docker-compose.yml`; the host needs no repo checkout.
+- The image holds the provider `docker-compose.yml`; the host needs no repo checkout.
 
 | Tag           | Points to                                  |
 | ------------- | ------------------------------------------ |
@@ -100,8 +101,8 @@ curl -fsSL -o docker-compose.yml \
 
 - Private repo: copy the file with `scp` instead.
 - Set `image:` to the tag to run, such as `0.1.0` or `sha-<short>`.
-- Keep `name: worker_shell_worker`; Firecrawl uses `worker_shell`, so the 2 projects stay apart.
-- Keep `network_mode: host`; the worker reaches Firecrawl on `localhost`.
+- Keep `name: worker_shell_worker`; the providers use `worker_shell`, so the 2 projects stay apart.
+- Keep `network_mode: host`; the worker reaches the provider APIs on `localhost`.
 
 ### 3. Create `.env`
 
@@ -116,6 +117,8 @@ chmod 600 .env
 - Another server: add `SERVER_WS_URL=wss://host:port/ws/worker`.
 - A missing key stops `docker compose` with `set WORKER_API_KEY in .env`.
 - Optional: `WORKER_ID=name`; empty uses the hostname.
+- Providers: `PROVIDERS=firecrawl,crawl4ai`; default `firecrawl`.
+  - With `crawl4ai`: add `CRAWL4AI_API_TOKEN=$(openssl rand -hex 32)`; Crawl4AI keeps its port closed without it.
 - The template lists every other key as `${KEY:-default}`, with the image default.
   - Override 1: add it to `.env`, such as `QUEUE_CONCURRENCY=8`.
   - Removing a key from the template keeps the same default.
@@ -128,8 +131,8 @@ docker compose up -d
 docker compose logs -f worker
 ```
 
-- The worker pulls and starts Firecrawl, then connects to the server.
-- The first start pulls the Firecrawl images and takes a few minutes.
+- The worker pulls and starts the providers, then connects to the server.
+- The first start pulls the provider images and takes a few minutes.
 
 ### Daily Tasks
 
@@ -143,12 +146,12 @@ Run from the folder with `docker-compose.yml`:
 | Status and health checks   | `docker exec worker-shell worker-shell status`           |
 | Show settings              | `docker exec worker-shell worker-shell config`           |
 | Change settings            | edit `.env` or `environment:`, then `docker compose up -d` |
-| Firecrawl container state  | `docker exec worker-shell worker-shell docker`           |
-| Firecrawl API logs         | `docker exec worker-shell worker-shell logs --firecrawl` |
-| Stop Firecrawl             | `docker exec worker-shell worker-shell docker down`      |
-| Start Firecrawl            | `docker exec worker-shell worker-shell docker up`        |
+| Provider container state   | `docker exec worker-shell worker-shell docker`           |
+| Provider API logs          | `docker exec worker-shell worker-shell logs --provider NAME` |
+| Stop providers             | `docker exec worker-shell worker-shell docker down`      |
+| Start providers            | `docker exec worker-shell worker-shell docker up`        |
 
-- `docker compose down` stops only the worker; Firecrawl keeps running.
+- `docker compose down` stops only the worker; the providers keep running.
 - `docker compose up -d` recreates the worker when a setting changes.
 - `worker-shell config`, `status`, and the dashboard show the `environment:` values.
 - `worker-shell set` and dashboard `config_set` write `/app/.env` inside the container:
@@ -165,9 +168,10 @@ docker compose pull
 docker compose up -d
 ```
 
-- A worker upgrade leaves Firecrawl running.
+- A worker upgrade leaves the providers running.
 - Upgrade Firecrawl: set `FIRECRAWL_TAG`, `FIRECRAWL_PLAYWRIGHT_IMAGE`, `FIRECRAWL_POSTGRES_IMAGE` together in `.env`.
   - Then `docker compose up -d` and `docker exec worker-shell worker-shell docker up --pull`.
+- Upgrade Crawl4AI: set `CRAWL4AI_TAG` in `.env`, then the same 2 commands.
 
 ### Remove
 
@@ -176,7 +180,7 @@ docker exec worker-shell worker-shell docker down
 docker compose down
 ```
 
-- Stop Firecrawl first; the command runs inside the worker container.
+- Stop the providers first; the command runs inside the worker container.
 - `.env` and `docker-compose.yml` stay in the folder.
 
 ## Docker Run
@@ -202,7 +206,7 @@ docker run -d --name worker-shell --restart unless-stopped --network host \
 
 | Variable                  | Default | Effect                                              |
 | ------------------------- | ------- | --------------------------------------------------- |
-| `FIRECRAWL_AUTOSTART`     | `true`  | `false` skips `docker compose up -d` on start       |
+| `PROVIDER_AUTOSTART`      | `true`  | `false` skips `worker-shell docker up` on start     |
 | `WORKER_RESTART_ON_EXIT`  | `true`  | Worker exits for `worker_restart`; Docker restarts it |
 
 - Set them under `environment:` in `docker-compose.yml`, or with `-e` on `docker run`.
@@ -247,6 +251,7 @@ docker push ghcr.io/lumirank/worker-shell:0.1.0
 | `/app/.env is a folder`                    | `rm -r .env` on the host, create it as a file, start again    |
 | `required variable ... is missing a value` | Add the key to `.env` beside `docker-compose.yml`             |
 | `denied` on pull                           | Log in to `ghcr.io`, or make the package public               |
-| Worker up, Firecrawl down                  | `docker exec worker-shell worker-shell docker up`, then check `logs --firecrawl` |
-| Worker cannot reach Firecrawl              | Check `network_mode: host`; on Docker Desktop turn on host networking |
+| Worker up, a provider down                 | `docker exec worker-shell worker-shell docker up`, then check `logs --provider NAME` |
+| Worker cannot reach a provider             | Check `network_mode: host`; on Docker Desktop turn on host networking |
+| Crawl4AI up, port closed                   | Set `CRAWL4AI_API_TOKEN`, then `docker exec worker-shell worker-shell docker restart` |
 | Settings change has no effect              | `docker compose up -d`; `restart` keeps the old env values    |

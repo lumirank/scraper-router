@@ -4,6 +4,8 @@ from pathlib import Path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from worker_shell.providers import CRAWL4AI, DEFAULT_PROVIDERS, FIRECRAWL, parse_providers
+
 # worker_shell project root; holds `.env` and `.state/`.
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 ENV_FILE = PROJECT_DIR / ".env"
@@ -22,11 +24,18 @@ class Settings(BaseSettings):
     worker_api_key: str
     worker_id: str = socket.gethostname()
 
-    firecrawl_url: str = "http://localhost:3002"
+    # Comma list of providers to run: firecrawl, crawl4ai.
+    providers: str = DEFAULT_PROVIDERS
+
+    firecrawl_url: str = FIRECRAWL.default_url
     firecrawl_api_key: str = ""
     firecrawl_scrape_path: str = "/v2/scrape"
     firecrawl_map_path: str = "/v2/map"
     firecrawl_timeout_seconds: float = 300.0
+
+    crawl4ai_url: str = CRAWL4AI.default_url
+    crawl4ai_api_token: str = ""
+    crawl4ai_timeout_seconds: float = 300.0
 
     queue_capacity: int = 4
     queue_concurrency: int = 4
@@ -45,3 +54,12 @@ class Settings(BaseSettings):
     @classmethod
     def _default_worker_id(cls, value: str) -> str:
         return value or socket.gethostname()
+
+    @field_validator("providers")
+    @classmethod
+    def _check_providers(cls, value: str) -> str:
+        return ",".join(parse_providers(value or DEFAULT_PROVIDERS))
+
+    @property
+    def provider_names(self) -> list[str]:
+        return self.providers.split(",")

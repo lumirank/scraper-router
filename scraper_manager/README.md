@@ -1,6 +1,10 @@
 # scraper_manager server
 
-Takes scrape requests from clients on its own API and runs them on a self-hosted Firecrawl, falling back to a pool of Firecrawl API keys. The reply has the same shape either way.
+Takes scrape requests from clients on its own API and routes each to the provider its body names.
+
+- `firecrawl`: workers, then a self-hosted Firecrawl, then a pool of Firecrawl API keys.
+- `crawl4ai`: workers that run Crawl4AI only; scrape only.
+- The reply has the same shape whichever provider ran it.
 
 - See [`architecture.md`](./architecture.md) for the design.
 - See [`CLAUDE.md`](./CLAUDE.md) for the working rules.
@@ -136,9 +140,9 @@ make server-create-user USERNAME=admin
   - Firecrawl counts credits per team, so keys of 1 team show the same numbers.
   - The eye button shows the full Firecrawl key.
   - The search box finds keys by name or any part of the key.
-- Calls tab: Firecrawl requests with start time, queue wait, retries, failed workers, and last update.
+- Calls tab: client requests with provider, start time, queue wait, retries, failed workers, and last update.
   - 50 per page, last updated first; First, Previous, Next, and Last move between pages.
-  - Filters: status, type, served by, client, worker, URL or query text, and a start time range.
+  - Filters: status, type, provider, served by, client, worker, URL or query text, and a start time range.
   - Every filter starts on All: no filter; Apply, or Enter, runs them; Clear resets them.
   - Status: queued, running, completed (below 400), or failed; the HTTP code shows in the details.
   - Refreshes every 2.5s; last updated first, so running calls stay near the top, with where they run and elapsed time.
@@ -202,49 +206,56 @@ make server-create-user USERNAME=admin
 
 - Self-hosted workers run `worker_shell` and connect to `WS /ws/worker`.
 - Each worker needs a `worker` access key, sent as `Authorization: Bearer <sf_ key>`.
-- `GET /admin/workers` lists workers: status (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), pending jobs, concurrency, job counts, last error.
+- `GET /admin/workers` lists workers: status (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), providers, pending jobs, concurrency, job counts, last error.
 - `PATCH /admin/workers/{id}` with `{"enabled": false}` stops new jobs to a worker.
-  - `status_report` holds the worker's latest `worker_status` reply: checks, queue, Docker, Firecrawl, system.
+  - `status_report` holds the worker's latest `worker_status` reply: checks, queue, Docker, providers, system.
 - `GET /admin/worker-jobs` lists jobs running on workers and jobs waiting in the queue.
   - `POST /admin/worker-jobs/{id}/cancel` cancels a queued job; the client gets 503 `job_cancelled`.
   - `POST /admin/worker-jobs/{id}/send-to-cloud` sends a queued job to the key pool now.
   - `POST /admin/worker-jobs/{id}/send-to-worker` runs a queued job on a chosen worker next.
 - Each call's row is in Postgres from the moment it comes in; it changes as the call runs.
-  - `GET /admin/firecrawl-calls?active=true` lists queued and running calls.
+  - `GET /admin/calls?active=true` lists queued and running calls.
   - A running call's row gets a write at least every `CALL_UPDATE_SECONDS`, 5 by default.
   - A restart marks calls it cut off as `failed`.
 - `GET /admin/stats?minutes=60` counts calls over 1 to 10080 minutes, 60 by default: passed, failed, by server, per worker, per time bucket.
   - `counts`: queued, running, completed, failed, total per client, server, and Firecrawl key.
 - `GET /admin/call-counts` gives the same counts over all time.
   - Each bucket also has average queue time and process time.
-- Scrapes and maps go to workers first, round robin; search and crawl skip workers.
+- Each worker lists its providers in hello: `firecrawl`, `crawl4ai`, or both.
+- A job goes only to a worker that runs its provider, with that provider's API up at the last heartbeat.
+- Firecrawl scrapes and maps go to workers first, round robin; search and crawl skip workers.
   - A worker takes up to `concurrency` jobs at once; extra jobs wait in a queue.
   - A failed, timed out, refused, or lost job moves to the next worker.
-  - The key pool gets it once every connected worker failed it, or when none is connected.
+  - Firecrawl: the key pool gets it once every connected worker failed it, or when none is connected.
+  - Crawl4AI: no fallback; every worker failed it gives `502 provider_failed`, none connected gives `503 no_provider_worker`.
   - `WORKER_MAX_FAILURES` failed jobs in a row put a worker in cooldown for `WORKER_COOLDOWN_SECONDS`.
 - The server sends each worker a `worker_status` heartbeat on connect and every `WORKER_HEARTBEAT_SECONDS`.
-  - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, or its Firecrawl API down, marks it `unhealthy`; it takes no new jobs.
+  - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, or every provider API down, marks it `unhealthy`; it takes no new jobs.
+  - 1 provider API down: the worker takes no new jobs for it; `providers_down` names it.
   - With every connected worker unhealthy, jobs go to the key pool.
 - The call log shows the worker that served each call, and each failed worker's error.
 
-## Firecrawl API
+## Scraper API
 
-| Route | What it does |
-|---|---|
-| `POST /firecrawl/scrape` | Scrape 1 page. |
-| `POST /firecrawl/map` | List a site's URLs. |
-| `POST /firecrawl/search` | Search the web; scrape the results with `formats`. |
-| `POST /firecrawl/crawl` | Start a crawl; returns a `job_id` at once. |
-| `GET /firecrawl/crawl/{job_id}` | Crawl progress and pages; `?skip=` for more pages. |
-| `DELETE /firecrawl/crawl/{job_id}` | Cancel a crawl. |
+| Route | What it does | Providers |
+|---|---|---|
+| `POST /scrape` | Scrape 1 page. | `firecrawl`, `crawl4ai` |
+| `POST /map` | List a site's URLs. | `firecrawl` |
+| `POST /search` | Search the web; scrape the results with `formats`. | `firecrawl` |
+| `POST /crawl` | Start a crawl; returns a `job_id` at once. | `firecrawl` |
+| `GET /crawl/{job_id}` | Crawl progress and pages; `?skip=` for more pages. | `firecrawl` |
+| `DELETE /crawl/{job_id}` | Cancel a crawl. | `firecrawl` |
 
 - Every route takes a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - Bodies use our own snake_case fields; unknown fields get 422.
+  - `provider`: `firecrawl` (default) or `crawl4ai`; another provider on a route gets `400 provider_unsupported`.
+  - `crawl4ai` takes every scrape field except `headers` and format `json`.
+  - `utils/crawl4ai_fields.py` maps the fields to a Crawl4AI `/crawl` body and its result back to our page.
   - Scrape and crawl share page fields: `formats` (`markdown`, `html`, `raw_html`, `links`, `screenshot`, `json`), `json_schema`, `json_prompt`, `only_main_content`, `include_tags`, `exclude_tags`, `wait_for_ms`, `timeout_ms`, `headers`.
   - A crawl visits 100 pages unless `limit` says otherwise.
   - Field lists per route: `docs/api-guide.md` and `/docs`.
 - Every reply has the same envelope, whoever served it:
-  - Success: `{"success": true, "call_id": 42, "served_by": "self_hosted", "data": {...}}`.
+  - Success: `{"success": true, "call_id": 42, "provider": "firecrawl", "served_by": "self_hosted", "data": {...}}`.
   - Error: `{"success": false, "call_id": 42, "error": {"code": "...", "message": "..."}}`; branch on `code`.
 - A request on a real Firecrawl key spends Firecrawl credits.
 - With `SELF_HOSTED_FIRECRAWL_URL` set, the self-hosted Firecrawl gets each request first.
@@ -255,30 +266,32 @@ make server-create-user USERNAME=admin
 
 | Status | `code` | Meaning |
 |---|---|---|
-| 400 | `firecrawl_rejected` | Firecrawl refused a value in the request. |
+| 400 | `provider_rejected` | The provider refused a value in the request. |
+| 400 | `provider_unsupported` | The provider does not run this route, format, or field. |
 | 401 | `invalid_key` | Missing, wrong, or disabled client key. |
 | 402 | `pool_out_of_credits` | Every pool key is out of credits. |
 | 404 | `job_not_found` | No crawl with this id for this client key. |
 | 422 | none | The body fails validation; FastAPI's `detail` list. |
 | 429 | `pool_rate_limited` | Every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`, 30 by default; see `Retry-After`. |
-| 502 | `firecrawl_unreachable` | Firecrawl did not answer. |
-| 502 | `firecrawl_failed` | Firecrawl replied with an error. |
+| 502 | `provider_unreachable` | The provider did not answer. |
+| 502 | `provider_failed` | The provider replied with an error, or every worker failed a `crawl4ai` job. |
 | 502 | `job_key_gone` | The pool key that started the crawl is gone. |
 | 503 | `no_pool_key` | No enabled pool key. |
 | 503 | `job_cancelled` | An admin cancelled the request while it waited for a worker. |
-| 504 | `firecrawl_timeout` | Firecrawl took longer than `timeout_ms`. |
+| 503 | `no_provider_worker` | No connected worker runs this provider. |
+| 504 | `provider_timeout` | The provider took longer than `timeout_ms`. |
 
-- `GET /admin/firecrawl-calls` lists 1 page of calls: type, URL or query, served by, status, time, and the keys used.
+- `GET /admin/calls` lists 1 page of calls: type, URL or query, served by, status, time, and the keys used.
   - `limit` and `offset` pick the page; `total` counts every match.
-  - Filters: `status`, `operation`, `served_by`, `client`, `worker`, `q` (URL text), `since`, `until`.
+  - Filters: `status`, `operation`, `provider`, `served_by`, `client`, `worker`, `q` (URL text), `since`, `until`.
   - `client`, `client_key`: name and prefix of the client API key that sent it.
   - `firecrawl_keys`: every pool key tried, in order, with its outcome.
   - Outcomes: `replied`, `out_of_credits`, `rate_limited`, `error`.
-- `GET /admin/firecrawl-calls/{id}` adds the request body and the reply.
+- `GET /admin/calls/{id}` adds the request body and the reply.
   - Payloads stay `RESPONSE_RETENTION_DAYS`; 0, the default, keeps them; the call rows stay after that.
 
 ```bash
-curl -X POST http://127.0.0.1:8060/firecrawl/scrape \
+curl -X POST http://127.0.0.1:8060/scrape \
   -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
   -d '{"url": "https://example.com", "formats": ["markdown"]}'
 ```

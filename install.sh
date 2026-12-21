@@ -23,6 +23,7 @@ OPT_ADMIN_USER=""
 OPT_NO_ADMIN=0
 OPT_SERVER=""
 OPT_WORKER_NAME=""
+OPT_PROVIDERS=""
 # Secrets can come from env vars, which stay out of the process list.
 OPT_DB_PASSWORD="${SCRAPER_DB_PASSWORD:-}"
 OPT_ADMIN_PASSWORD="${SCRAPER_ADMIN_PASSWORD:-}"
@@ -38,7 +39,7 @@ WORKER_IMAGE="ghcr.io/lumirank/worker-shell"
 MANAGER_SERVICE="scraper_manager"
 WORKER_SERVICE="worker-shell"
 WORKER_COMMAND="/usr/local/bin/worker-shell"
-# Seconds to wait for the server health or the Firecrawl API
+# Seconds to wait for the server health or each provider API
 WAIT_SECONDS=180
 
 # Folder of this script in a clone; empty under curl | bash, so files come from RAW_URL.
@@ -100,6 +101,7 @@ Worker:
   --server URL             Manager address, such as https://scraper.example.com
   --api-key KEY            Worker API key from the manager dashboard
   --worker-name NAME       Name shown on the manager dashboard (default: hostname)
+  --providers LIST         Providers to run: firecrawl, crawl4ai, or both (default: firecrawl)
 
   -h, --help               Show this help
 
@@ -140,7 +142,7 @@ parse_args() {
         exit 0
         ;;
       --dir | --version | --ref | --firecrawl-keys | --port | --host | --db-password | --admin-user | \
-        --admin-password | --server | --api-key | --worker-name)
+        --admin-password | --server | --api-key | --worker-name | --providers)
         if [ "$inline" -eq 0 ]; then
           i=$((i + 1))
           [ "$i" -lt "${#args[@]}" ] || fail "Option $arg needs a value. Run with --help to see every option."
@@ -160,6 +162,7 @@ parse_args() {
           --server) OPT_SERVER="$value" ;;
           --api-key) OPT_API_KEY="$value" ;;
           --worker-name) OPT_WORKER_NAME="$value" ;;
+          --providers) OPT_PROVIDERS="$value" ;;
         esac
         ;;
       *) fail "Unknown option: $arg. Run with --help to see every option." ;;
@@ -684,6 +687,40 @@ ask_worker_settings() {
   tip "The manager dashboard shows the worker under this name."
   ask_required worker_id "Worker name" "${worker_id:-$(hostname)}" "$OPT_WORKER_NAME" --worker-name
   env_set "$env_file" WORKER_ID "$worker_id"
+
+  local providers preset="$OPT_PROVIDERS"
+  providers="$(env_get "$env_file" PROVIDERS)"
+  echo
+  tip "Scrapers this worker runs: firecrawl, crawl4ai, or both, separated by commas."
+  while true; do
+    ask_required providers "Providers" "${providers:-firecrawl}" "$preset" --providers
+    if providers="$(normalize_providers "$providers")"; then break; fi
+    [ "$ASSUME_YES" -eq 1 ] && fail "Unknown provider in --providers. Use firecrawl, crawl4ai, or both."
+    hint "Use firecrawl, crawl4ai, or both, such as firecrawl,crawl4ai."
+    providers="" preset=""
+  done
+  env_set "$env_file" PROVIDERS "$providers"
+  if [[ ",$providers," == *",crawl4ai,"* ]] && [ -z "$(env_get "$env_file" CRAWL4AI_API_TOKEN)" ]; then
+    # Crawl4AI keeps its port closed without a token.
+    env_set "$env_file" CRAWL4AI_API_TOKEN "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+    hint "Generated CRAWL4AI_API_TOKEN for Crawl4AI."
+  fi
+}
+
+# Prints a provider list as firecrawl,crawl4ai: known names, no repeats; fails on others.
+normalize_providers() {
+  local item out="" seen=","
+  IFS=',' read -r -a items <<<"$1"
+  for item in "${items[@]}"; do
+    item="$(printf '%s' "$item" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+    [ -z "$item" ] && continue
+    case "$item" in firecrawl | crawl4ai) ;; *) return 1 ;; esac
+    [[ "$seen" == *",$item,"* ]] && continue
+    seen="$seen$item,"
+    out="${out:+$out,}$item"
+  done
+  [ -n "$out" ] || return 1
+  printf '%s' "$out"
 }
 
 # Fetches the published-image compose file; asks before it replaces one.
@@ -883,17 +920,26 @@ EOF
 
 # Worker ---------------------------------------------------------------------
 
-# Waits for the local Firecrawl API on FIRECRAWL_PORT from ENV_FILE; LOGS is the command to suggest.
-wait_firecrawl() {
-  local port logs="$2"
-  port="$(env_get "$1" FIRECRAWL_PORT)"
-  port="${port:-3002}"
-  hint "Waiting for Firecrawl to start. The first run downloads large images and can take a few minutes."
-  if wait_http "http://localhost:${port}"; then
-    success "Firecrawl is running"
-  else
-    warn "Firecrawl is still starting. Check its progress with: $logs"
-  fi
+# Waits for each provider API in PROVIDERS from ENV_FILE; LOGS is the command to suggest.
+wait_providers() {
+  local providers port logs="$2" name url
+  providers="$(env_get "$1" PROVIDERS)"
+  hint "Waiting for ${providers:-firecrawl} to start. The first run downloads large images and can take a few minutes."
+  IFS=',' read -r -a names <<<"${providers:-firecrawl}"
+  for name in "${names[@]}"; do
+    if [ "$name" = crawl4ai ]; then
+      port="$(env_get "$1" CRAWL4AI_PORT)"
+      url="http://localhost:${port:-11235}/health"
+    else
+      port="$(env_get "$1" FIRECRAWL_PORT)"
+      url="http://localhost:${port:-3002}"
+    fi
+    if wait_http "$url"; then
+      success "$name is running"
+    else
+      warn "$name is still starting. Check its progress with: $logs"
+    fi
+  done
 }
 
 install_worker_docker() {
@@ -918,16 +964,17 @@ install_worker_docker() {
   ask_worker_settings .env "$rerun"
 
   step "Starting the worker"
-  hint "Downloading the worker image. The worker then starts Firecrawl."
+  hint "Downloading the worker image. The worker then starts the providers."
   compose_pull "$WORKER_IMAGE:$tag"
   docker compose up -d </dev/null \
     || fail "The worker did not start. See the logs with: cd $dir && docker compose logs worker"
   success "Worker is running"
-  wait_firecrawl .env "cd $dir && docker compose logs -f worker"
+  wait_providers .env "cd $dir && docker compose logs -f worker"
 
   finish "Worker is installed" \
     "Manager|$(env_get .env SERVER_WS_URL)" \
     "Worker name|$(env_get .env WORKER_ID)" \
+    "Providers|$(env_get .env PROVIDERS)" \
     "Folder|$dir" \
     "Settings|$dir/.env"
   hint "The worker shows up on the manager dashboard under Servers once it connects."
@@ -968,16 +1015,16 @@ install_worker_systemd() {
   ask_worker_settings .env "$rerun"
 
   step "Starting the worker"
-  hint "Downloading the Firecrawl images."
-  docker compose pull </dev/null
-  docker compose up -d </dev/null \
-    || fail "Firecrawl did not start. See the logs with: cd $part && docker compose logs"
-  wait_firecrawl .env "cd $part && docker compose logs -f api"
+  hint "Downloading the provider images: $(env_get .env PROVIDERS)."
+  # worker-shell passes 1 compose profile per provider in PROVIDERS
+  .venv/bin/worker-shell docker up --pull --no-wait </dev/null \
+    || fail "The providers did not start. See the logs with: cd $part && .venv/bin/worker-shell docker"
+  wait_providers .env "worker-shell logs --provider NAME -f"
 
   install_unit "$WORKER_SERVICE" "$part" <<EOF
 # worker_shell worker; written by install.sh.
 [Unit]
-Description=worker_shell: self-hosted Firecrawl worker for scraper_manager
+Description=worker_shell: self-hosted scraper worker for scraper_manager
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
@@ -987,8 +1034,8 @@ Type=simple
 User=${RUN_USER}
 WorkingDirectory=${part}
 Environment=PYTHONUNBUFFERED=1
-# Starts Firecrawl, then the worker.
-ExecStartPre=$(command -v docker) compose up -d
+# Starts the providers in PROVIDERS, then the worker.
+ExecStartPre=${part}/.venv/bin/worker-shell docker up --no-wait
 ExecStart=${part}/.venv/bin/worker-shell run
 Restart=always
 RestartSec=5
@@ -1010,6 +1057,7 @@ EOF
   finish "Worker is installed" \
     "Manager|$(env_get .env SERVER_WS_URL)" \
     "Worker name|$(env_get .env WORKER_ID)" \
+    "Providers|$(env_get .env PROVIDERS)" \
     "Service|$WORKER_SERVICE (starts on boot)" \
     "Folder|$part" \
     "Settings|$part/.env"
@@ -1037,7 +1085,7 @@ main() {
   [ "$ASSUME_YES" -eq 1 ] || hint "Press Ctrl+C at any time to cancel."
   choose part "What would you like to install?" "$OPT_PART" "--manager or --worker" \
     "Manager: The central server. Job API, dashboard, and database." \
-    "Worker: Runs scrape jobs on a self-hosted Firecrawl and connects to a manager."
+    "Worker: Runs scrape jobs on Firecrawl, Crawl4AI, or both, and connects to a manager."
   choose mode "How would you like to run it?" "$OPT_MODE" "--docker or --native" \
     "Docker: Recommended. Runs the prebuilt image and updates with 1 command." \
     "Native: Installs directly on this machine and runs as a background service."

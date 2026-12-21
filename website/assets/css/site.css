@@ -786,6 +786,38 @@ code {
   fill: #0b0f19;
 }
 
+/* Provider tags: Firecrawl orange, Crawl4AI green */
+.dg-pill--fc {
+  fill: color-mix(in srgb, #f97316 9%, var(--surface));
+  stroke: color-mix(in srgb, #f97316 60%, var(--border));
+}
+
+.dg-pill--c4 {
+  fill: color-mix(in srgb, #10b981 9%, var(--surface));
+  stroke: color-mix(in srgb, #10b981 60%, var(--border));
+}
+
+.dg-pill-text {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.dg-pill-text--fc {
+  fill: #c2410c;
+}
+
+.dg-pill-text--c4 {
+  fill: #047857;
+}
+
+[data-theme="dark"] .dg-pill-text--fc {
+  fill: #fdba74;
+}
+
+[data-theme="dark"] .dg-pill-text--c4 {
+  fill: #6ee7b7;
+}
+
 .arch__legend {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

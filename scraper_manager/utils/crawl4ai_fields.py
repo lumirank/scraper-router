@@ -1,0 +1,95 @@
+"""Our scrape fields to a Crawl4AI /crawl body, and a Crawl4AI result back to our page."""
+
+# Formats a Crawl4AI result fills
+CRAWL4AI_FORMATS = ("markdown", "html", "raw_html", "links", "screenshot")
+# Tags only_main_content drops: headers, navigation, footers, sidebars
+MAIN_CONTENT_EXCLUDED_TAGS = ["header", "nav", "footer", "aside"]
+
+
+def unsupported_reason(fields: dict) -> str | None:
+    """Why Crawl4AI cannot run these scrape fields; None when it can."""
+    formats = [f for f in fields["formats"] if f not in CRAWL4AI_FORMATS]
+    if formats:
+        return f"crawl4ai does not run format {', '.join(formats)}"
+    if fields.get("headers"):
+        # The Crawl4AI server refuses headers from a request
+        return "crawl4ai does not take headers"
+    return None
+
+
+def scrape_body(fields: dict) -> dict:
+    """Our scrape fields as the Crawl4AI POST /crawl body."""
+    params: dict = {"cache_mode": "bypass"}
+    if "screenshot" in fields["formats"]:
+        params["screenshot"] = True
+    if fields.get("include_tags"):
+        params["css_selector"] = ", ".join(fields["include_tags"])
+    if fields.get("exclude_tags"):
+        params["excluded_selector"] = ", ".join(fields["exclude_tags"])
+    if fields["only_main_content"]:
+        params["excluded_tags"] = MAIN_CONTENT_EXCLUDED_TAGS
+    if fields.get("wait_for_ms"):
+        params["delay_before_return_html"] = fields["wait_for_ms"] / 1000
+    if fields.get("timeout_ms"):
+        params["page_timeout"] = fields["timeout_ms"]
+    return {
+        "urls": [fields["url"]],
+        "crawler_config": {"type": "CrawlerRunConfig", "params": params},
+    }
+
+
+def read_scrape(result: dict, formats: list[str]) -> dict | None:
+    """Our page from 1 Crawl4AI result; None when a requested format is missing."""
+    content = {
+        "markdown": _markdown(result.get("markdown")),
+        "html": result.get("cleaned_html"),
+        "raw_html": result.get("html"),
+        "links": _links(result.get("links")),
+        "screenshot": _screenshot(result.get("screenshot")),
+    }
+    if any(content[name] is None for name in formats):
+        return None
+    metadata = result.get("metadata") or {}
+    headers = result.get("response_headers") or {}
+    return {
+        # Firecrawl leaves formats it was not asked for out; so does this
+        **{name: content[name] if name in formats else None for name in content},
+        "json": None,
+        "warning": None,
+        "metadata": {
+            "title": metadata.get("title"),
+            "description": metadata.get("description"),
+            "language": None,
+            "source_url": result.get("url"),
+            "url": result.get("redirected_url") or result.get("url"),
+            "status_code": result.get("status_code"),
+            "content_type": headers.get("content-type"),
+        },
+    }
+
+
+def _markdown(value) -> str | None:
+    """Crawl4AI sends markdown as an object; raw_markdown is the full page."""
+    if isinstance(value, dict):
+        return value.get("raw_markdown")
+    return value if isinstance(value, str) else None
+
+
+def _links(value) -> list[str] | None:
+    """Internal then external hrefs, repeats dropped, as Firecrawl's URL list."""
+    if not isinstance(value, dict):
+        return None
+    hrefs = []
+    for group in ("internal", "external"):
+        for link in value.get(group) or []:
+            href = link.get("href") if isinstance(link, dict) else None
+            if href and href not in hrefs:
+                hrefs.append(href)
+    return hrefs
+
+
+def _screenshot(value) -> str | None:
+    """Crawl4AI sends a base64 PNG; ours is a data URL."""
+    if not value or not isinstance(value, str):
+        return None
+    return value if value.startswith("data:") else f"data:image/png;base64,{value}"

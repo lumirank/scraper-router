@@ -9,7 +9,7 @@ services:
     container_name: worker-shell
     # Exit after worker_restart or config_set restart; Docker starts it again.
     restart: unless-stopped
-    # Host network: FIRECRAWL_URL=http://localhost:3002 reaches the Firecrawl API.
+    # Host network: localhost reaches the provider APIs, Firecrawl :3002 and Crawl4AI :11235.
     network_mode: host
     # Copies .env.example to /app/.env when missing, then runs the image entrypoint.
     # Images from this commit on do the copy themselves; this line keeps older tags working.
@@ -24,6 +24,11 @@ services:
       # Worker name shown on the dashboard; empty uses the hostname
       WORKER_ID: ${WORKER_ID:-}
 
+      # Providers to run, comma list: firecrawl, crawl4ai
+      PROVIDERS: ${PROVIDERS:-firecrawl}
+      # Bearer token for Crawl4AI, from .env; required with crawl4ai in PROVIDERS
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-}
+
       # The keys below match the image defaults; .env beside this file can override each.
       # Local Firecrawl API, started by the worker
       FIRECRAWL_URL: ${FIRECRAWL_URL:-http://localhost:3002}
@@ -33,9 +38,13 @@ services:
       FIRECRAWL_MAP_PATH: ${FIRECRAWL_MAP_PATH:-/v2/map}
       FIRECRAWL_TIMEOUT_SECONDS: ${FIRECRAWL_TIMEOUT_SECONDS:-300}
 
+      # Local Crawl4AI server, started by the worker
+      CRAWL4AI_URL: ${CRAWL4AI_URL:-http://localhost:11235}
+      CRAWL4AI_TIMEOUT_SECONDS: ${CRAWL4AI_TIMEOUT_SECONDS:-300}
+
       # Max jobs waiting in the in-memory queue
       QUEUE_CAPACITY: ${QUEUE_CAPACITY:-4}
-      # Jobs sent to Firecrawl at once
+      # Jobs run at once, over every provider
       QUEUE_CONCURRENCY: ${QUEUE_CONCURRENCY:-4}
 
       RECONNECT_MIN_SECONDS: ${RECONNECT_MIN_SECONDS:-1}
@@ -50,6 +59,10 @@ services:
       FIRECRAWL_PLAYWRIGHT_IMAGE: ${FIRECRAWL_PLAYWRIGHT_IMAGE:-ghcr.io/firecrawl/playwright-service@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d}
       # Firecrawl compose: nuq-postgres image, pinned by digest
       FIRECRAWL_POSTGRES_IMAGE: ${FIRECRAWL_POSTGRES_IMAGE:-ghcr.io/firecrawl/nuq-postgres@sha256:ee267d9b736b15939c8306029d138ec98b38896bcdfb62f7aaa54f5118b61426}
+      # Crawl4AI compose: host port for the Crawl4AI server, bound to 127.0.0.1
+      CRAWL4AI_PORT: ${CRAWL4AI_PORT:-11235}
+      # Crawl4AI compose: image tag, from unclecode/crawl4ai
+      CRAWL4AI_TAG: ${CRAWL4AI_TAG:-0.9.6}
     volumes:
       # Docker socket: root access to the host Docker daemon.
       - /var/run/docker.sock:/var/run/docker.sock

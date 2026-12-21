@@ -4,16 +4,25 @@ Draft. Each section firms up as its code lands.
 
 ## Responsibilities
 
-- Take Firecrawl requests from clients over HTTP: scrape, map, search, and crawl, in our own snake_case shapes.
-- Map each request to Firecrawl's v2 body in `utils/firecrawl_fields.py`.
-- Run each request on a self-hosted Firecrawl, falling back to the Firecrawl API key pool.
-- Map Firecrawl's reply back to our own reply shape; the server does no page parsing.
+- Take scrape requests from clients over HTTP: scrape, map, search, and crawl, in our own snake_case shapes.
+- Route each request to the provider in its body: `firecrawl` (default) or `crawl4ai`.
+- Map each request to the provider body: `utils/firecrawl_fields.py`, `utils/crawl4ai_fields.py`.
+- `firecrawl`: run on workers, a self-hosted Firecrawl, then the Firecrawl API key pool.
+- `crawl4ai`: run on workers that run Crawl4AI; scrape only; no fallback.
+- Map the provider reply back to our own reply shape; the server does no page parsing.
 - Log each call and per key stats in Postgres.
 - Authenticate dashboard users and API key holders.
 
 ## Request Routing
 
-- Phase 1:
+- Providers:
+  - Every request body takes `provider`, `firecrawl` by default; replies carry it too.
+  - Map, search, and crawl run on `firecrawl` only; `crawl4ai` there gets `400 provider_unsupported`.
+  - `crawl4ai` scrape: `headers` or format `json` gets `400 provider_unsupported`; no call row.
+  - `crawl4ai` scrape with no connected worker that lists `crawl4ai` in hello: `503 no_provider_worker`; no call row.
+  - `crawl4ai` jobs skip `SELF_HOSTED_UNSUPPORTED`, the self-hosted URL, and the key pool.
+  - Every worker failed a `crawl4ai` job: `502 provider_failed`; the last try a timeout: `504 provider_timeout`.
+- Phase 1, `firecrawl`:
   - `SELF_HOSTED_FIRECRAWL_URL` set: each request goes there first.
   - An operation or format in `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default, skips it.
     - Its default stack has no screenshots (Fire-engine), no `json` (needs an LLM provider), and no reliable search.
@@ -21,7 +30,8 @@ Draft. Each section firms up as its code lands.
   - Unset: every request runs on the key pool.
   - A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.
 - Phase 2, worker pool, scrape and map:
-  - A scrape or map goes to a connected worker first; `SELF_HOSTED_UNSUPPORTED` skips workers too.
+  - A job goes only to a worker whose hello lists its provider, and whose last heartbeat found that provider API up.
+  - A Firecrawl scrape or map goes to a connected worker first; `SELF_HOSTED_UNSUPPORTED` skips workers too.
   - Search and crawl skip workers.
   - Workers take jobs round robin.
   - A worker takes at most `concurrency` jobs from its hello; jobs still running from an earlier connection or a timeout count too.
@@ -31,7 +41,8 @@ Draft. Each section firms up as its code lands.
   - Queued jobs go to the key pool when the last worker disconnects.
   - `WORKER_MAX_FAILURES` (3) failed jobs in a row put a worker in cooldown for `WORKER_COOLDOWN_SECONDS` (60).
   - Heartbeat: the server sends `worker_status` on connect and every `WORKER_HEARTBEAT_SECONDS` (15).
-    - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, a failed reply, or `firecrawl.api_up` false marks the worker unhealthy.
+    - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, a failed reply, or every `providers.<name>.api_up` false marks the worker unhealthy.
+    - Some providers down: the worker stays healthy; `providers_down` lists them; they take no new jobs on it.
     - An unhealthy worker takes no new jobs; a healthy heartbeat brings it back.
     - Jobs with no untried healthy worker left go to the key pool; a cooldown still waits.
   - A disabled worker takes no new jobs, like an unhealthy one; running jobs finish.
@@ -63,7 +74,8 @@ Tables:
   - Credits from Firecrawl's `GET /v2/team/credit-usage`, per team: `credits_remaining`, `plan_credits`, `billing_period_end`.
     - `credits_checked_at` and `credits_error`; a failed check keeps the last numbers.
     - Checked when a key is added, at start, then every `FIRECRAWL_CREDITS_CHECK_SECONDS` (900 by default; 0 turns it off).
-- `firecrawl_calls`: 1 row per Firecrawl request a client sent.
+- `calls`: 1 row per request a client sent.
+  - `provider`: `firecrawl` or `crawl4ai`, checked by a constraint; indexed.
   - Written when the request comes in, on each change while it runs, and when it ends.
   - `status`: `queued`, `running`, `completed` (status below 400), or `failed`; checked by a constraint; indexed.
   - `stage`: where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`.
@@ -79,42 +91,40 @@ Tables:
   - `self_hosted_error`: why the self-hosted try failed, or `Skipped: ...` when `SELF_HOSTED_UNSUPPORTED` skipped it.
   - Attempts (pool keys tried), status code sent to the client, duration in ms, error; null until it ends.
   - `started_at`: request in; `finished_at`: reply out, null until it ends; indexed on `started_at`.
-    - Rows from before these columns: `finished_at` is `created_at`, `started_at` is that minus the duration.
-    - Their `status` comes from the status code.
   - `worker_attempts`: JSONB list of each worker tried, in order.
     - Fields: worker id, name, outcome (`ok`, `rejected`, `failed`, `timeout`, `disconnected`), error, `queued_ms`, `run_ms`, `worker_ms`.
     - `run_ms`: send to reply, as the server saw it; `worker_ms`: `duration_ms` from the worker's reply.
   - `queued_ms`: total wait in the worker queue, across every try.
   - `retries`: tries after the first, over workers, the self-hosted Firecrawl, and pool keys.
-- `firecrawl_jobs`: 1 row per crawl a client started.
+- `crawl_jobs`: 1 row per Firecrawl crawl a client started.
   - Client key (only it can poll or cancel), Firecrawl's job id, `served_by`, pool key (`ON DELETE SET NULL`), last status.
-- `firecrawl_call_payloads`: 1 row per call, `call_id` with `ON DELETE CASCADE`.
+- `call_payloads`: 1 row per call, `call_id` with `ON DELETE CASCADE`.
   - `request`: the fields the client sent, JSONB; written when the call comes in.
   - `response`: the reply the client got, JSONB, without `call_id`; null until the call ends.
   - NUL characters are dropped from payloads and error text; Postgres rejects them.
-  - Deleted after `RESPONSE_RETENTION_DAYS`, never when it is 0; the `firecrawl_calls` row stays.
+  - Deleted after `RESPONSE_RETENTION_DAYS`, never when it is 0; the `calls` row stays.
   - A cleanup thread runs at start, then every 7 days.
 
 - `workers`: 1 row per worker key and `worker_id` from hello, unique on both.
   - `online`: true while its websocket is open; the server sets every worker offline at start.
   - `enabled`: false when an admin disabled it; survives reconnects and restarts.
-  - `concurrency` from the latest hello; the server ignores hello's `queue_capacity`.
+  - `concurrency` and `providers` (JSONB list) from the latest hello; the server ignores hello's `queue_capacity`.
   - Counts: `jobs_completed`, `jobs_failed`, `jobs_rejected`; `last_error`, `connected_at`, `last_seen_at`.
 
 ## API Surface
 
-- Firecrawl, enabled `client` key in `Authorization: Bearer` or `X-API-Key`, else 401:
+- Scraper routes, enabled `client` key in `Authorization: Bearer` or `X-API-Key`, else 401:
   - No key sent and a dashboard session cookie: the call runs under the client key `admin <username>`.
     - The server creates that key on the admin's first call; disabling it blocks the admin's calls.
-  - `POST /firecrawl/scrape`: `ScrapeRequest` in, `ScrapeResult` out.
-  - `POST /firecrawl/map`: `MapRequest` in, `MapResult` out.
-  - `POST /firecrawl/search`: `SearchRequest` in, `SearchResult` out.
-  - `POST /firecrawl/crawl`: `CrawlRequest` in, `CrawlStarted` out, with a `job_id`.
-  - `GET /firecrawl/crawl/{job_id}?skip=`: `CrawlStatusResult`; `next_skip` pages the results.
-  - `DELETE /firecrawl/crawl/{job_id}`: `CrawlCancelled`.
-  - Success: `{"success": true, "call_id", "served_by", "data"}`; crawl polls and cancels have no `call_id`.
+  - `POST /scrape`: `ScrapeRequest` in, `ScrapeResult` out.
+  - `POST /map`: `MapRequest` in, `MapResult` out.
+  - `POST /search`: `SearchRequest` in, `SearchResult` out.
+  - `POST /crawl`: `CrawlRequest` in, `CrawlStarted` out, with a `job_id`.
+  - `GET /crawl/{job_id}?skip=`: `CrawlStatusResult`; `next_skip` pages the results.
+  - `DELETE /crawl/{job_id}`: `CrawlCancelled`.
+  - Success: `{"success": true, "call_id", "provider", "served_by", "data"}`; crawl polls and cancels have no `call_id`.
   - Error: `ErrorReply`, `{"success": false, "call_id", "error": {"code", "message"}}`.
-  - Codes: `firecrawl_rejected` 400, `invalid_key` 401, `pool_out_of_credits` 402, `job_not_found` 404, `pool_rate_limited` 429, `firecrawl_unreachable`, `firecrawl_failed`, and `job_key_gone` 502, `no_pool_key` and `job_cancelled` 503, `firecrawl_timeout` 504.
+  - Codes: `provider_rejected` and `provider_unsupported` 400, `invalid_key` 401, `pool_out_of_credits` 402, `job_not_found` 404, `pool_rate_limited` 429, `provider_unreachable`, `provider_failed`, and `job_key_gone` 502, `no_pool_key`, `job_cancelled`, and `no_provider_worker` 503, `provider_timeout` 504.
   - A body that fails validation gets FastAPI's 422.
 - Client, same key:
   - `GET /client/me`: the key's name and kind.
@@ -135,14 +145,14 @@ Tables:
   - `GET /admin/firecrawl-keys/{id}/key`: the full Firecrawl key, `Cache-Control: no-store`.
   - `PATCH /admin/firecrawl-keys/{id}`: sets `enabled`.
   - `POST /admin/firecrawl-keys/check-credits`: checks every pool key's credits now; returns the keys.
-  - `GET /admin/firecrawl-calls?limit=100&offset=0`: 1 page of calls, last updated first (`updated_at`, indexed); without payloads.
+  - `GET /admin/calls?limit=100&offset=0`: 1 page of calls, last updated first (`updated_at`, indexed); without payloads.
     - Reply: `total` (every match), `offset`, `limit` (no upper cap), `calls`.
     - Filters, combined: `status` (repeatable), `operation`, `served_by` (`none`: nobody replied), `client`, `worker`, `q`, `since`, `until`.
     - `worker` matches the last worker and every worker in `worker_attempts`.
     - `q`: plain text in the URL or query, any case; `%` and `_` match themselves.
     - `active=true`: only queued and running calls, oldest first.
     - Each call shows the client key name and prefix, and every pool key tried with its outcome.
-  - `GET /admin/firecrawl-calls/{id}`: 1 call with its request and response; null after cleanup or while it runs.
+  - `GET /admin/calls/{id}`: 1 call with its request and response; null after cleanup or while it runs.
   - Calls show `status`, `stage`, `started_at`, `finished_at`, `updated_at`, `elapsed_seconds`, `queued_ms`, `retries`, `worker_attempts`, and `failed_workers`.
     - `queued_ms` includes the current wait of a queued call.
   - `GET /admin/stats?minutes=60`: calls that started in the last 1 to 10080 minutes (7 days); 60 by default.
@@ -226,8 +236,8 @@ Tables:
   - Its server URL is `PUBLIC_URL` from `.env`; unset: `http://127.0.0.1:8060`.
   - `python main.py --api-docs` writes `docs/openapi.json`, `docs/api-reference.md`, and a Postman collection.
     - They hold `PUBLIC_URL` of the machine that wrote them; the docs test renders with that URL.
-- Worker: `WS /ws/worker`, protocol v3 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
-  - Handshake: `X-Protocol-Version: 3`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
+- Worker: `WS /ws/worker`, protocol v4 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
+  - Handshake: `X-Protocol-Version: 4`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
   - The first message must be a valid `hello` within 10s, else close 1008.
   - A newer connection of the same worker replaces the old one, which closes with 4000.
   - `utils/worker_hub.py` parses hello, holds the open connections and the queue, and picks workers.
@@ -280,6 +290,15 @@ Tables:
   - builds `linux/amd64` and `linux/arm64`
 - `docs/docker-guide.md` covers build, run, update, and publish; `.dockerignore` keeps it out of the image.
 
+## Crawl4AI Requests
+
+- `utils/crawl4ai_fields.py` maps our scrape fields to a Crawl4AI `POST /crawl` body, and 1 result back to our page.
+  - `unsupported_reason`: format `json` or `headers`; the Crawl4AI server refuses request headers.
+  - `scrape_body`: `CrawlerRunConfig` params: `cache_mode` `bypass`, `screenshot`, `css_selector` from `include_tags`, `excluded_selector` from `exclude_tags`, `excluded_tags` for `only_main_content`, `delay_before_return_html`, `page_timeout`.
+  - `read_scrape(result, formats)`: `markdown.raw_markdown`, `cleaned_html` as `html`, `html` as `raw_html`, link hrefs, screenshot as a data URL; None when a requested format is missing.
+- `utils/worker_hub.py` `crawl4ai_scrape_message` turns the body into a `fetch` with `provider: crawl4ai`.
+- Wait for a worker reply: `timeout_ms` plus `FIRECRAWL_TIMEOUT_MARGIN_SECONDS`, else `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS`.
+
 ## Firecrawl Requests
 
 - `utils/firecrawl_fields.py` maps our snake_case fields to Firecrawl v2 bodies, and Firecrawl replies back to ours.
@@ -299,7 +318,7 @@ Tables:
 - `server.py` `_run` runs scrape, map, search, and crawl start the same way: self-hosted, pool, log, reply.
   - Pool outcomes: all keys out of credits 402, all rate limited past the wait 429 with `Retry-After`, no enabled key 503, Firecrawl unreachable 502.
   - Firecrawl replies: 400 or 422 to 400, 408 to 504, other 4xx and 5xx to 502.
-  - Crawl start stores a `firecrawl_jobs` row with `served_by` and the pool key.
+  - Crawl start stores a `crawl_jobs` row with `served_by` and the pool key.
 - Crawl polls and cancels save the job's last status; the call log keeps the crawl start.
 - A Firecrawl 5xx, 401, or 403 counts as a failure on the pool key; a 4xx caused by the body does not.
 - FastAPI runs the sync route in AnyIO's thread pool, 40 threads by default, so at most 40 scrapes run at once.
@@ -340,4 +359,5 @@ Tables:
 - `test_dashboard.py` covers full key display and its login check.
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
+- `test_workers.py` covers Crawl4AI: worker-only routing, the reply mapping, no fallback, refusals, per-provider heartbeat.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.

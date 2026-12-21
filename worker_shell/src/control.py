@@ -15,8 +15,8 @@ import httpx
 from worker_shell import containers, envfile, health, protocol
 from worker_shell.config import ENV_EXAMPLE_FILE, ENV_FILE
 from worker_shell.envfile import SettingError
-from worker_shell.firecrawl import FirecrawlClient
 from worker_shell.protocol import ControlRequest, ProtocolError
+from worker_shell.providers import ProviderClient
 from worker_shell.queue_service import QueueService
 from worker_shell.service import CommandError
 from worker_shell.status import StatusFile
@@ -44,9 +44,8 @@ class ControlHandler:
         outbox,
         queue: QueueService,
         worker_id: str,
-        firecrawl_url: str,
+        clients: dict[str, ProviderClient],
         status: StatusFile | None = None,
-        firecrawl: FirecrawlClient | None = None,
         restarter: Callable[[], None] | None = None,
         env_file: Path = ENV_FILE,
         env_example_file: Path = ENV_EXAMPLE_FILE,
@@ -54,9 +53,8 @@ class ControlHandler:
         self._outbox = outbox
         self._queue = queue
         self._worker_id = worker_id
-        self._firecrawl_url = firecrawl_url
+        self._clients = clients
         self._status = status
-        self._firecrawl = firecrawl
         # Set only when systemd or the container restart policy starts the worker again after exit.
         self._restarter = restarter
         self._env_file = env_file
@@ -152,8 +150,10 @@ class ControlHandler:
             asyncio.to_thread(health.service_info),
             asyncio.to_thread(containers.stack_state),
         )
-        firecrawl = await self._firecrawl_data()
-        firecrawl["tag"] = config["firecrawl_tag"]
+        providers = await self._providers_data()
+        for name, state in providers.items():
+            state["tag"] = config["tags"].get(name, "")
+            state["scrape_test"] = None
 
         extra = [
             health.Check(
@@ -164,16 +164,20 @@ class ControlHandler:
             )
         ]
         if request.scrape_test:
-            test = await self._scrape_test(request.scrape_url)
-            firecrawl["scrape_test"] = test
-            detail = f"{test['url']}: " + ("ok" if test["success"] else str(test["error"]))
-            extra.append(health.Check("scrape_test", test["success"], detail))
+            details, passed = [], True
+            for name, client in self._clients.items():
+                test = await self._scrape_test(client, request.scrape_url)
+                providers[name]["scrape_test"] = test
+                passed = passed and test["success"]
+                details.append(f"{name}: " + ("ok" if test["success"] else str(test["error"])))
+            detail = f"{request.scrape_url}: " + "; ".join(details)
+            extra.append(health.Check("scrape_test", passed, detail))
         checks = health.build_checks(
             config=config,
             system=system,
             docker=engine,
             stack=stack,
-            api_up=firecrawl["api_up"],
+            api_up={name: state["api_up"] for name, state in providers.items()},
             extra=extra,
         )
         return {
@@ -212,7 +216,7 @@ class ControlHandler:
             "docker_engine": engine,
             "docker": stack.to_dict(),
             "docker_busy": self._busy_with,
-            "firecrawl": firecrawl,
+            "providers": providers,
         }
 
     def _stat(self, field: str, default: Any = None) -> Any:
@@ -293,17 +297,10 @@ class ControlHandler:
             raise ControlFailed(protocol.REASON_FAILED, NO_RESTART)
         return {"restarting": True}
 
-    async def _scrape_test(self, url: str) -> dict[str, Any]:
-        if not self._firecrawl:
-            return {
-                "url": url,
-                "success": False,
-                "status_code": None,
-                "error": "no client",
-                "duration_ms": 0,
-            }
+    async def _scrape_test(self, client: ProviderClient, url: str) -> dict[str, Any]:
         started = time.monotonic()
-        outcome = await self._firecrawl.scrape(url, {"formats": ["markdown"]})
+        options = {"formats": ["markdown"]} if client.name == "firecrawl" else {}
+        outcome = await client.scrape(url, options)
         return {
             "url": url,
             "success": outcome.success,
@@ -321,32 +318,31 @@ class ControlHandler:
         if not request.wait:
             return
         deadline = time.monotonic() + request.timeout_seconds
-        while not await self._api_up():
+        while True:
+            down = [n for n, c in self._clients.items() if not await api_up(c.health_url)]
+            if not down:
+                return
             if time.monotonic() >= deadline:
                 raise ControlFailed(
                     protocol.REASON_TIMEOUT,
-                    f"Firecrawl API did not answer in {request.timeout_seconds:g}s",
+                    f"{', '.join(down)} API did not answer in {request.timeout_seconds:g}s",
                     **await self._docker_data(),
                 )
             await asyncio.sleep(API_POLL_SECONDS)
 
     async def _docker_data(self) -> dict[str, Any]:
         stack = await asyncio.to_thread(containers.stack_state)
-        return {"docker": stack.to_dict(), "firecrawl": await self._firecrawl_data()}
+        return {"docker": stack.to_dict(), "providers": await self._providers_data()}
 
-    async def _firecrawl_data(self) -> dict[str, Any]:
-        started = time.monotonic()
-        up = await self._api_up()
-        latency = int((time.monotonic() - started) * 1000) if up else None
-        return {"url": self._firecrawl_url, "api_up": up, "latency_ms": latency}
-
-    async def _api_up(self) -> bool:
-        try:
-            async with httpx.AsyncClient(timeout=API_CHECK_TIMEOUT_SECONDS) as client:
-                await client.get(self._firecrawl_url)
-        except httpx.HTTPError:
-            return False
-        return True
+    async def _providers_data(self) -> dict[str, dict[str, Any]]:
+        """API state of each enabled provider, keyed by provider name."""
+        data: dict[str, dict[str, Any]] = {}
+        for name, client in self._clients.items():
+            started = time.monotonic()
+            up = await api_up(client.health_url)
+            latency = int((time.monotonic() - started) * 1000) if up else None
+            data[name] = {"url": client.base_url, "api_up": up, "latency_ms": latency}
+        return data
 
 
 class _DockerSlot:
@@ -363,6 +359,16 @@ class _DockerSlot:
     async def __aexit__(self, *exc: object) -> None:
         self._handler._busy_with = None
         self._handler._docker_lock.release()
+
+
+async def api_up(url: str) -> bool:
+    """True when `url` gives any HTTP answer within API_CHECK_TIMEOUT_SECONDS."""
+    try:
+        async with httpx.AsyncClient(timeout=API_CHECK_TIMEOUT_SECONDS) as client:
+            await client.get(url)
+    except httpx.HTTPError:
+        return False
+    return True
 
 
 def package_version() -> str:

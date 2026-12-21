@@ -40,19 +40,21 @@ POSTMAN_PATH = DOCS_DIR / "postman" / "scraper_manager.postman_collection.json"
 PUBLIC_URL = (os.getenv("PUBLIC_URL") or "http://127.0.0.1:8060").rstrip("/")
 
 DESCRIPTION = (
-    "Firecrawl through 1 API: scrape, map, search, and crawl. Clients send our own "
-    "fields with a scraper_manager client key; a self-hosted Firecrawl or the "
-    "Firecrawl API runs the request, and the reply has the same shape either way. "
-    "Admin routes "
-    "manage access keys, the Firecrawl key pool, and the call log behind a dashboard "
-    "login. Guide: docs/api-guide.md."
+    "Scraper providers through 1 API: scrape, map, search, and crawl. Clients send "
+    "our own fields with a scraper_manager client key; `provider` picks the scraper: "
+    "`firecrawl` (workers, a self-hosted Firecrawl, or the Firecrawl API) or "
+    "`crawl4ai` (workers only, scrape only). The reply has the same shape either "
+    "way. Admin routes manage access keys, the Firecrawl key pool, and the call log "
+    "behind a dashboard login. Guide: docs/api-guide.md."
 )
+# Path prefixes of the routes that take a client key
+CLIENT_PATHS = ("/scrape", "/map", "/search", "/crawl", "/client/")
 
 # Reference sections, in order
 TAGS = [
     {
         "name": "Scrape",
-        "description": "Scrape 1 page. The Firecrawl routes take a client key as "
+        "description": "Scrape 1 page. The scraper routes take a client key as "
         "`Authorization: Bearer <key>` or `X-API-Key: <key>`.",
     },
     {"name": "Map", "description": "List the URLs of a site without scraping them."},
@@ -80,7 +82,7 @@ TAGS = [
     },
     {
         "name": "Calls",
-        "description": "The log of proxied scrapes, with each request and response.",
+        "description": "The log of client requests, with each request and response.",
     },
     {
         "name": "Workers",
@@ -159,7 +161,7 @@ def build_openapi(app: FastAPI, public_url: str = PUBLIC_URL) -> dict[str, Any]:
 def _security(path: str) -> list[dict[str, list]]:
     if path.startswith("/admin/"):
         return [{"Session": []}]
-    if path.startswith(("/firecrawl/", "/client/")):
+    if path.startswith(CLIENT_PATHS):
         return [{"ApiKey": []}, {"Bearer": []}]
     return []
 
@@ -446,8 +448,8 @@ def _example(schema: dict[str, Any], components: dict[str, Any]) -> dict[str, An
 POSTMAN_PATH_VARIABLES = {
     "/admin/api-keys/": {"key_id": "key_id"},
     "/admin/firecrawl-keys/": {"key_id": "firecrawl_key_id"},
-    "/admin/firecrawl-calls/": {"call_id": "call_id"},
-    "/firecrawl/crawl/": {"job_id": "job_id"},
+    "/admin/calls/": {"call_id": "call_id"},
+    "/crawl/": {"job_id": "job_id"},
 }
 
 # Test script: keeps the ids later requests need
@@ -459,7 +461,7 @@ POSTMAN_SAVE_IDS = [
     "  if (first && first.id) {",
     '    if (path.includes("/admin/api-keys")) pm.collectionVariables.set("key_id", first.id);',
     '    if (path.includes("/admin/firecrawl-keys")) pm.collectionVariables.set("firecrawl_key_id", first.id);',
-    '    if (path.includes("/admin/firecrawl-calls")) pm.collectionVariables.set("call_id", first.id);',
+    '    if (path.includes("/admin/calls")) pm.collectionVariables.set("call_id", first.id);',
     "  }",
     '  if (body.data && body.data.job_id) pm.collectionVariables.set("job_id", body.data.job_id);',
     "}",
@@ -526,7 +528,7 @@ def _postman_request(
             "path": segments,
         },
     }
-    if not path.startswith(("/firecrawl/", "/client/")):
+    if not path.startswith(CLIENT_PATHS):
         request["auth"] = {"type": "noauth"}
     body = (
         operation.get("requestBody", {}).get("content", {}).get("application/json", {})

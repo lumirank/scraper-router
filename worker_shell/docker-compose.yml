@@ -1,7 +1,10 @@
-# Self-hosted Firecrawl for worker machines, from prebuilt images.
-# Based on firecrawl/firecrawl docker-compose.yaml; API listens on 127.0.0.1 only.
-# Images are pinned: the API by version tag, playwright-service and nuq-postgres by digest.
+# Scraper providers for worker machines, from prebuilt images.
+# Each provider is a compose profile: `firecrawl` or `crawl4ai`.
+# `worker-shell docker up` passes 1 --profile per name in PROVIDERS.
+# Firecrawl: based on firecrawl/firecrawl docker-compose.yaml; API listens on 127.0.0.1 only.
+# Firecrawl images are pinned: the API by version tag, playwright-service and nuq-postgres by digest.
 # playwright-service and nuq-postgres publish only `latest`; the digests match API 2.11.895.
+# Crawl4AI: official image unclecode/crawl4ai; server listens on 127.0.0.1 only.
 
 # Fixed project name: the host and the worker container manage the same containers.
 name: worker_shell
@@ -33,6 +36,7 @@ x-logging: &logging
 
 services:
   api:
+    profiles: [firecrawl]
     image: ghcr.io/firecrawl/firecrawl:${FIRECRAWL_TAG:-2.11.895}
     restart: unless-stopped
     environment:
@@ -65,6 +69,7 @@ services:
     logging: *logging
 
   playwright-service:
+    profiles: [firecrawl]
     image: ${FIRECRAWL_PLAYWRIGHT_IMAGE:-ghcr.io/firecrawl/playwright-service@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d}
     restart: unless-stopped
     environment:
@@ -84,6 +89,7 @@ services:
     logging: *logging
 
   redis:
+    profiles: [firecrawl]
     image: redis:alpine
     restart: unless-stopped
     command: redis-server --bind 0.0.0.0
@@ -91,6 +97,7 @@ services:
     logging: *logging
 
   rabbitmq:
+    profiles: [firecrawl]
     image: rabbitmq:3-management
     restart: unless-stopped
     command: rabbitmq-server
@@ -104,6 +111,7 @@ services:
     logging: *logging
 
   nuq-postgres:
+    profiles: [firecrawl]
     image: ${FIRECRAWL_POSTGRES_IMAGE:-ghcr.io/firecrawl/nuq-postgres@sha256:ee267d9b736b15939c8306029d138ec98b38896bcdfb62f7aaa54f5118b61426}
     restart: unless-stopped
     environment:
@@ -117,6 +125,19 @@ services:
       retries: 5
       start_period: 5s
     networks: [backend]
+    logging: *logging
+
+  crawl4ai:
+    image: unclecode/crawl4ai:${CRAWL4AI_TAG:-0.9.6}
+    profiles: [crawl4ai]
+    restart: unless-stopped
+    environment:
+      # Without a token the server binds to loopback inside the container; the port stays closed.
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-}
+    ports:
+      - "127.0.0.1:${CRAWL4AI_PORT:-11235}:11235"
+    # Chromium needs shared memory beyond the 64 MB default.
+    shm_size: 1g
     logging: *logging
 
 networks:

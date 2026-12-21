@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "7a04749f-ca60-53a4-9b4e-c2f7b19c3890",
     "name": "Scraper Router API",
-    "description": "Firecrawl through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key; a self-hosted Firecrawl or the Firecrawl API runs the request, and the reply has the same shape either way. Admin routes manage access keys, the Firecrawl key pool, and the call log behind a dashboard login. Guide: docs/api-guide.md. Admin requests use the cookie Sign in sets; run Sign in first.",
+    "description": "Scraper providers through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key; `provider` picks the scraper: `firecrawl` (workers, a self-hosted Firecrawl, or the Firecrawl API) or `crawl4ai` (workers only, scrape only). The reply has the same shape either way. Admin routes manage access keys, the Firecrawl key pool, and the call log behind a dashboard login. Guide: docs/api-guide.md. Admin requests use the cookie Sign in sets; run Sign in first.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -62,18 +62,17 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/firecrawl/scrape",
+              "raw": "{{BASE}}/scrape",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
-                "firecrawl",
                 "scrape"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"url\": \"https://example.com\",\n  \"formats\": [\n    \"markdown\"\n  ]\n}",
+              "raw": "{\n  \"provider\": \"firecrawl\",\n  \"url\": \"https://example.com\",\n  \"formats\": [\n    \"markdown\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -96,7 +95,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -116,18 +115,17 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/firecrawl/map",
+              "raw": "{{BASE}}/map",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
-                "firecrawl",
                 "map"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"url\": \"https://example.com\"\n}",
+              "raw": "{\n  \"provider\": \"firecrawl\",\n  \"url\": \"https://example.com\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -150,7 +148,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -170,18 +168,17 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/firecrawl/search",
+              "raw": "{{BASE}}/search",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
-                "firecrawl",
                 "search"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"query\": \"firecrawl self hosting\"\n}",
+              "raw": "{\n  \"provider\": \"firecrawl\",\n  \"query\": \"firecrawl self hosting\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -204,7 +201,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -224,18 +221,17 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/firecrawl/crawl",
+              "raw": "{{BASE}}/crawl",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
-                "firecrawl",
                 "crawl"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"url\": \"https://example.com\",\n  \"formats\": [\n    \"markdown\"\n  ]\n}",
+              "raw": "{\n  \"provider\": \"firecrawl\",\n  \"url\": \"https://example.com\",\n  \"formats\": [\n    \"markdown\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -258,7 +254,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -273,12 +269,11 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/firecrawl/crawl/{{job_id}}",
+              "raw": "{{BASE}}/crawl/{{job_id}}",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
-                "firecrawl",
                 "crawl",
                 "{{job_id}}"
               ]
@@ -299,7 +294,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -314,12 +309,11 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/firecrawl/crawl/{{job_id}}",
+              "raw": "{{BASE}}/crawl/{{job_id}}",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
-                "firecrawl",
                 "crawl",
                 "{{job_id}}"
               ]
@@ -340,7 +334,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -385,7 +379,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -442,7 +436,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -485,7 +479,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -528,7 +522,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -585,7 +579,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -628,7 +622,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -673,7 +667,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -726,7 +720,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -783,7 +777,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -826,7 +820,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -870,7 +864,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -915,7 +909,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -968,7 +962,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -988,13 +982,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/admin/firecrawl-calls",
+              "raw": "{{BASE}}/admin/calls",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
                 "admin",
-                "firecrawl-calls"
+                "calls"
               ]
             },
             "auth": {
@@ -1016,7 +1010,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1031,13 +1025,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{BASE}}/admin/firecrawl-calls/{{call_id}}",
+              "raw": "{{BASE}}/admin/calls/{{call_id}}",
               "host": [
                 "{{BASE}}"
               ],
               "path": [
                 "admin",
-                "firecrawl-calls",
+                "calls",
                 "{{call_id}}"
               ]
             },
@@ -1060,7 +1054,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1103,7 +1097,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1146,7 +1140,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1194,7 +1188,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1247,7 +1241,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1290,7 +1284,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1335,7 +1329,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1389,7 +1383,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1434,7 +1428,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"
@@ -1481,7 +1475,7 @@
                   "  if (first && first.id) {",
                   "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
                   "    if (path.includes(\"/admin/firecrawl-keys\")) pm.collectionVariables.set(\"firecrawl_key_id\", first.id);",
-                  "    if (path.includes(\"/admin/firecrawl-calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
                   "  }",
                   "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
                   "}"

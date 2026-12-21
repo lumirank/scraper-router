@@ -20,9 +20,9 @@ This file is the starting point for any AI assistant working in this repository.
 
 ## What This Repo Is
 
-- Scraper Router: an open-source scraping gateway for Firecrawl.
+- Scraper Router: an open-source scraper router for Firecrawl and Crawl4AI.
 - Clients send scrape jobs to `scraper_manager`.
-- `scraper_manager` routes each job to a self-hosted Firecrawl worker, or to the Firecrawl API through a key pool.
+- `scraper_manager` routes each job to the provider in its body. Workers run both; Firecrawl also falls back to the Firecrawl API through a key pool.
 - See [`architecture.md`](./architecture.md) for the full picture.
 
 ## Structure
@@ -32,7 +32,7 @@ This file is the starting point for any AI assistant working in this repository.
 | Path                                    | What it is                                                              |
 | --------------------------------------- | ----------------------------------------------------------------------- |
 | [`scraper_manager/`](./scraper_manager) | The server: job API, FC key pool, worker websocket, Postgres, dashboard |
-| [`worker_shell/`](./worker_shell)       | The self-hosted worker: websocket, in-memory queue, Firecrawl compose   |
+| [`worker_shell/`](./worker_shell)       | The self-hosted worker: websocket, in-memory queue, provider compose (Firecrawl, Crawl4AI) |
 | [`docs/`](./docs)                       | Flow docs and the websocket protocol                                    |
 | [`website/`](./website)                 | Landing page and docs site: static HTML, published to GitHub Pages      |
 
@@ -60,6 +60,7 @@ This file is the starting point for any AI assistant working in this repository.
   - Reply shape, status values, and error statuses.
   - Firecrawl API reference: [docs.firecrawl.dev](https://docs.firecrawl.dev/api-reference/introduction).
   - Add what self-hosted cannot run to `SELF_HOSTED_UNSUPPORTED` in `scraper_manager/.env.example`.
+- **Adding or changing a Crawl4AI feature**: check [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai) and its Docker API docs ([docs.crawl4ai.com/core/self-hosting](https://docs.crawl4ai.com/core/self-hosting/)).
 
 ## Keeping the Docs Current
 

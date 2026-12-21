@@ -10,16 +10,20 @@ Messages between `scraper_manager` and `worker_shell`.
 
 ## Version
 
-- Current: `3`.
+- Current: `4`.
 - v2 adds control requests and the `unsupported` reply.
 - v3 adds `map` jobs, with `map_rejected` and `map_result`.
+- v4 adds providers:
+  - `provider` on every job; `providers` in `hello`
+  - `providers` replaces `firecrawl` in control replies
+  - 1 `<provider>_api` check per provider replaces `firecrawl_api`
 
 ## Connection
 
 - The worker opens the websocket to the server; the server never dials the worker.
 - Handshake headers:
   - `Authorization: Bearer <worker API key>`
-  - `X-Protocol-Version: 3`
+  - `X-Protocol-Version: 4`
 - The server refuses a bad key with HTTP 401 on the handshake.
 - Frames are UTF-8 JSON text.
 - Keepalive uses websocket ping and pong frames, not JSON messages.
@@ -32,17 +36,26 @@ Messages between `scraper_manager` and `worker_shell`.
 - First message after each connect.
 
 ```json
-{"type": "hello", "version": 3, "worker_id": "home-pc", "queue_capacity": 4, "concurrency": 4, "queued": 0}
+{"type": "hello", "version": 4, "worker_id": "home-pc", "queue_capacity": 4, "concurrency": 4, "queued": 0, "providers": ["firecrawl", "crawl4ai"]}
 ```
 
 - `queue_capacity`: max jobs waiting in the worker queue.
-- `concurrency`: jobs the worker runs on Firecrawl at once.
+- `concurrency`: jobs the worker runs at once, over every provider.
+- `providers`: the providers this worker runs, from its `PROVIDERS` setting.
 - `queued`: jobs waiting or running at connect time.
 - These counts cover `fetch` and `map` jobs together.
+
+## Providers
+
+- A provider is the scraper a job runs on.
+  - `firecrawl`: self-hosted Firecrawl; runs `fetch` and `map`.
+  - `crawl4ai`: Crawl4AI server, image `unclecode/crawl4ai`; runs `fetch` only.
+- The server sends a job only to a worker whose `hello` lists its provider.
 
 ## Jobs
 
 - `fetch` and `map` are jobs; both go into 1 worker queue.
+- Every job carries `provider`; `options` is that provider's request body.
 - They share `queue_capacity`, `concurrency`, and the `job_id` duplicate check.
 - A `job_id` is unique across `fetch` and `map`.
 - Each accepted job gets 1 `<type>_result`; a refused job gets `<type>_rejected`.
@@ -52,25 +65,32 @@ Messages between `scraper_manager` and `worker_shell`.
 - Asks the worker to scrape 1 URL.
 
 ```json
-{"type": "fetch", "version": 3, "job_id": "a1b2", "url": "https://example.com", "options": {"formats": ["markdown"]}}
+{"type": "fetch", "version": 4, "provider": "firecrawl", "job_id": "a1b2", "url": "https://example.com", "options": {"formats": ["markdown"]}}
+```
+
+```json
+{"type": "fetch", "version": 4, "provider": "crawl4ai", "job_id": "a1b3", "url": "https://example.com", "options": {"crawler_config": {"type": "CrawlerRunConfig", "params": {"cache_mode": "bypass"}}}}
 ```
 
 - `job_id`: non-empty string, unique per job.
-- `options`: optional object; the worker sends it as the Firecrawl scrape body.
-- The worker overwrites `options.url` with `url`.
+- `provider`: `firecrawl` or `crawl4ai`; required.
+- `options`: optional object; the worker sends it as the provider request body.
+  - `firecrawl`: the `/v2/scrape` body; the worker overwrites `options.url` with `url`.
+  - `crawl4ai`: the `POST /crawl` body; the worker sets `options.urls` to `[url]`.
 
 ### `fetch_rejected` (worker to server)
 
 - The worker does not queue the job.
 
 ```json
-{"type": "fetch_rejected", "version": 3, "job_id": "a1b2", "reason": "queue_full", "detail": ""}
+{"type": "fetch_rejected", "version": 4, "job_id": "a1b2", "reason": "queue_full", "detail": ""}
 ```
 
 - `reason` values:
   - `queue_full`: the queue holds `queue_capacity` jobs.
   - `duplicate`: a job with this `job_id` is queued or running.
   - `invalid`: bad fields or unsupported `version`; `detail` says why.
+    - Also: `provider` missing, not in this worker's `providers`, or not running this job type.
 - `job_id` is `null` when the message had no usable `job_id`.
 
 ### `fetch_result` (worker to server)
@@ -78,21 +98,25 @@ Messages between `scraper_manager` and `worker_shell`.
 - Sent once per accepted job.
 
 ```json
-{"type": "fetch_result", "version": 3, "job_id": "a1b2", "success": true, "status_code": 200, "data": {"markdown": "..."}, "error": null, "duration_ms": 1830}
+{"type": "fetch_result", "version": 4, "job_id": "a1b2", "success": true, "status_code": 200, "data": {"markdown": "..."}, "error": null, "duration_ms": 1830}
 ```
 
-- `data`: the `data` field of the Firecrawl response; `null` on failure.
-- `status_code`: Firecrawl HTTP status; `null` when Firecrawl was unreachable.
-- `error`: Firecrawl error text or the transport error; `null` on success.
+- `data`: `null` on failure; on success:
+  - `firecrawl`: the `data` field of the Firecrawl response
+  - `crawl4ai`: the first entry of `results` from `POST /crawl`, unchanged
+- `status_code`: provider API HTTP status; `null` when the API was unreachable.
+- `error`: `null` on success; else the provider error text or the transport error.
+  - `crawl4ai`: a result with `success: false` gives its `error_message`; a 4xx gives `detail`.
 - A result produced while disconnected goes out after the next `hello`.
 - The server dedupes results by `job_id`.
 
 ### `map` (server to worker)
 
 - Asks the worker for the URLs of 1 site, through Firecrawl map.
+- `provider` is always `firecrawl`; Crawl4AI has no map.
 
 ```json
-{"type": "map", "version": 3, "job_id": "c3d4", "url": "https://example.com", "options": {"search": "pricing", "limit": 100, "sitemap": "include", "includeSubdomains": false}}
+{"type": "map", "version": 4, "provider": "firecrawl", "job_id": "c3d4", "url": "https://example.com", "options": {"search": "pricing", "limit": 100, "sitemap": "include", "includeSubdomains": false}}
 ```
 
 - `job_id`: non-empty string, unique per job.
@@ -105,7 +129,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - The worker does not queue the job; fields and `reason` values match `fetch_rejected`.
 
 ```json
-{"type": "map_rejected", "version": 3, "job_id": "c3d4", "reason": "duplicate", "detail": ""}
+{"type": "map_rejected", "version": 4, "job_id": "c3d4", "reason": "duplicate", "detail": ""}
 ```
 
 ### `map_result` (worker to server)
@@ -113,7 +137,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Sent once per accepted `map` job.
 
 ```json
-{"type": "map_result", "version": 3, "job_id": "c3d4", "success": true, "status_code": 200, "data": {"links": [{"url": "https://example.com/pricing", "title": "Pricing", "description": "Plans and prices"}]}, "error": null, "duration_ms": 2410}
+{"type": "map_result", "version": 4, "job_id": "c3d4", "success": true, "status_code": 200, "data": {"links": [{"url": "https://example.com/pricing", "title": "Pricing", "description": "Plans and prices"}]}, "error": null, "duration_ms": 2410}
 ```
 
 - `data.links`: the `links` field of the Firecrawl response; each link has `url` and optional `title` and `description`.
@@ -133,7 +157,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Every `<type>_result` carries these fields:
 
 ```json
-{"type": "docker_up_result", "version": 3, "request_id": "r1", "success": true, "reason": null, "error": null, "duration_ms": 41200}
+{"type": "docker_up_result", "version": 4, "request_id": "r1", "success": true, "reason": null, "error": null, "duration_ms": 41200}
 ```
 
 - `success`: `true` when the request finished.
@@ -141,14 +165,14 @@ Messages between `scraper_manager` and `worker_shell`.
   - `invalid`: bad fields or unsupported `version`; `error` says why.
   - `busy`: another `docker_up`, `docker_down`, or `docker_restart` runs.
   - `failed`: a docker command failed; `error` holds its output.
-  - `timeout`: the Firecrawl API did not answer within `timeout_seconds`.
+  - `timeout`: a provider API did not answer within `timeout_seconds`.
 - `error`: text for the failure; `null` on success.
 - `duration_ms`: time from receipt to reply.
-- Type-specific fields follow; a failed `docker_*` request still carries `docker` and `firecrawl` when the worker can read them.
+- Type-specific fields follow; a failed `docker_*` request still carries `docker` and `providers` when the worker can read them.
 
 ### Shared Objects
 
-- `docker`: state of the Firecrawl compose stack.
+- `docker`: state of the provider compose stack; only the enabled providers' services.
 
 ```json
 {"overall": "running", "error": "", "containers": [{"service": "api", "name": "worker_shell-api-1", "state": "running", "health": "", "status": "Up 5 minutes", "image": "ghcr.io/firecrawl/firecrawl:latest", "ok": true}]}
@@ -160,23 +184,25 @@ Messages between `scraper_manager` and `worker_shell`.
   - `state`: Docker state, e.g. `running`, `exited`; `missing` when no container exists.
   - `health`: `healthy`, `unhealthy`, `starting`, or empty without a healthcheck.
   - `ok`: `state` is `running` and `health` is empty or `healthy`.
-- `firecrawl`: the local Firecrawl API.
+- `providers`: each enabled provider API, keyed by provider name.
 
 ```json
-{"url": "http://localhost:3002", "api_up": true}
+{"firecrawl": {"url": "http://localhost:3002", "api_up": true, "latency_ms": 12}, "crawl4ai": {"url": "http://localhost:11235", "api_up": true, "latency_ms": 8}}
 ```
 
 - `api_up`: the API answered an HTTP request within 3 seconds.
+  - `firecrawl`: `GET` on the API root; `crawl4ai`: `GET /health`.
+- `latency_ms`: answer time; `null` when the API is down.
 
 ### `worker_status` (server to worker)
 
 - Runs every health check and returns the full worker state.
 
 ```json
-{"type": "worker_status", "version": 3, "request_id": "r1", "scrape_test": false, "scrape_url": "https://example.com"}
+{"type": "worker_status", "version": 4, "request_id": "r1", "scrape_test": false, "scrape_url": "https://example.com"}
 ```
 
-- `scrape_test`: optional; `true` scrapes `scrape_url` through local Firecrawl. Default `false`.
+- `scrape_test`: optional; `true` scrapes `scrape_url` on every enabled provider. Default `false`.
 - `scrape_url`: optional; `http` or `https` URL. Default `https://example.com`.
 - Reply `worker_status_result` adds:
 
@@ -189,22 +215,26 @@ Messages between `scraper_manager` and `worker_shell`.
   "service": {"active": "active", "enabled": "enabled", "under_systemd": true, "in_container": false, "restart_on_exit": true},
   "queue": {"capacity": 4, "concurrency": 4, "queued": 2, "running": 4, "outbox": 0},
   "jobs": {"ok": 120, "failed": 3, "last_job_at": 1764833500.1, "last_job_error": null},
-  "config": {"missing": [], "pending_restart": [], "firecrawl_tag": "2.11.895"},
+  "config": {"missing": [], "pending_restart": [], "providers": ["firecrawl", "crawl4ai"], "tags": {"firecrawl": "2.11.895", "crawl4ai": "0.9.6"}},
   "system": {"hostname": "home-pc", "os": "Linux-6.8.0-x86_64", "python": "3.12.3", "cpu_count": 8, "load_avg": [0.5, 0.4, 0.3], "memory_total_mb": 15691, "memory_available_mb": 9155, "disk_total_gb": 501.9, "disk_free_gb": 46.3},
   "docker_engine": {"available": true, "server_version": "27.3.1", "compose_version": "2.29.7", "error": ""},
   "docker": {"overall": "running", "error": "", "containers": []},
   "docker_busy": null,
-  "firecrawl": {"url": "http://localhost:3002", "api_up": true, "latency_ms": 12, "tag": "2.11.895", "scrape_test": null}
+  "providers": {
+    "firecrawl": {"url": "http://localhost:3002", "api_up": true, "latency_ms": 12, "tag": "2.11.895", "scrape_test": null},
+    "crawl4ai": {"url": "http://localhost:11235", "api_up": true, "latency_ms": 8, "tag": "0.9.6", "scrape_test": null}
+  }
 }
 ```
 
 - `healthy`: every check is `ok`.
 - `checks`: 1 entry per check, in this order:
   - `config`: `WORKER_API_KEY` is set, in `.env` or as an env var; `SERVER_WS_URL` defaults to `ws://127.0.0.1:8060/ws/worker`.
+    - With `crawl4ai` enabled, `CRAWL4AI_API_TOKEN` is set too.
   - `config_applied`: `.env` with env vars on top matches the settings the worker loaded.
   - `docker`: Docker engine and Compose v2 answer.
-  - `containers`: every Firecrawl container is `ok`.
-  - `firecrawl_api`: the Firecrawl API answers.
+  - `containers`: every container of the enabled providers is `ok`.
+  - `<provider>_api`: 1 per enabled provider, such as `firecrawl_api` and `crawl4ai_api`; the API answers.
   - `disk`: at least 5 GB free on the worker disk.
   - `memory`: at least 10% memory available.
   - `queue`: the queue has a free slot.
@@ -215,63 +245,64 @@ Messages between `scraper_manager` and `worker_shell`.
 - `service.restart_on_exit`: `true` when systemd or the container restart policy starts the worker after exit; `worker_restart` needs it.
 - `jobs`: counts since the worker process started; `last_job_error` is the error of the last job, `null` on success.
 - `config.pending_restart`: `.env` keys changed since the worker started.
+- `config.providers`: the enabled providers; `config.tags`: each provider's image tag.
 - `docker_busy`: the running `docker_*` action, or `null`.
-- `firecrawl.latency_ms`: API answer time; `null` when the API is down.
-- `firecrawl.scrape_test`: `null`, or `{"url", "success", "status_code", "error", "duration_ms"}`.
+- `providers.<name>.scrape_test`: `null`, or `{"url", "success", "status_code", "error", "duration_ms"}`.
 
 ### `docker_status` (server to worker)
 
 ```json
-{"type": "docker_status", "version": 3, "request_id": "r2"}
+{"type": "docker_status", "version": 4, "request_id": "r2"}
 ```
 
-- Reply `docker_status_result` adds `docker` and `firecrawl`.
+- Reply `docker_status_result` adds `docker` and `providers`.
 
 ### `docker_up` (server to worker)
 
-- Runs `docker compose up -d`.
+- Runs `docker compose up -d` with 1 `--profile` per enabled provider.
 
 ```json
-{"type": "docker_up", "version": 3, "request_id": "r3", "pull": false, "wait": true, "timeout_seconds": 120}
+{"type": "docker_up", "version": 4, "request_id": "r3", "pull": false, "wait": true, "timeout_seconds": 120}
 ```
 
 - `pull`: optional; `true` runs `docker compose pull` first. Default `false`.
-- `wait`: optional; `true` waits until the Firecrawl API answers. Default `true`.
+- `wait`: optional; `true` waits until every enabled provider API answers. Default `true`.
 - `timeout_seconds`: optional; max wait, in `(0, 900]`. Default `120`.
-- Reply `docker_up_result` adds `docker` and `firecrawl`.
+- Reply `docker_up_result` adds `docker` and `providers`.
 
 ### `docker_down` (server to worker)
 
-- Runs `docker compose down`.
+- Runs `docker compose down` with every provider profile, enabled or not.
 
 ```json
-{"type": "docker_down", "version": 3, "request_id": "r4"}
+{"type": "docker_down", "version": 4, "request_id": "r4"}
 ```
 
-- Reply `docker_down_result` adds `docker` and `firecrawl`.
-- Queued and running `fetch` jobs fail until the next `docker_up`.
-- The server stops sending `fetch` to the worker until then.
+- Reply `docker_down_result` adds `docker` and `providers`.
+- Queued and running jobs fail until the next `docker_up`.
+- The server stops sending jobs to the worker until then.
 
 ### `docker_restart` (server to worker)
 
 - Runs `docker compose down`, then `docker compose up -d`.
 
 ```json
-{"type": "docker_restart", "version": 3, "request_id": "r5", "wait": true, "timeout_seconds": 120}
+{"type": "docker_restart", "version": 4, "request_id": "r5", "wait": true, "timeout_seconds": 120}
 ```
 
 - `wait`, `timeout_seconds`: as in `docker_up`.
-- Reply `docker_restart_result` adds `docker` and `firecrawl`.
+- Reply `docker_restart_result` adds `docker` and `providers`.
 
 ### `docker_logs` (server to worker)
 
 - Reads the last log lines of 1 compose service.
 
 ```json
-{"type": "docker_logs", "version": 3, "request_id": "r6", "service": "api", "tail": 100}
+{"type": "docker_logs", "version": 4, "request_id": "r6", "service": "api", "tail": 100}
 ```
 
-- `service`: optional; a compose service name. Default `api`.
+- `service`: optional; a compose service name of an enabled provider. Default `api`.
+  - Firecrawl API: `api`; Crawl4AI: `crawl4ai`.
 - `tail`: optional; lines to return, in `[1, 2000]`. Default `100`.
 - Reply `docker_logs_result` adds:
 
@@ -286,7 +317,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Reads `worker_shell/.env`, with env vars on top for its keys and the `.env.example` keys.
 
 ```json
-{"type": "config_get", "version": 3, "request_id": "r7"}
+{"type": "config_get", "version": 4, "request_id": "r7"}
 ```
 
 - Reply `config_get_result` adds:
@@ -304,7 +335,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Writes settings to `worker_shell/.env`.
 
 ```json
-{"type": "config_set", "version": 3, "request_id": "r8", "settings": {"concurrency": 8, "firecrawl_tag": "2.11.895"}, "restart": true}
+{"type": "config_set", "version": 4, "request_id": "r8", "settings": {"concurrency": 8, "firecrawl_tag": "2.11.895"}, "restart": true}
 ```
 
 - `settings`: required, non-empty object.
@@ -318,11 +349,11 @@ Messages between `scraper_manager` and `worker_shell`.
 {"updated": {"QUEUE_CONCURRENCY": "8", "FIRECRAWL_TAG": "2.11.895"}, "pending_restart": ["FIRECRAWL_TAG", "QUEUE_CONCURRENCY"], "restarting": true, "restart_error": null}
 ```
 
-- `updated`: written keys, secrets masked; `firecrawl_port` also writes `FIRECRAWL_URL`.
+- `updated`: written keys, secrets masked; `firecrawl_port` also writes `FIRECRAWL_URL`, `crawl4ai_port` writes `CRAWL4AI_URL`.
 - `restarting`: `true` when the worker restarts after this reply.
 - `restart_error`: why `restart` did not run; the settings stay written.
 - New settings apply on the next worker start.
-- Firecrawl settings like `FIRECRAWL_TAG` apply on the next `docker_up`, `docker_restart`, or worker restart.
+- Provider settings like `PROVIDERS`, `FIRECRAWL_TAG`, or `CRAWL4AI_TAG` apply on the next `docker_up`, `docker_restart`, or worker restart.
 - A wrong `SERVER_WS_URL` or `WORKER_API_KEY` cuts the worker off after restart; fix it on the machine with `worker-shell set`.
 
 ### `worker_restart` (server to worker)
@@ -330,12 +361,12 @@ Messages between `scraper_manager` and `worker_shell`.
 - Restarts the worker process.
 
 ```json
-{"type": "worker_restart", "version": 3, "request_id": "r9"}
+{"type": "worker_restart", "version": 4, "request_id": "r9"}
 ```
 
 - Reply `worker_restart_result` adds `{"restarting": true}`.
 - The worker sends its outbox for up to 10 seconds, then exits; systemd or the container restart policy starts it again.
-- On start, systemd or the container entrypoint runs `docker compose up -d`; changed Firecrawl images and settings apply then.
+- On start, systemd or the container entrypoint runs `worker-shell docker up`; changed provider images and settings apply then.
 - Queued jobs are lost; the server resends them.
 - Fails with `reason` `failed` when `service.restart_on_exit` is `false`.
 - The worker reconnects and sends `hello`.
@@ -353,7 +384,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Reply to a message with an unknown `type`.
 
 ```json
-{"type": "unsupported", "version": 3, "message_type": "reboot", "request_id": "r10"}
+{"type": "unsupported", "version": 4, "message_type": "reboot", "request_id": "r10"}
 ```
 
 - `request_id`: copied from the message; `null` when it had none.

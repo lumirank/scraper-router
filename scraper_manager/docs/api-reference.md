@@ -23,12 +23,12 @@ Authentication:
 
 | Method | Path | Summary |
 |---|---|---|
-| `POST` | `/firecrawl/scrape` | [Scrape a page](#scrape-a-page) |
-| `POST` | `/firecrawl/map` | [List a site's URLs](#list-a-sites-urls) |
-| `POST` | `/firecrawl/search` | [Search the web](#search-the-web) |
-| `POST` | `/firecrawl/crawl` | [Start a crawl](#start-a-crawl) |
-| `GET` | `/firecrawl/crawl/{job_id}` | [Get a crawl's status](#get-a-crawls-status) |
-| `DELETE` | `/firecrawl/crawl/{job_id}` | [Cancel a crawl](#cancel-a-crawl) |
+| `POST` | `/scrape` | [Scrape a page](#scrape-a-page) |
+| `POST` | `/map` | [List a site's URLs](#list-a-sites-urls) |
+| `POST` | `/search` | [Search the web](#search-the-web) |
+| `POST` | `/crawl` | [Start a crawl](#start-a-crawl) |
+| `GET` | `/crawl/{job_id}` | [Get a crawl's status](#get-a-crawls-status) |
+| `DELETE` | `/crawl/{job_id}` | [Cancel a crawl](#cancel-a-crawl) |
 | `GET` | `/client/me` | [Check a client key](#check-a-client-key) |
 | `POST` | `/auth/login` | [Sign in](#sign-in) |
 | `POST` | `/auth/logout` | [Sign out](#sign-out) |
@@ -42,8 +42,8 @@ Authentication:
 | `POST` | `/admin/firecrawl-keys/check-credits` | [Check Firecrawl credits](#check-firecrawl-credits) |
 | `GET` | `/admin/firecrawl-keys/{key_id}/key` | [Show a Firecrawl key](#show-a-firecrawl-key) |
 | `PATCH` | `/admin/firecrawl-keys/{key_id}` | [Enable or disable a Firecrawl key](#enable-or-disable-a-firecrawl-key) |
-| `GET` | `/admin/firecrawl-calls` | [List calls](#list-calls) |
-| `GET` | `/admin/firecrawl-calls/{call_id}` | [Get a call](#get-a-call) |
+| `GET` | `/admin/calls` | [List calls](#list-calls) |
+| `GET` | `/admin/calls/{call_id}` | [Get a call](#get-a-call) |
 | `GET` | `/admin/stats` | [Get call stats](#get-call-stats) |
 | `GET` | `/admin/call-counts` | [Count calls by status](#count-calls-by-status) |
 | `GET` | `/admin/workers` | [List workers](#list-workers) |
@@ -56,13 +56,13 @@ Authentication:
 
 ## Scrape
 
-Scrape 1 page. The Firecrawl routes take a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 
 ### Scrape a page
 
-`POST /firecrawl/scrape`
+`POST /scrape`
 
-The self-hosted Firecrawl runs it first, unless a format is in `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default. A self-hosted error, or a reply missing a requested format, falls back to the Firecrawl API, where a pool key out of credits (402) or rate limited (429) moves the call to the next key.
+`provider` picks the scraper. `firecrawl`: workers first, then the self-hosted Firecrawl unless a format is in `SELF_HOSTED_UNSUPPORTED`, then the Firecrawl API, where a pool key out of credits (402) or rate limited (429) moves the call to the next key. `crawl4ai`: workers that run Crawl4AI only, with no fallback; 503 `no_provider_worker` when none is connected.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -70,6 +70,7 @@ The self-hosted Firecrawl runs it first, unless a format is in `SELF_HOSTED_UNSU
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of one of `markdown`, `html`, `raw_html`, `links`, `screenshot`, `json` | no | `["markdown"]` | What to return per page. `json` needs `json_schema` or `json_prompt`. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -83,6 +84,7 @@ The self-hosted Firecrawl runs it first, unless a format is in `SELF_HOSTED_UNSU
 
 ```json
 {
+  "provider": "firecrawl",
   "url": "https://example.com",
   "formats": [
     "markdown"
@@ -95,14 +97,14 @@ The self-hosted Firecrawl runs it first, unless a format is in `SELF_HOSTED_UNSU
 | Status | Body | Description |
 |---|---|---|
 | `200` | [ScrapeResult](#scraperesult) | Success. |
-| `400` | [ErrorReply](#errorreply) | `firecrawl_rejected`: Firecrawl refused a value in the request. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `firecrawl_timeout`: Firecrawl took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ## Map
 
@@ -110,9 +112,9 @@ List the URLs of a site without scraping them.
 
 ### List a site's URLs
 
-`POST /firecrawl/map`
+`POST /map`
 
-Reads the sitemap and links of a site without scraping each page. Runs on the self-hosted Firecrawl first, with the same fallback as scrape.
+Reads the sitemap and links of a site without scraping each page. `firecrawl` only; runs on workers and the self-hosted Firecrawl first, with the same fallback as scrape.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -120,6 +122,7 @@ Reads the sitemap and links of a site without scraping each page. Runs on the se
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. |
 | `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
@@ -130,6 +133,7 @@ Reads the sitemap and links of a site without scraping each page. Runs on the se
 
 ```json
 {
+  "provider": "firecrawl",
   "url": "https://example.com"
 }
 ```
@@ -139,14 +143,14 @@ Reads the sitemap and links of a site without scraping each page. Runs on the se
 | Status | Body | Description |
 |---|---|---|
 | `200` | [MapResult](#mapresult) | Success. |
-| `400` | [ErrorReply](#errorreply) | `firecrawl_rejected`: Firecrawl refused a value in the request. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `firecrawl_timeout`: Firecrawl took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ## Search
 
@@ -154,9 +158,9 @@ Search the web, and scrape the results when asked.
 
 ### Search the web
 
-`POST /firecrawl/search`
+`POST /search`
 
-Returns web, news, or image results, and with `formats` scrapes each web and news result. Runs on the Firecrawl API while `search` is in `SELF_HOSTED_UNSUPPORTED`, as it is by default.
+Returns web, news, or image results, and with `formats` scrapes each web and news result. `firecrawl` only; runs on the Firecrawl API while `search` is in `SELF_HOSTED_UNSUPPORTED`, as it is by default.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -164,6 +168,7 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of one of `web`, `news`, `images` | no | `["web"]` | Which results: `web`, `news`, `images`. |
@@ -178,6 +183,7 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 
 ```json
 {
+  "provider": "firecrawl",
   "query": "firecrawl self hosting"
 }
 ```
@@ -187,14 +193,14 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 | Status | Body | Description |
 |---|---|---|
 | `200` | [SearchResult](#searchresult) | Success. |
-| `400` | [ErrorReply](#errorreply) | `firecrawl_rejected`: Firecrawl refused a value in the request. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `firecrawl_timeout`: Firecrawl took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ## Crawl
 
@@ -202,9 +208,9 @@ Crawl a site in the background: start it, poll it, cancel it.
 
 ### Start a crawl
 
-`POST /firecrawl/crawl`
+`POST /crawl`
 
-Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET /firecrawl/crawl/{job_id}` for progress and pages. The self-hosted Firecrawl runs it first, with the same fallback as scrape; every poll goes to whichever Firecrawl started it.
+Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET /crawl/{job_id}` for progress and pages. `firecrawl` only; the self-hosted Firecrawl runs it first, with the same fallback as scrape; every poll goes to whichever Firecrawl started it.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -212,6 +218,7 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of one of `markdown`, `html`, `raw_html`, `links`, `screenshot`, `json` | no | `["markdown"]` | What to return per page. `json` needs `json_schema` or `json_prompt`. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -234,6 +241,7 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 
 ```json
 {
+  "provider": "firecrawl",
   "url": "https://example.com",
   "formats": [
     "markdown"
@@ -246,18 +254,18 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 | Status | Body | Description |
 |---|---|---|
 | `200` | [CrawlStarted](#crawlstarted) | Success. |
-| `400` | [ErrorReply](#errorreply) | `firecrawl_rejected`: Firecrawl refused a value in the request. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `firecrawl_timeout`: Firecrawl took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ### Get a crawl's status
 
-`GET /firecrawl/crawl/{job_id}`
+`GET /crawl/{job_id}`
 
 Progress and the pages read so far, up to about 10 MB per reply. While `next_skip` is set, poll again with it as `skip` for the next pages. Each poll saves the crawl's last status.
 
@@ -285,12 +293,12 @@ Progress and the pages read so far, up to about 10 MB per reply. While `next_ski
 | `404` | [ErrorReply](#errorreply) | `job_not_found`: no crawl with this id for this client key. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
-| `504` | [ErrorReply](#errorreply) | `firecrawl_timeout`: Firecrawl took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ### Cancel a crawl
 
-`DELETE /firecrawl/crawl/{job_id}`
+`DELETE /crawl/{job_id}`
 
 Stops a running crawl on the Firecrawl that runs it. Pages read before the cancel stay readable through the status route.
 
@@ -311,7 +319,7 @@ Stops a running crawl on the Firecrawl that runs it. Pages read before the cance
 | `404` | [ErrorReply](#errorreply) | `job_not_found`: no crawl with this id for this client key. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `firecrawl_unreachable`: Firecrawl did not answer. `firecrawl_failed`: Firecrawl replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone. |
 
 ## Client
 
@@ -412,7 +420,7 @@ The server picks a random unique key and returns it in full.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `name` | string | yes |  | Any name, 1 to 100 characters, to tell keys apart. |
-| `kind` | one of `client`, `worker` | yes |  | `client` sends scrapes; `worker` is a self-hosted Firecrawl worker. |
+| `kind` | one of `client`, `worker` | yes |  | `client` sends scrapes; `worker` is a self-hosted scraper worker. |
 
 ```json
 {
@@ -637,11 +645,11 @@ The full key, sent with `Cache-Control: no-store`.
 
 ## Calls
 
-The log of proxied scrapes, with each request and response.
+The log of client requests, with each request and response.
 
 ### List calls
 
-`GET /admin/firecrawl-calls`
+`GET /admin/calls`
 
 1 page of the calls that match every filter given, without payloads, last updated first. A queued or running call gets an update at least every `CALL_UPDATE_SECONDS`, so it stays near the top. `total` counts every match.
 
@@ -656,6 +664,7 @@ The log of proxied scrapes, with each request and response.
 | `active` | boolean | `false` | Only queued and running calls, oldest first. |
 | `status` | array of one of `queued`, `running`, `completed`, `failed` or null |  | Only these statuses; repeat it for several. |
 | `operation` | one of `scrape`, `search`, `map`, `crawl` or null |  | Only this operation. |
+| `provider` | one of `firecrawl`, `crawl4ai` or null |  | Only calls on this provider. |
 | `served_by` | one of `worker`, `self_hosted`, `firecrawl_api`, `none` or null |  | Only calls this server served; `none`: nobody replied. |
 | `client` | string or null |  | Client key name. |
 | `worker` | string or null |  | Worker name; matches every call the worker tried. |
@@ -667,13 +676,13 @@ The log of proxied scrapes, with each request and response.
 
 | Status | Body | Description |
 |---|---|---|
-| `200` | [FirecrawlCallPage](#firecrawlcallpage) | Success. |
+| `200` | [CallPage](#callpage) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
 ### Get a call
 
-`GET /admin/firecrawl-calls/{call_id}`
+`GET /admin/calls/{call_id}`
 
 1 call with its request body and full response. Both are null once `RESPONSE_RETENTION_DAYS` passes; 0 keeps them.
 
@@ -689,7 +698,7 @@ The log of proxied scrapes, with each request and response.
 
 | Status | Body | Description |
 |---|---|---|
-| `200` | [FirecrawlCallDetail](#firecrawlcalldetail) | Success. |
+| `200` | [CallDetail](#calldetail) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
@@ -911,7 +920,7 @@ A new access key; the server picks the key itself.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `name` | string | yes |  | Any name, 1 to 100 characters, to tell keys apart. |
-| `kind` | one of `client`, `worker` | yes |  | `client` sends scrapes; `worker` is a self-hosted Firecrawl worker. |
+| `kind` | one of `client`, `worker` | yes |  | `client` sends scrapes; `worker` is a self-hosted scraper worker. |
 
 ### ApiKeyCreated
 
@@ -962,6 +971,87 @@ Calls by status, per client key, per server, and per pool key.
 | `servers` | array of [ServerCallCounts](#servercallcounts) | yes |  | Workers by name, then self-hosted, the Firecrawl API, waiting, none. |
 | `firecrawl_keys` | array of [FirecrawlKeyCallCounts](#firecrawlkeycallcounts) | yes |  | Pool keys with calls, by name. |
 
+### CallDetail
+
+1 request with its request body and reply.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | integer | yes |  | The call's id; also the `job_id` its workers get. |
+| `status` | one of `queued`, `running`, `completed`, `failed` | yes |  | `queued`: waits for a free worker. `running`: on a worker, the self-hosted Firecrawl, or the key pool. `completed`: replied below 400. `failed`: replied 400 or above, or the server stopped first. |
+| `stage` | string or null | yes |  | Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`. |
+| `operation` | string | yes |  | `scrape`, `search`, `map`, or `crawl`. |
+| `provider` | string | yes |  | The scraper it runs on: `firecrawl` or `crawl4ai`. |
+| `client` | string | yes |  | Name of the client access key that sent it. |
+| `client_key` | string | yes |  | First 10 characters of that key. |
+| `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
+| `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
+| `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
+| `attempts` | integer | yes |  | Pool keys tried. |
+| `served_by` | string or null | yes |  | `worker`, `self_hosted`, or `firecrawl_api`; null when none replied. |
+| `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
+| `worker_error` | string or null | yes |  | Errors of the workers that failed it, in order; null when none failed. |
+| `worker_attempts` | array of [WorkerAttemptOut](#workerattemptout) | yes |  | Every worker tried, in order; empty for calls logged before it was stored. |
+| `failed_workers` | array of string | yes |  | Names of the workers that failed it, in order. |
+| `queued_ms` | integer | yes |  | Total wait in the worker queue so far. |
+| `retries` | integer | yes |  | Tries after the first so far: workers, self-hosted, and pool keys. |
+| `self_hosted_error` | string or null | yes |  | Why the self-hosted Firecrawl failed, when the call fell back to the pool. |
+| `status_code` | integer or null | yes |  | The status the client got; null until it ends. |
+| `duration_ms` | integer or null | yes |  | Time from request to reply; null until it ends. |
+| `elapsed_seconds` | integer | yes |  | Seconds since the request came in, up to its end. |
+| `error` | string or null | yes |  | Error text when the status was 400 or above. |
+| `started_at` | string (date-time) | yes |  | When the request came in. |
+| `finished_at` | string (date-time) or null | yes |  | When the reply went out; null until it ends. |
+| `updated_at` | string (date-time) | yes |  | Last write of the row; an unfinished call gets one at least every `CALL_UPDATE_SECONDS`. |
+| `created_at` | string (date-time) | yes |  | When the call log row was written. |
+| `request` | object or null | yes |  | The body the client sent; null once retention deleted it. |
+| `response` | any | yes |  | The body the client got; null while the call runs, once retention deleted it, or when it was empty. |
+
+### CallOut
+
+1 request a client sent, without its payload.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | integer | yes |  | The call's id; also the `job_id` its workers get. |
+| `status` | one of `queued`, `running`, `completed`, `failed` | yes |  | `queued`: waits for a free worker. `running`: on a worker, the self-hosted Firecrawl, or the key pool. `completed`: replied below 400. `failed`: replied 400 or above, or the server stopped first. |
+| `stage` | string or null | yes |  | Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`. |
+| `operation` | string | yes |  | `scrape`, `search`, `map`, or `crawl`. |
+| `provider` | string | yes |  | The scraper it runs on: `firecrawl` or `crawl4ai`. |
+| `client` | string | yes |  | Name of the client access key that sent it. |
+| `client_key` | string | yes |  | First 10 characters of that key. |
+| `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
+| `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
+| `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
+| `attempts` | integer | yes |  | Pool keys tried. |
+| `served_by` | string or null | yes |  | `worker`, `self_hosted`, or `firecrawl_api`; null when none replied. |
+| `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
+| `worker_error` | string or null | yes |  | Errors of the workers that failed it, in order; null when none failed. |
+| `worker_attempts` | array of [WorkerAttemptOut](#workerattemptout) | yes |  | Every worker tried, in order; empty for calls logged before it was stored. |
+| `failed_workers` | array of string | yes |  | Names of the workers that failed it, in order. |
+| `queued_ms` | integer | yes |  | Total wait in the worker queue so far. |
+| `retries` | integer | yes |  | Tries after the first so far: workers, self-hosted, and pool keys. |
+| `self_hosted_error` | string or null | yes |  | Why the self-hosted Firecrawl failed, when the call fell back to the pool. |
+| `status_code` | integer or null | yes |  | The status the client got; null until it ends. |
+| `duration_ms` | integer or null | yes |  | Time from request to reply; null until it ends. |
+| `elapsed_seconds` | integer | yes |  | Seconds since the request came in, up to its end. |
+| `error` | string or null | yes |  | Error text when the status was 400 or above. |
+| `started_at` | string (date-time) | yes |  | When the request came in. |
+| `finished_at` | string (date-time) or null | yes |  | When the reply went out; null until it ends. |
+| `updated_at` | string (date-time) | yes |  | Last write of the row; an unfinished call gets one at least every `CALL_UPDATE_SECONDS`. |
+| `created_at` | string (date-time) | yes |  | When the call log row was written. |
+
+### CallPage
+
+1 page of the calls that match the filters.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `total` | integer | yes |  | Calls that match the filters, on every page. |
+| `offset` | integer | yes |  | Matching calls skipped before this page. |
+| `limit` | integer | yes |  | Most calls on this page. |
+| `calls` | array of [CallOut](#callout) | yes |  | This page's calls, last updated first. |
+
 ### ClientCallCounts
 
 Calls of 1 client key.
@@ -1001,7 +1091,7 @@ A crawl job and its status.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `job_id` | string (uuid) | yes |  | Poll `GET /firecrawl/crawl/{job_id}` with it. |
+| `job_id` | string (uuid) | yes |  | Poll `GET /crawl/{job_id}` with it. |
 | `status` | string | yes |  | `scraping` at the start; `cancelled` after a cancel. |
 
 ### CrawlRequest
@@ -1010,6 +1100,7 @@ A site to crawl and what to read from each page.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of one of `markdown`, `html`, `raw_html`, `links`, `screenshot`, `json` | no | `["markdown"]` | What to return per page. `json` needs `json_schema` or `json_prompt`. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -1038,6 +1129,7 @@ A crawl that started; poll its job id.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
+| `provider` | one of `firecrawl`, `crawl4ai` | yes |  | Always `firecrawl`. |
 | `served_by` | one of `self_hosted`, `firecrawl_api` | yes |  | `self_hosted` or `firecrawl_api`; every poll goes to the same one. |
 | `data` | [CrawlJob](#crawljob) | yes |  | The job to poll. |
 
@@ -1077,92 +1169,13 @@ What went wrong.
 
 ### ErrorReply
 
-A failed Firecrawl request.
+A failed request.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `success` | boolean | no | `false` | Always false. |
 | `call_id` | integer or null | yes |  | The call log id; null for a bad client key, a crawl poll, or a failed log write. |
 | `error` | [ErrorDetail](#errordetail) | yes |  |  |
-
-### FirecrawlCallDetail
-
-1 Firecrawl request with its request body and reply.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | integer | yes |  | The call's id; also the `job_id` its workers get. |
-| `status` | one of `queued`, `running`, `completed`, `failed` | yes |  | `queued`: waits for a free worker. `running`: on a worker, the self-hosted Firecrawl, or the key pool. `completed`: replied below 400. `failed`: replied 400 or above, or the server stopped first. |
-| `stage` | string or null | yes |  | Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`. |
-| `operation` | string | yes |  | `scrape`, `search`, `map`, or `crawl`. |
-| `client` | string | yes |  | Name of the client access key that sent it. |
-| `client_key` | string | yes |  | First 10 characters of that key. |
-| `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
-| `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
-| `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
-| `attempts` | integer | yes |  | Pool keys tried. |
-| `served_by` | string or null | yes |  | `worker`, `self_hosted`, or `firecrawl_api`; null when none replied. |
-| `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
-| `worker_error` | string or null | yes |  | Errors of the workers that failed it, in order; null when none failed. |
-| `worker_attempts` | array of [WorkerAttemptOut](#workerattemptout) | yes |  | Every worker tried, in order; empty for calls logged before it was stored. |
-| `failed_workers` | array of string | yes |  | Names of the workers that failed it, in order. |
-| `queued_ms` | integer | yes |  | Total wait in the worker queue so far. |
-| `retries` | integer | yes |  | Tries after the first so far: workers, self-hosted, and pool keys. |
-| `self_hosted_error` | string or null | yes |  | Why the self-hosted Firecrawl failed, when the call fell back to the pool. |
-| `status_code` | integer or null | yes |  | The status the client got; null until it ends. |
-| `duration_ms` | integer or null | yes |  | Time from request to reply; null until it ends. |
-| `elapsed_seconds` | integer | yes |  | Seconds since the request came in, up to its end. |
-| `error` | string or null | yes |  | Error text when the status was 400 or above. |
-| `started_at` | string (date-time) | yes |  | When the request came in. |
-| `finished_at` | string (date-time) or null | yes |  | When the reply went out; null until it ends. |
-| `updated_at` | string (date-time) | yes |  | Last write of the row; an unfinished call gets one at least every `CALL_UPDATE_SECONDS`. |
-| `created_at` | string (date-time) | yes |  | When the call log row was written. |
-| `request` | object or null | yes |  | The body the client sent; null once retention deleted it. |
-| `response` | any | yes |  | The body the client got; null while the call runs, once retention deleted it, or when it was empty. |
-
-### FirecrawlCallOut
-
-1 Firecrawl request a client sent, without its payload.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | integer | yes |  | The call's id; also the `job_id` its workers get. |
-| `status` | one of `queued`, `running`, `completed`, `failed` | yes |  | `queued`: waits for a free worker. `running`: on a worker, the self-hosted Firecrawl, or the key pool. `completed`: replied below 400. `failed`: replied 400 or above, or the server stopped first. |
-| `stage` | string or null | yes |  | Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`. |
-| `operation` | string | yes |  | `scrape`, `search`, `map`, or `crawl`. |
-| `client` | string | yes |  | Name of the client access key that sent it. |
-| `client_key` | string | yes |  | First 10 characters of that key. |
-| `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
-| `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
-| `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
-| `attempts` | integer | yes |  | Pool keys tried. |
-| `served_by` | string or null | yes |  | `worker`, `self_hosted`, or `firecrawl_api`; null when none replied. |
-| `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
-| `worker_error` | string or null | yes |  | Errors of the workers that failed it, in order; null when none failed. |
-| `worker_attempts` | array of [WorkerAttemptOut](#workerattemptout) | yes |  | Every worker tried, in order; empty for calls logged before it was stored. |
-| `failed_workers` | array of string | yes |  | Names of the workers that failed it, in order. |
-| `queued_ms` | integer | yes |  | Total wait in the worker queue so far. |
-| `retries` | integer | yes |  | Tries after the first so far: workers, self-hosted, and pool keys. |
-| `self_hosted_error` | string or null | yes |  | Why the self-hosted Firecrawl failed, when the call fell back to the pool. |
-| `status_code` | integer or null | yes |  | The status the client got; null until it ends. |
-| `duration_ms` | integer or null | yes |  | Time from request to reply; null until it ends. |
-| `elapsed_seconds` | integer | yes |  | Seconds since the request came in, up to its end. |
-| `error` | string or null | yes |  | Error text when the status was 400 or above. |
-| `started_at` | string (date-time) | yes |  | When the request came in. |
-| `finished_at` | string (date-time) or null | yes |  | When the reply went out; null until it ends. |
-| `updated_at` | string (date-time) | yes |  | Last write of the row; an unfinished call gets one at least every `CALL_UPDATE_SECONDS`. |
-| `created_at` | string (date-time) | yes |  | When the call log row was written. |
-
-### FirecrawlCallPage
-
-1 page of the calls that match the filters.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `total` | integer | yes |  | Calls that match the filters, on every page. |
-| `offset` | integer | yes |  | Matching calls skipped before this page. |
-| `limit` | integer | yes |  | Most calls on this page. |
-| `calls` | array of [FirecrawlCallOut](#firecrawlcallout) | yes |  | This page's calls, last updated first. |
 
 ### FirecrawlKeyCallCounts
 
@@ -1292,6 +1305,7 @@ A site whose URLs to list; unknown fields get 422.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. |
 | `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
@@ -1308,7 +1322,8 @@ A finished map.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `served_by` | one of `worker`, `self_hosted`, `firecrawl_api` | yes |  | `worker`, `self_hosted`, or `firecrawl_api`. `worker` runs on the worker's Firecrawl: self-hosted, or the API with its own key. |
+| `provider` | one of `firecrawl`, `crawl4ai` | yes |  | Always `firecrawl`. |
+| `served_by` | one of `worker`, `self_hosted`, `firecrawl_api` | yes |  | `worker`, `self_hosted`, or `firecrawl_api`. |
 | `data` | [MapData](#mapdata) | yes |  |  |
 
 ### NewsResult
@@ -1358,8 +1373,11 @@ Facts about a scraped page.
 
 A page to scrape and what to return.
 
+`crawl4ai` runs on workers only; it takes every field except `headers` and format `json`.
+
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of one of `markdown`, `html`, `raw_html`, `links`, `screenshot`, `json` | no | `["markdown"]` | What to return per page. `json` needs `json_schema` or `json_prompt`. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -1379,7 +1397,8 @@ A finished scrape.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `served_by` | one of `worker`, `self_hosted`, `firecrawl_api` | yes |  | `worker`, `self_hosted`, or `firecrawl_api`. `worker` runs on the worker's Firecrawl: self-hosted, or the API with its own key. |
+| `provider` | one of `firecrawl`, `crawl4ai` | yes |  | The scraper that ran it: `firecrawl` or `crawl4ai`. |
+| `served_by` | one of `worker`, `self_hosted`, `firecrawl_api` | yes |  | `worker`, `self_hosted`, or `firecrawl_api`; `crawl4ai` is always `worker`. |
 | `data` | [Page](#page) | yes |  | The scraped page. |
 
 ### SearchData
@@ -1399,6 +1418,7 @@ A web search, with optional scraping of each result; unknown fields get 422.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | one of `firecrawl`, `crawl4ai` | no | `"firecrawl"` | The scraper to run on: `firecrawl` or `crawl4ai`. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of one of `web`, `news`, `images` | no | `["web"]` | Which results: `web`, `news`, `images`. |
@@ -1419,6 +1439,7 @@ A finished search.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
+| `provider` | one of `firecrawl`, `crawl4ai` | yes |  | Always `firecrawl`. |
 | `served_by` | one of `self_hosted`, `firecrawl_api` | yes |  | `self_hosted` or `firecrawl_api`. |
 | `data` | [SearchData](#searchdata) | yes |  | The results. |
 
@@ -1538,7 +1559,8 @@ A request running on a worker or waiting in the queue for one.
 |---|---|---|---|---|
 | `id` | string | yes |  | The job's id; the `job_id` its worker gets. |
 | `status` | one of `running`, `queued` | yes |  | `running` on a worker, or `queued` until a worker is free. |
-| `operation` | string | yes |  | The Firecrawl operation, such as `scrape`. |
+| `operation` | string | yes |  | The operation, such as `scrape`. |
+| `provider` | string | yes |  | The scraper it runs on: `firecrawl` or `crawl4ai`. |
 | `target` | string | yes |  | The URL, or the query of a search. |
 | `client` | string | yes |  | Name of the client key that sent it. |
 | `worker` | string or null | yes |  | The worker running it; null while queued. |
@@ -1568,19 +1590,21 @@ A self-hosted worker with its job counts.
 | `id` | string (uuid) | yes |  | The worker's id. |
 | `name` | string | yes |  | The `worker_id` the worker sends in hello. |
 | `key` | string | yes |  | Name of the worker access key it connects with. |
-| `status` | one of `ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline` | yes |  | `ready`: takes jobs. `busy`: every slot is in use. `cooldown`: sits out after too many failed jobs in a row. `unhealthy`: its latest heartbeat got no reply or found its Firecrawl API down. `disabled`: an admin turned it off. `offline`: not connected. |
+| `status` | one of `ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline` | yes |  | `ready`: takes jobs. `busy`: every slot is in use. `cooldown`: sits out after too many failed jobs in a row. `unhealthy`: its latest heartbeat got no reply or found every provider API down. `disabled`: an admin turned it off. `offline`: not connected. |
 | `enabled` | boolean | yes |  | False: the server sends it no jobs. |
 | `online` | boolean | yes |  | True while its websocket is open. |
 | `pending` | integer | yes |  | Jobs it runs now, including timed out ones it has not answered. |
 | `failures_in_row` | integer | yes |  | Failed jobs since its last success or cooldown. |
 | `cooldown_seconds` | integer | yes |  | Seconds left in its cooldown; 0 when none. |
-| `health_error` | string or null | yes |  | Why its latest heartbeat failed; null when healthy. |
+| `providers` | array of string | yes |  | Providers it runs, from its latest hello. |
+| `providers_down` | array of string | yes |  | Providers whose API its latest heartbeat found down; they get no new jobs. |
+| `health_error` | string or null | yes |  | Why its latest heartbeat failed, or which provider APIs are down; null when all is well. |
 | `checked_at` | string (date-time) or null | yes |  | When its latest heartbeat ended; null before the first one. |
-| `status_report` | object or null | yes |  | Its latest `worker_status_result`: checks, queue, Docker, Firecrawl, and system state. See docs/websocket_protocol.md. |
+| `status_report` | object or null | yes |  | Its latest `worker_status_result`: checks, queue, Docker, providers, and system state. See docs/websocket_protocol.md. |
 | `concurrency` | integer | yes |  | Jobs it runs at once, from the latest hello. |
-| `jobs_completed` | integer | yes |  | Scrapes it completed. |
-| `jobs_failed` | integer | yes |  | Scrapes that failed, timed out, or lost the connection. |
-| `jobs_rejected` | integer | yes |  | Scrapes it refused with `fetch_rejected`. |
+| `jobs_completed` | integer | yes |  | Jobs it completed. |
+| `jobs_failed` | integer | yes |  | Jobs that failed, timed out, or lost the connection. |
+| `jobs_rejected` | integer | yes |  | Jobs it refused with `fetch_rejected` or `map_rejected`. |
 | `last_error` | string or null | yes |  | The latest failure's text. |
 | `connected_at` | string (date-time) or null | yes |  | When its latest websocket opened. |
 | `last_seen_at` | string (date-time) or null | yes |  | When it last connected, disconnected, or finished a job. |

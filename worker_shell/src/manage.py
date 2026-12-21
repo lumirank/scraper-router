@@ -1,4 +1,4 @@
-"""`worker-shell` command: install, update, status, settings, Firecrawl, and the worker itself."""
+"""`worker-shell` command: install, update, status, settings, provider containers, the worker."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import httpx
 
-from worker_shell import containers, envfile, health, service
+from worker_shell import containers, envfile, health, providers, service
 from worker_shell.config import (
     DEFAULT_SERVER_WS_URL,
     ENV_EXAMPLE_FILE,
@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="worker-shell",
-        description="Self-hosted Firecrawl worker for scraper_manager.",
+        description="Self-hosted scraper worker for scraper_manager: Firecrawl and Crawl4AI.",
         epilog="Example: worker-shell install api_key=KEY server_address=https://host:20202",
     )
     sub = parser.add_subparsers(metavar="command")
@@ -55,19 +55,19 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.set_defaults(func=func)
         return cmd
 
-    cmd = add("install", cmd_install, "run install.sh: settings, Firecrawl, service, command")
+    cmd = add("install", cmd_install, "run install.sh: settings, providers, service, command")
     cmd.add_argument("settings", nargs="*", metavar="key=value")
     cmd.add_argument("--no-service", action="store_true", help="skip the systemd service")
 
-    cmd = add("reinstall", cmd_reinstall, "remove the service and Firecrawl, then install again")
+    cmd = add("reinstall", cmd_reinstall, "remove the service and providers, then install again")
     cmd.add_argument("settings", nargs="*", metavar="key=value")
     cmd.add_argument("--no-service", action="store_true", help="skip the systemd service")
 
-    cmd = add("update", cmd_update, "pull code and Firecrawl images, then restart")
+    cmd = add("update", cmd_update, "pull code and provider images, then restart")
     cmd.add_argument("--no-pull", action="store_true", help="skip git pull")
 
-    add("uninstall", cmd_uninstall, "remove the service and stop Firecrawl; keeps .env")
-    add("status", cmd_status, "show service, server connection, and Firecrawl state")
+    add("uninstall", cmd_uninstall, "remove the service and stop providers; keeps .env")
+    add("status", cmd_status, "show service, server connection, and provider state")
     add("config", cmd_config, "show current settings")
 
     cmd = add("set", cmd_set, "change settings and restart the worker")
@@ -77,20 +77,20 @@ def build_parser() -> argparse.ArgumentParser:
     add("stop", lambda a: service.control("stop"), "stop the worker service")
     add("restart", lambda a: service.control("restart"), "restart the worker service")
 
-    cmd = add("docker", cmd_docker, "show, start, stop, or restart the Firecrawl containers")
+    cmd = add("docker", cmd_docker, "show, start, stop, or restart the provider containers")
     cmd.add_argument(
         "action", nargs="?", default="status", choices=["status", "up", "down", "restart"]
     )
     cmd.add_argument("--json", action="store_true", help="status as JSON")
     cmd.add_argument("--pull", action="store_true", help="pull images before up")
-    cmd.add_argument("--no-wait", action="store_true", help="skip the wait for the Firecrawl API")
-    cmd.add_argument(
-        "--timeout", type=float, default=120, help="seconds to wait for the Firecrawl API"
-    )
+    cmd.add_argument("--no-wait", action="store_true", help="skip the wait for provider APIs")
+    cmd.add_argument("--timeout", type=float, default=120, help="seconds to wait for provider APIs")
 
     cmd = add("logs", cmd_logs, "show worker logs")
     cmd.add_argument("-f", "--follow", action="store_true")
-    cmd.add_argument("--firecrawl", action="store_true", help="show Firecrawl API logs")
+    cmd.add_argument(
+        "--provider", choices=list(providers.PROVIDERS), help="show this provider's API logs"
+    )
 
     add("run", cmd_run, "run the worker in the foreground")
     return parser
@@ -117,7 +117,7 @@ def cmd_reinstall(args: argparse.Namespace) -> int:
 def cmd_uninstall(args: argparse.Namespace) -> int:
     service.uninstall()
     if shutil.which("docker"):
-        containers.compose("down", check=False)
+        containers.compose("down", check=False, profiles=list(providers.PROVIDERS))
     print(f"Removed. Settings kept in {ENV_FILE}")
     return 0
 
@@ -170,7 +170,6 @@ def cmd_status(args: argparse.Namespace) -> int:
     env = effective_env()
     active, enabled = service.state()
     live = read_status(STATUS_FILE) if active in {"active", "activating"} else None
-    firecrawl_url = env.get("FIRECRAWL_URL", "http://localhost:3002")
 
     rows = [
         ("service", f"{active} ({enabled})"),
@@ -186,8 +185,10 @@ def cmd_status(args: argparse.Namespace) -> int:
         rows.append(("running since", fmt_time(live.get("started_at"))))
     else:
         rows.append(("connection", "worker not running"))
-    up = firecrawl_up(firecrawl_url)
-    rows.append(("firecrawl", f"{'up' if up else 'down'} at {firecrawl_url}"))
+    up = providers_up(env)
+    for name, is_up in up.items():
+        url = providers.api_url(providers.PROVIDERS[name], env)
+        rows.append((name, f"{'up' if is_up else 'down'} at {url}"))
     stack = containers.stack_state()
     rows.append(("containers", stack.summary()))
 
@@ -215,17 +216,20 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_docker(args: argparse.Namespace) -> int:
-    url = effective_env().get("FIRECRAWL_URL", "http://localhost:3002")
+    env = effective_env()
     if args.action == "up":
         containers.up(pull=args.pull)
         if not args.no_wait:
-            print(f"waiting for Firecrawl at {url}")
-            if not containers.wait_until(lambda: firecrawl_up(url), args.timeout):
+            names = providers.enabled(env)
+            print(f"waiting for {', '.join(names)}")
+            if not containers.wait_until(lambda: all(providers_up(env).values()), args.timeout):
+                down = [n for n, ok in providers_up(env).items() if not ok]
                 print(
-                    f"Firecrawl did not answer in {args.timeout:g}s; check: worker-shell logs --firecrawl"
+                    f"{', '.join(down)} did not answer in {args.timeout:g}s; "
+                    f"check: worker-shell logs --provider {down[0]}"
                 )
                 return 1
-            print("Firecrawl is up")
+            print(f"{', '.join(names)} up")
     elif args.action == "down":
         containers.down()
         active, _ = service.state()
@@ -236,7 +240,7 @@ def cmd_docker(args: argparse.Namespace) -> int:
 
     stack = containers.stack_state()
     if args.json:
-        print(json.dumps({**stack.to_dict(), "firecrawl_url": url, "api_up": firecrawl_up(url)}))
+        print(json.dumps({**stack.to_dict(), "providers": providers_up(env)}))
     else:
         print(f"containers {stack.summary()}")
         if stack.containers:
@@ -255,9 +259,10 @@ def print_containers(stack: containers.StackState) -> None:
 
 
 def cmd_logs(args: argparse.Namespace) -> int:
-    if args.firecrawl:
+    if args.provider:
         extra = ["-f"] if args.follow else ["--tail", "200"]
-        containers.compose("logs", *extra, "api", check=False)
+        spec = providers.PROVIDERS[args.provider]
+        containers.compose("logs", *extra, spec.service, check=False, profiles=[spec.name])
         return 0
     cmd = ["journalctl", "-u", service.SERVICE_NAME, "--no-pager"]
     cmd += ["-f"] if args.follow else ["-n", "200"]
@@ -296,12 +301,20 @@ def apply_settings(assignments: list[str]) -> dict[str, str]:
     return updates
 
 
-def firecrawl_up(url: str) -> bool:
+def api_up(url: str) -> bool:
     try:
         httpx.get(url, timeout=3)
     except httpx.HTTPError:
         return False
     return True
+
+
+def providers_up(env: dict[str, str]) -> dict[str, bool]:
+    """API state of each enabled provider, keyed by provider name."""
+    return {
+        name: api_up(providers.health_url(providers.PROVIDERS[name], env))
+        for name in providers.enabled(env)
+    }
 
 
 def fmt_time(value: float | None) -> str:

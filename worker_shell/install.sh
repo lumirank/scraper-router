@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs worker_shell: deps, settings, Firecrawl, systemd service, and the worker-shell command.
-# Usage: ./install.sh [--no-service] [api_key=KEY] [server_address=https://host:port] [key=value ...]
+# Installs worker_shell: deps, settings, providers, systemd service, and the worker-shell command.
+# Usage: ./install.sh [--no-service] [api_key=KEY] [server_address=https://host:port] [providers=firecrawl,crawl4ai] [key=value ...]
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -8,7 +8,7 @@ SERVICE_NAME="worker-shell"
 UNIT_PATH="/etc/systemd/system/${SERVICE_NAME}.service"
 COMMAND_PATH="/usr/local/bin/worker-shell"
 VENV_CLI="${PROJECT_DIR}/.venv/bin/worker-shell"
-FIRECRAWL_WAIT_SECONDS=180
+PROVIDER_WAIT_SECONDS=180
 # User the service runs as: the caller, root included.
 RUN_USER="$(id -un)"
 # Root runs system commands directly; other users go through sudo.
@@ -25,10 +25,12 @@ env_get() {
 
 USE_SERVICE=1
 SETTINGS=()
+PROVIDERS_GIVEN=0
 for arg in "$@"; do
   case "$arg" in
     --no-service) USE_SERVICE=0 ;;
     -h|--help) sed -n '2,3p' "$0" | sed 's/^# //'; exit 0 ;;
+    providers=*|PROVIDERS=*) PROVIDERS_GIVEN=1; SETTINGS+=("$arg") ;;
     *) SETTINGS+=("$arg") ;;
   esac
 done
@@ -75,22 +77,21 @@ if [ -z "$(env_get WORKER_API_KEY)" ]; then
   while [ -z "$api_key" ]; do read -r -s -p "worker API key: " api_key; echo; done
   "$VENV_CLI" set "api_key=$api_key"
 fi
+if [ "$PROVIDERS_GIVEN" -eq 0 ] && [ -t 0 ]; then
+  current="$(env_get PROVIDERS)"
+  current="${current:-firecrawl}"
+  read -r -p "providers, comma list of firecrawl, crawl4ai [$current]: " providers
+  "$VENV_CLI" set "providers=${providers:-$current}"
+fi
+if [[ ",$(env_get PROVIDERS)," == *",crawl4ai,"* ]] && [ -z "$(env_get CRAWL4AI_API_TOKEN)" ]; then
+  # Crawl4AI keeps its port closed without a token.
+  "$VENV_CLI" set "crawl4ai_token=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  echo "generated CRAWL4AI_API_TOKEN"
+fi
 
-step "Starting Firecrawl"
-docker compose pull
-docker compose up -d
-firecrawl_url="$(env_get FIRECRAWL_URL)"
-firecrawl_url="${firecrawl_url:-http://localhost:3002}"
-echo "waiting for Firecrawl at $firecrawl_url"
-up=0
-for _ in $(seq 1 "$FIRECRAWL_WAIT_SECONDS"); do
-  if curl -s -o /dev/null "$firecrawl_url"; then up=1; break; fi
-  sleep 1
-done
-if [ "$up" -eq 1 ]; then
-  echo "Firecrawl is up"
-else
-  echo "Firecrawl did not answer in ${FIRECRAWL_WAIT_SECONDS}s; check: worker-shell logs --firecrawl"
+step "Starting providers: $(env_get PROVIDERS)"
+if ! "$VENV_CLI" docker up --pull --timeout "$PROVIDER_WAIT_SECONDS"; then
+  echo "continuing; the worker reports the provider down until it answers"
 fi
 
 if [ "$USE_SERVICE" -eq 0 ]; then
@@ -102,7 +103,7 @@ fi
 step "Creating systemd service $UNIT_PATH"
 "${SUDO[@]}" tee "$UNIT_PATH" >/dev/null <<EOF
 [Unit]
-Description=worker_shell: self-hosted Firecrawl worker for scraper_manager
+Description=worker_shell: self-hosted scraper worker for scraper_manager
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
@@ -112,8 +113,8 @@ Type=simple
 User=${RUN_USER}
 WorkingDirectory=${PROJECT_DIR}
 Environment=PYTHONUNBUFFERED=1
-# Starts Firecrawl, then the worker.
-ExecStartPre=$(command -v docker) compose up -d
+# Starts the providers in PROVIDERS, then the worker.
+ExecStartPre=${VENV_CLI} docker up --no-wait
 ExecStart=${VENV_CLI} run
 Restart=always
 RestartSec=5

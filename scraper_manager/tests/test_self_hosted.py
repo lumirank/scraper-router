@@ -20,7 +20,7 @@ def client(db_session):
 
 def post(client, body=BODY):
     return client.post(
-        "/firecrawl/scrape",
+        "/scrape",
         json=body,
         headers={"Authorization": f"Bearer {CLIENT_KEY}"},
     )
@@ -29,7 +29,7 @@ def post(client, body=BODY):
 def last_call(client, db_session) -> dict:
     create_user(db_session, "admin", hash_password("admin-pass"))
     client.post("/auth/login", json={"username": "admin", "password": "admin-pass"})
-    return client.get("/admin/firecrawl-calls").json()["calls"][0]
+    return client.get("/admin/calls").json()["calls"][0]
 
 
 def test_self_hosted_serves_and_pool_is_unused(

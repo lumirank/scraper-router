@@ -89,8 +89,9 @@
         </table>
       </div>
       <ul>
-        <li>The server needs at least 1 Firecrawl API key, or a self-hosted Firecrawl, or both.</li>
-        <li>A worker machine runs self-hosted Firecrawl; the worker starts it.</li>
+        <li>Firecrawl needs at least 1 of: a Firecrawl API key, a self-hosted Firecrawl, a worker.</li>
+        <li>Crawl4AI needs a worker that runs it.</li>
+        <li>A worker machine runs the providers in its <code>PROVIDERS</code> setting; the worker starts their containers.</li>
         <li>Server Native still uses Docker, for Postgres.</li>
       </ul>
 
@@ -108,7 +109,7 @@ cd scraper-router
 
       <p>The installer asks 2 questions first:</p>
       <ul>
-        <li><strong>What to install:</strong> <code>manager</code> (server, dashboard, Postgres) or <code>worker</code> (worker_shell, self-hosted Firecrawl).</li>
+        <li><strong>What to install:</strong> <code>manager</code> (server, dashboard, Postgres) or <code>worker</code> (worker_shell with Firecrawl, Crawl4AI, or both).</li>
         <li><strong>How to run it:</strong> <code>Docker</code> (published image) or <code>Native</code> (systemd service from a repo clone).</li>
       </ul>
 
@@ -132,8 +133,8 @@ cd scraper-router
           <tbody>
             <tr><td>Server, Docker</td><td><code>/opt/scraper-manager</code></td><td>Image tag, <code>POSTGRES_PASSWORD</code>, <code>FIRECRAWL_API_KEYS</code>, HTTPS, port, admin user</td></tr>
             <tr><td>Server, Native</td><td><code>/opt/scraper-router</code></td><td><code>FIRECRAWL_API_KEYS</code>, HTTPS, port, <code>SERVER_HOST</code>, admin user</td></tr>
-            <tr><td>Worker, Docker</td><td><code>/opt/worker-shell</code></td><td>Image tag, server address, worker API key, worker name</td></tr>
-            <tr><td>Worker, Native</td><td><code>/opt/scraper-router</code></td><td>Server address, worker API key, worker name</td></tr>
+            <tr><td>Worker, Docker</td><td><code>/opt/worker-shell</code></td><td>Image tag, server address, worker API key, worker name, providers</td></tr>
+            <tr><td>Worker, Native</td><td><code>/opt/scraper-router</code></td><td>Server address, worker API key, worker name, providers</td></tr>
           </tbody>
         </table>
       </div>
@@ -182,6 +183,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
             <tr><td><code>--server URL</code></td><td>Worker: server address</td></tr>
             <tr><td><code>--api-key KEY</code></td><td>Worker: <code>WORKER_API_KEY</code></td></tr>
             <tr><td><code>--worker-name NAME</code></td><td>Worker: <code>WORKER_ID</code>; the hostname by default</td></tr>
+            <tr><td><code>--providers LIST</code></td><td>Worker: <code>PROVIDERS</code>: <code>firecrawl</code>, <code>crawl4ai</code>, or both; <code>firecrawl</code> by default</td></tr>
           </tbody>
         </table>
       </div>
@@ -210,7 +212,7 @@ make create-user USERNAME=NAME</code></pre>
       </div>
 
       <h2 id="workers">Add a worker</h2>
-      <p>A worker runs self-hosted Firecrawl on your own machine and takes scrape and map jobs from the server.</p>
+      <p>A worker runs Firecrawl, Crawl4AI, or both on your own machine and takes jobs from the server. With <code>crawl4ai</code>, the installer generates <code>CRAWL4AI_API_TOKEN</code>.</p>
       <ol>
         <li>In the dashboard, create an access key of kind <code>worker</code>. It starts with <code>sf_</code>.</li>
         <li>On a machine with Docker, run the installer and pick <code>worker</code>.</li>
@@ -222,16 +224,16 @@ make create-user USERNAME=NAME</code></pre>
         <table>
           <thead><tr><th>Task</th><th>Command</th></tr></thead>
           <tbody>
-            <tr><td>Service, connection, Firecrawl</td><td><code>worker-shell status</code></td></tr>
+            <tr><td>Service, connection, providers</td><td><code>worker-shell status</code></td></tr>
             <tr><td>Show settings</td><td><code>worker-shell config</code></td></tr>
             <tr><td>Change settings, restart</td><td><code>worker-shell set key=value [key=value ...]</code></td></tr>
             <tr><td>Start, stop, restart service</td><td><code>worker-shell start</code> / <code>stop</code> / <code>restart</code></td></tr>
             <tr><td>Worker logs</td><td><code>worker-shell logs [-f]</code></td></tr>
-            <tr><td>Firecrawl API logs</td><td><code>worker-shell logs --firecrawl [-f]</code></td></tr>
-            <tr><td>Firecrawl container state</td><td><code>worker-shell docker [--json]</code></td></tr>
-            <tr><td>Start, stop, restart Firecrawl</td><td><code>worker-shell docker up</code> / <code>down</code> / <code>restart</code></td></tr>
+            <tr><td>Provider API logs</td><td><code>worker-shell logs --provider NAME [-f]</code></td></tr>
+            <tr><td>Provider container state</td><td><code>worker-shell docker [--json]</code></td></tr>
+            <tr><td>Start, stop, restart providers</td><td><code>worker-shell docker up</code> / <code>down</code> / <code>restart</code></td></tr>
             <tr><td>Pull code and images, restart</td><td><code>worker-shell update</code></td></tr>
-            <tr><td>Remove service, stop Firecrawl</td><td><code>worker-shell uninstall</code></td></tr>
+            <tr><td>Remove service, stop providers</td><td><code>worker-shell uninstall</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -243,10 +245,14 @@ make create-user USERNAME=NAME</code></pre>
             <tr><td><code>api_key</code></td><td><code>WORKER_API_KEY</code></td><td>Worker key from the dashboard</td></tr>
             <tr><td><code>server_address</code>, <code>server</code></td><td><code>SERVER_WS_URL</code></td><td><code>https://h:p</code> becomes <code>wss://h:p/ws/worker</code></td></tr>
             <tr><td><code>worker_id</code>, <code>name</code></td><td><code>WORKER_ID</code></td><td>Empty uses the hostname</td></tr>
-            <tr><td><code>concurrency</code></td><td><code>QUEUE_CONCURRENCY</code></td><td>Jobs sent to Firecrawl at once</td></tr>
+            <tr><td><code>providers</code></td><td><code>PROVIDERS</code></td><td><code>firecrawl</code>, <code>crawl4ai</code>, or both</td></tr>
+            <tr><td><code>concurrency</code></td><td><code>QUEUE_CONCURRENCY</code></td><td>Jobs run at once, over every provider</td></tr>
             <tr><td><code>queue_capacity</code></td><td><code>QUEUE_CAPACITY</code></td><td>Max queued jobs; <code>4</code> by default</td></tr>
             <tr><td><code>firecrawl_port</code></td><td><code>FIRECRAWL_PORT</code></td><td>Also sets <code>FIRECRAWL_URL</code></td></tr>
             <tr><td><code>firecrawl_tag</code></td><td><code>FIRECRAWL_TAG</code></td><td>Firecrawl API image tag</td></tr>
+            <tr><td><code>crawl4ai_token</code></td><td><code>CRAWL4AI_API_TOKEN</code></td><td>Required with <code>crawl4ai</code></td></tr>
+            <tr><td><code>crawl4ai_port</code></td><td><code>CRAWL4AI_PORT</code></td><td>Also sets <code>CRAWL4AI_URL</code></td></tr>
+            <tr><td><code>crawl4ai_tag</code></td><td><code>CRAWL4AI_TAG</code></td><td><code>unclecode/crawl4ai</code> image tag</td></tr>
             <tr><td><code>log_level</code></td><td><code>LOG_LEVEL</code></td><td><code>DEBUG</code>, <code>INFO</code>, <code>WARNING</code>, <code>ERROR</code></td></tr>
           </tbody>
         </table>

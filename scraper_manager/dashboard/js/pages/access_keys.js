@@ -7,7 +7,7 @@ const BASE = '/admin/api-keys/';
 
 // 1 tab per key kind
 const KINDS = [
-  { kind: 'client', label: 'Client keys', about: 'Clients send Firecrawl requests with these keys.', example: 'Name, e.g. price tracker' },
+  { kind: 'client', label: 'Client keys', about: 'Clients send scrape requests with these keys.', example: 'Name, e.g. price tracker' },
   { kind: 'worker', label: 'Worker keys', about: 'Self-hosted workers connect to the server with these keys.', example: 'Name, e.g. home PC worker' },
 ];
 

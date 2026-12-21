@@ -1,10 +1,10 @@
-"""Websocket protocol v3 messages. Spec: docs/websocket_protocol.md."""
+"""Websocket protocol v4 messages. Spec: docs/websocket_protocol.md."""
 
 import json
 from dataclasses import dataclass, field
 from typing import Any
 
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 
 # Server to worker; both run in the job queue.
 FETCH = "fetch"
@@ -62,12 +62,13 @@ class ProtocolError(ValueError):
 
 @dataclass(frozen=True)
 class Job:
-    """1 queued job; `type` is `fetch` (Firecrawl scrape) or `map` (Firecrawl map)."""
+    """1 queued job; `type` is `fetch` (scrape) or `map`; `provider` runs it."""
 
     job_id: str
     url: str
     options: dict[str, Any] = field(default_factory=dict)
     type: str = FETCH
+    provider: str = "firecrawl"
 
 
 @dataclass(frozen=True)
@@ -112,7 +113,10 @@ def parse_job(msg: dict[str, Any]) -> Job:
         raise ProtocolError("'url' must be a non-empty string")
     if not isinstance(options, dict):
         raise ProtocolError("'options' must be an object")
-    return Job(job_id=job_id, url=url, options=options, type=msg["type"])
+    provider = msg.get("provider")
+    if not isinstance(provider, str) or not provider:
+        raise ProtocolError("'provider' must be a non-empty string")
+    return Job(job_id=job_id, url=url, options=options, type=msg["type"], provider=provider)
 
 
 def request_id_of(msg: dict[str, Any]) -> str | None:
@@ -194,13 +198,16 @@ def _envelope(msg_type: str, **fields: Any) -> str:
     return json.dumps({"type": msg_type, "version": PROTOCOL_VERSION, **fields})
 
 
-def hello(worker_id: str, queue_capacity: int, concurrency: int, queued: int) -> str:
+def hello(
+    worker_id: str, queue_capacity: int, concurrency: int, queued: int, providers: list[str]
+) -> str:
     return _envelope(
         HELLO,
         worker_id=worker_id,
         queue_capacity=queue_capacity,
         concurrency=concurrency,
         queued=queued,
+        providers=providers,
     )
 
 

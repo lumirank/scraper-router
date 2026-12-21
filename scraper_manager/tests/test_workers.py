@@ -33,23 +33,24 @@ def client(db_session):
         yield test_client
 
 
-def connect(client, key=WORKER_KEY, version="3"):
+def connect(client, key=WORKER_KEY, version="4"):
     return client.websocket_connect(
         "/ws/worker",
         headers={"Authorization": f"Bearer {key}", "X-Protocol-Version": version},
     )
 
 
-def hello(ws, name, concurrency=1, queued=0):
+def hello(ws, name, concurrency=1, queued=0, providers=("firecrawl",)):
     """Send hello and wait until the hub holds the worker."""
     ws.send_json(
         {
             "type": "hello",
-            "version": 3,
+            "version": 4,
             "worker_id": name,
             "queue_capacity": 10,
             "concurrency": concurrency,
             "queued": queued,
+            "providers": list(providers),
         }
     )
     wait_for(lambda: name in {c.name for c in worker_hub._workers.values()})
@@ -67,12 +68,12 @@ def workers(client) -> dict:
 
 
 def scrape_async(client, body=BODY, path="scrape") -> tuple[threading.Thread, dict]:
-    """POST /firecrawl/<path> on a thread, so the test can answer as the worker."""
+    """POST /<path> on a thread, so the test can answer as the worker."""
     out = {}
 
     def run():
         out["response"] = client.post(
-            f"/firecrawl/{path}",
+            f"/{path}",
             json=body,
             headers={"Authorization": f"Bearer {CLIENT_KEY}"},
         )
@@ -91,7 +92,7 @@ def finish(thread, out) -> dict:
 def result(fetch, success=True, markdown="# From the worker", error=None):
     return {
         "type": "fetch_result",
-        "version": 3,
+        "version": 4,
         "job_id": fetch["job_id"],
         "success": success,
         "status_code": 200 if success else 500,
@@ -108,7 +109,7 @@ def pending(name) -> int:
 
 
 def calls(client) -> list[dict]:
-    return client.get("/admin/firecrawl-calls").json()["calls"]
+    return client.get("/admin/calls").json()["calls"]
 
 
 def stats(client) -> dict:
@@ -117,14 +118,14 @@ def stats(client) -> dict:
 
 def active(client) -> list[dict]:
     """Queued and running calls, from their database rows."""
-    return client.get("/admin/firecrawl-calls", params={"active": True}).json()["calls"]
+    return client.get("/admin/calls", params={"active": True}).json()["calls"]
 
 
-def test_handshake_needs_worker_key_and_version_3(client):
+def test_handshake_needs_worker_key_and_version_4(client):
     for key, version, status in (
-        (CLIENT_KEY, "3", 401),
-        ("sf_wrong", "3", 401),
-        (WORKER_KEY, "2", 400),
+        (CLIENT_KEY, "4", 401),
+        ("sf_wrong", "4", 401),
+        (WORKER_KEY, "3", 400),
     ):
         with pytest.raises(WebSocketDenialResponse) as denied:
             with connect(client, key, version):
@@ -155,9 +156,16 @@ def test_worker_serves_scrape_before_the_pool(client, fake_firecrawl):
         hello(ws, "home-pc")
         thread, out = scrape_async(client)
         fetch = ws.receive_json()
-        assert (fetch["type"], fetch["version"], fetch["url"], fetch["options"]) == (
+        assert (
+            fetch["type"],
+            fetch["version"],
+            fetch["provider"],
+            fetch["url"],
+            fetch["options"],
+        ) == (
             "fetch",
-            3,
+            4,
+            "firecrawl",
             "https://example.com",
             {"formats": ["markdown"], "onlyMainContent": True},
         )
@@ -323,7 +331,7 @@ def test_failed_job_moves_to_the_next_worker_then_cooldown(
         assert [finish(*job)["served_by"] for job in jobs] == ["worker", "worker"]
 
     def page(**params) -> dict:
-        return client.get("/admin/firecrawl-calls", params=params).json()
+        return client.get("/admin/calls", params=params).json()
 
     # Filters combine; worker matches a worker that only failed the call
     found = page(worker="a", status=["completed", "failed"], q="EXAMPLE.com")
@@ -411,17 +419,20 @@ def test_admin_sees_live_state_and_acts_on_queued_jobs(client, fake_firecrawl):
     assert workers(client)["home-pc"]["status"] == "offline"
 
 
-def status_reply(msg, api_up=True):
+def status_reply(msg, api_up=True, crawl4ai_up=None):
+    providers = {"firecrawl": {"url": "http://localhost:3002", "api_up": api_up}}
+    if crawl4ai_up is not None:
+        providers["crawl4ai"] = {"url": "http://localhost:11235", "api_up": crawl4ai_up}
     return {
         "type": "worker_status_result",
-        "version": 3,
+        "version": 4,
         "request_id": msg["request_id"],
         "success": True,
         "reason": None,
         "error": None,
         "duration_ms": 3,
         "healthy": api_up,
-        "firecrawl": {"url": "http://localhost:3002", "api_up": api_up},
+        "providers": providers,
     }
 
 
@@ -449,13 +460,14 @@ def test_heartbeat_keeps_a_down_worker_out_until_it_recovers(
         assert msg["type"] == "worker_status"
         ws.send_json(status_reply(msg, api_up=False))
         wait_for(lambda: workers(client)["home-pc"]["status"] == "unhealthy")
-        assert workers(client)["home-pc"]["health_error"] == "Firecrawl API is down"
+        assert workers(client)["home-pc"]["health_error"] == "firecrawl API is down"
         # Its only worker is down, so the scrape goes to the pool
         assert finish(*scrape_async(client))["served_by"] == "firecrawl_api"
 
         heartbeat(ws)
         worker = workers(client)["home-pc"]
-        assert (worker["status"], worker["status_report"]["firecrawl"]["api_up"]) == (
+        report = worker["status_report"]
+        assert (worker["status"], report["providers"]["firecrawl"]["api_up"]) == (
             "ready",
             True,
         )
@@ -513,3 +525,117 @@ def test_job_sent_to_a_worker_waits_for_that_worker(client, fake_firecrawl):
 
     assert "# Sent to a" in [r["data"]["markdown"] for r in replies]
     assert fake_firecrawl.requests == []
+
+
+C4_BODY = {"url": "https://example.com", "provider": "crawl4ai"}
+
+
+def crawl4ai_result(job, success=True):
+    """A fetch_result as a Crawl4AI worker sends it: data is 1 /crawl result."""
+    data = {
+        "url": job["url"],
+        "success": True,
+        "markdown": {"raw_markdown": "# From Crawl4AI", "fit_markdown": ""},
+        "html": "<html>raw</html>",
+        "cleaned_html": "<html>clean</html>",
+        "links": {"internal": [{"href": "https://example.com/a"}], "external": []},
+        "metadata": {"title": "Example"},
+        "status_code": 200,
+        "redirected_url": "https://example.com/",
+        "response_headers": {"content-type": "text/html"},
+    }
+    return {
+        **result(job, success=success, error=None if success else "Page.goto: Timeout"),
+        "data": data if success else None,
+    }
+
+
+def test_crawl4ai_scrape_runs_only_on_a_crawl4ai_worker(client, fake_firecrawl):
+    # A Firecrawl-only worker does not count for crawl4ai
+    with connect(client) as ws:
+        hello(ws, "fc-only")
+        none = finish(*scrape_async(client, C4_BODY))
+    assert none["error"]["code"] == "no_provider_worker"
+
+    with connect(client) as ws:
+        hello(ws, "c4-pc", providers=("crawl4ai",))
+        body = {**C4_BODY, "formats": ["markdown", "links"], "include_tags": ["main"]}
+        thread, out = scrape_async(client, body)
+        job = ws.receive_json()
+        assert (job["type"], job["provider"], job["url"]) == (
+            "fetch",
+            "crawl4ai",
+            "https://example.com",
+        )
+        params = job["options"]["crawler_config"]["params"]
+        assert params["css_selector"] == "main"
+        assert params["excluded_tags"] == ["header", "nav", "footer", "aside"]
+        assert "urls" not in job["options"]
+        ws.send_json(crawl4ai_result(job))
+        reply = finish(thread, out)
+
+        # A failed job gets no fallback: no pool key, no self-hosted
+        thread, out = scrape_async(client, C4_BODY)
+        ws.send_json(crawl4ai_result(ws.receive_json(), success=False))
+        failed = finish(thread, out)
+
+        # A Firecrawl job never goes to a Crawl4AI-only worker
+        fake_firecrawl.replies["fc-a"] = page_reply("# From the API")
+        firecrawl = finish(*scrape_async(client))
+
+    assert (reply["provider"], reply["served_by"]) == ("crawl4ai", "worker")
+    data = reply["data"]
+    assert (data["markdown"], data["links"], data["html"]) == (
+        "# From Crawl4AI",
+        ["https://example.com/a"],
+        None,
+    )
+    assert data["metadata"]["title"] == "Example"
+    assert data["metadata"]["url"] == "https://example.com/"
+    assert failed["error"]["code"] == "provider_failed"
+    assert "Page.goto: Timeout" in failed["error"]["message"]
+    assert (firecrawl["provider"], firecrawl["served_by"]) == (
+        "firecrawl",
+        "firecrawl_api",
+    )
+    assert len(fake_firecrawl.requests) == 1
+    c4_calls = client.get("/admin/calls", params={"provider": "crawl4ai"}).json()
+    # The 503 without a worker logs no call
+    assert c4_calls["total"] == 2
+    assert {c["provider"] for c in c4_calls["calls"]} == {"crawl4ai"}
+    assert workers(client)["c4-pc"]["providers"] == ["crawl4ai"]
+
+
+def test_crawl4ai_refuses_what_it_cannot_run(client):
+    for path, body in (
+        ("scrape", {**C4_BODY, "headers": {"Cookie": "a=b"}}),
+        ("scrape", {**C4_BODY, "formats": ["json"], "json_prompt": "price"}),
+        ("map", C4_BODY),
+        ("search", {"query": "pricing", "provider": "crawl4ai"}),
+    ):
+        reply = finish(*scrape_async(client, body, path))
+        assert reply["error"]["code"] == "provider_unsupported", (path, body)
+    assert calls(client) == []
+
+
+def test_heartbeat_tracks_each_provider_api(client, fake_firecrawl, monkeypatch):
+    monkeypatch.setattr(hub_module, "WORKER_HEARTBEAT_SECONDS", 100)
+    with connect(client) as ws:
+        hello(ws, "both", providers=("firecrawl", "crawl4ai"))
+        msg = ws.receive_json()
+        ws.send_json(status_reply(msg, api_up=True, crawl4ai_up=False))
+        wait_for(lambda: workers(client)["both"]["providers_down"] == ["crawl4ai"])
+        worker = workers(client)["both"]
+        assert (worker["status"], worker["health_error"]) == (
+            "ready",
+            "crawl4ai API is down",
+        )
+        # Crawl4AI is down here and nowhere else runs it
+        down = finish(*scrape_async(client, C4_BODY))
+        # Firecrawl still runs on it
+        thread, out = scrape_async(client)
+        ws.send_json(result(ws.receive_json()))
+        up = finish(thread, out)
+
+    assert down["error"]["code"] == "no_provider_worker"
+    assert up["served_by"] == "worker"

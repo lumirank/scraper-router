@@ -1,4 +1,4 @@
-"""Wires the queue, Firecrawl client, and server connection together."""
+"""Wires the queue, provider clients, and server connection together."""
 
 import asyncio
 import logging
@@ -8,8 +8,8 @@ from worker_shell import protocol, service
 from worker_shell.config import STATUS_FILE, Settings
 from worker_shell.connection import Outbox, ServerConnection
 from worker_shell.control import ControlHandler
-from worker_shell.firecrawl import FirecrawlClient
 from worker_shell.protocol import Job
+from worker_shell.providers import Crawl4aiClient, FirecrawlClient, ProviderClient
 from worker_shell.queue_service import QueueService
 from worker_shell.status import StatusFile
 
@@ -19,16 +19,20 @@ log = logging.getLogger(__name__)
 RESTART_DRAIN_SECONDS = 10.0
 
 
-def make_job_handler(firecrawl: FirecrawlClient, outbox: Outbox, status: StatusFile | None = None):
+def make_job_handler(
+    clients: dict[str, ProviderClient], outbox: Outbox, status: StatusFile | None = None
+):
     async def handle(job: Job) -> None:
         started = time.monotonic()
-        if job.type == protocol.MAP:
-            outcome = await firecrawl.map(job.url, job.options)
-        else:
-            outcome = await firecrawl.scrape(job.url, job.options)
+        outcome = await clients[job.provider].run(job.type, job.url, job.options)
         duration_ms = int((time.monotonic() - started) * 1000)
         log.info(
-            "%s job %s done success=%s in %dms", job.type, job.job_id, outcome.success, duration_ms
+            "%s job %s on %s done success=%s in %dms",
+            job.type,
+            job.job_id,
+            job.provider,
+            outcome.success,
+            duration_ms,
         )
         if status:
             status.bump("jobs_ok" if outcome.success else "jobs_failed")
@@ -60,18 +64,33 @@ def make_state_handler(status: StatusFile):
     return on_state
 
 
+def build_clients(settings: Settings) -> dict[str, ProviderClient]:
+    """1 client per enabled provider, keyed by provider name."""
+    clients: dict[str, ProviderClient] = {}
+    for name in settings.provider_names:
+        if name == "firecrawl":
+            clients[name] = FirecrawlClient(
+                base_url=settings.firecrawl_url,
+                scrape_path=settings.firecrawl_scrape_path,
+                map_path=settings.firecrawl_map_path,
+                timeout_seconds=settings.firecrawl_timeout_seconds,
+                api_key=settings.firecrawl_api_key,
+            )
+        elif name == "crawl4ai":
+            clients[name] = Crawl4aiClient(
+                base_url=settings.crawl4ai_url,
+                timeout_seconds=settings.crawl4ai_timeout_seconds,
+                api_token=settings.crawl4ai_api_token,
+            )
+    return clients
+
+
 async def run(settings: Settings) -> None:
-    firecrawl = FirecrawlClient(
-        base_url=settings.firecrawl_url,
-        scrape_path=settings.firecrawl_scrape_path,
-        map_path=settings.firecrawl_map_path,
-        timeout_seconds=settings.firecrawl_timeout_seconds,
-        api_key=settings.firecrawl_api_key,
-    )
+    clients = build_clients(settings)
     outbox = Outbox()
     status = StatusFile(STATUS_FILE, worker_id=settings.worker_id, server=settings.server_ws_url)
     queue = QueueService(
-        handler=make_job_handler(firecrawl, outbox, status),
+        handler=make_job_handler(clients, outbox, status),
         capacity=settings.queue_capacity,
         concurrency=settings.queue_concurrency,
     )
@@ -80,9 +99,8 @@ async def run(settings: Settings) -> None:
         outbox=outbox,
         queue=queue,
         worker_id=settings.worker_id,
-        firecrawl_url=settings.firecrawl_url,
+        clients=clients,
         status=status,
-        firecrawl=firecrawl,
         # systemd Restart=always or the container restart policy starts the worker again.
         restarter=restart.set if service.restarts_on_exit() else None,
     )
@@ -96,6 +114,7 @@ async def run(settings: Settings) -> None:
         reconnect_max_seconds=settings.reconnect_max_seconds,
         on_state=make_state_handler(status),
         control=control,
+        providers=list(clients),
     )
 
     queue.start()
@@ -114,7 +133,8 @@ async def run(settings: Settings) -> None:
         await asyncio.gather(conn_task, restart_task, return_exceptions=True)
         await control.stop()
         await queue.stop()
-        await firecrawl.aclose()
+        for client in clients.values():
+            await client.aclose()
         if len(outbox):
             log.warning("exiting with %d unsent messages", len(outbox))
 
@@ -132,7 +152,7 @@ def main() -> None:
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    log.info("worker %s starting", settings.worker_id)
+    log.info("worker %s starting with %s", settings.worker_id, settings.providers)
     try:
         asyncio.run(run(settings))
     except KeyboardInterrupt:

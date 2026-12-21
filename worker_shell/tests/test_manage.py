@@ -46,6 +46,15 @@ def test_resolve_aliases_and_env_keys():
         "FIRECRAWL_URL": "http://localhost:3010",
     }
     assert envfile.resolve("reconnect_max_seconds", "30", known) == {"RECONNECT_MAX_SECONDS": "30"}
+    assert envfile.resolve("providers", " Crawl4AI, firecrawl,crawl4ai", known) == {
+        "PROVIDERS": "crawl4ai,firecrawl"
+    }
+    assert envfile.resolve("crawl4ai_port", "11300", known) == {
+        "CRAWL4AI_PORT": "11300",
+        "CRAWL4AI_URL": "http://localhost:11300",
+    }
+    with pytest.raises(SettingError):
+        envfile.resolve("providers", "scrapy", known)
     with pytest.raises(SettingError):
         envfile.resolve("concurrency", "0", known)
     with pytest.raises(SettingError):
@@ -126,7 +135,7 @@ def test_memory_info_and_checks(tmp_path):
         system=system,
         docker=engine,
         stack=containers.StackState("running", []),
-        api_up=True,
+        api_up={"firecrawl": True},
     )
     assert {c.name for c in checks if not c.ok} == {"config", "config_applied", "memory"}
 

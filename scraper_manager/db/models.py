@@ -24,8 +24,10 @@ USERNAME_MAX_LENGTH = 64
 KEY_NAME_MAX_LENGTH = 100
 # Longest Firecrawl key the pool stores
 FIRECRAWL_KEY_MAX_LENGTH = 200
-# Clients call the Firecrawl proxy, workers run Firecrawl
+# Clients call the scraper API, workers run the providers
 API_KEY_KINDS = ("client", "worker")
+# Scraper providers a call can run on
+PROVIDERS = ("firecrawl", "crawl4ai")
 # Longest URL a call log keeps
 CALL_URL_MAX_LENGTH = 2000
 # Who gave the client its reply
@@ -34,11 +36,11 @@ CALL_SERVERS = ("worker", "self_hosted", "firecrawl_api")
 CALL_STATUSES = ("queued", "running", "completed", "failed")
 # Calls not ended yet
 CALL_ACTIVE_STATUSES = ("queued", "running")
-# Who runs a crawl job; workers run scrapes only
+# Who runs a crawl job; workers run scrapes and maps only
 JOB_SERVERS = ("self_hosted", "firecrawl_api")
 # Longest worker_id a worker may send in hello
 WORKER_NAME_MAX_LENGTH = 100
-# Firecrawl operations a call runs
+# Operations a call runs
 CALL_OPERATIONS = ("scrape", "search", "map", "crawl")
 # Longest job id a Firecrawl reply carries
 FIRECRAWL_JOB_ID_MAX_LENGTH = 100
@@ -160,10 +162,14 @@ class Worker(Base):
     enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
     # Parallel jobs from the latest hello
     concurrency: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Providers from the latest hello, such as ["firecrawl", "crawl4ai"]
+    providers: Mapped[list] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
     jobs_completed: Mapped[int] = mapped_column(default=0, server_default="0")
     # Jobs that failed, timed out, or lost the connection
     jobs_failed: Mapped[int] = mapped_column(default=0, server_default="0")
-    # Jobs the worker answered with fetch_rejected
+    # Jobs the worker answered with fetch_rejected or map_rejected
     jobs_rejected: Mapped[int] = mapped_column(default=0, server_default="0")
     last_error: Mapped[str | None] = mapped_column(Text)
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -173,21 +179,26 @@ class Worker(Base):
     )
 
 
-class FirecrawlCall(Base):
-    """1 Firecrawl request a client sent: who sent it, who served it, how it ended."""
+class Call(Base):
+    """1 request a client sent: who sent it, who served it, how it ended."""
 
-    __tablename__ = "firecrawl_calls"
+    __tablename__ = "calls"
     __table_args__ = (
-        _in_check("served_by", CALL_SERVERS, "ck_firecrawl_calls_served_by"),
-        _in_check("operation", CALL_OPERATIONS, "ck_firecrawl_calls_operation"),
-        _in_check("status", CALL_STATUSES, "ck_firecrawl_calls_status"),
-        _in_check("stage", CALL_SERVERS, "ck_firecrawl_calls_stage"),
+        _in_check("served_by", CALL_SERVERS, "ck_calls_served_by"),
+        _in_check("operation", CALL_OPERATIONS, "ck_calls_operation"),
+        _in_check("status", CALL_STATUSES, "ck_calls_status"),
+        _in_check("stage", CALL_SERVERS, "ck_calls_stage"),
+        _in_check("provider", PROVIDERS, "ck_calls_provider"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     api_key_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("api_keys.id"), index=True)
     # scrape, search, map, or crawl
     operation: Mapped[str] = mapped_column(String(16), server_default="scrape")
+    # firecrawl or crawl4ai, from the request body
+    provider: Mapped[str] = mapped_column(
+        String(16), server_default="firecrawl", index=True
+    )
     # url from the request body, or the query of a search
     url: Mapped[str | None] = mapped_column(String(CALL_URL_MAX_LENGTH))
     # Last pool key the call ran with
@@ -239,13 +250,11 @@ class FirecrawlCall(Base):
     )
 
 
-class FirecrawlJob(Base):
-    """A crawl a client started; its polls go to the Firecrawl that started it."""
+class Crawl(Base):
+    """A Firecrawl crawl a client started; its polls go to the Firecrawl that started it."""
 
-    __tablename__ = "firecrawl_jobs"
-    __table_args__ = (
-        _in_check("served_by", JOB_SERVERS, "ck_firecrawl_jobs_served_by"),
-    )
+    __tablename__ = "crawl_jobs"
+    __table_args__ = (_in_check("served_by", JOB_SERVERS, "ck_crawl_jobs_served_by"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     # Client key that started it; only that key can poll or cancel it
@@ -264,14 +273,14 @@ class FirecrawlJob(Base):
     )
 
 
-class FirecrawlCallPayload(Base):
+class CallPayload(Base):
     """Request body and full response of 1 call; cleanup deletes it after retention."""
 
-    __tablename__ = "firecrawl_call_payloads"
+    __tablename__ = "call_payloads"
 
     call_id: Mapped[int] = mapped_column(
         BigInteger,
-        ForeignKey("firecrawl_calls.id", ondelete="CASCADE"),
+        ForeignKey("calls.id", ondelete="CASCADE"),
         primary_key=True,
     )
     request: Mapped[dict] = mapped_column(JSONB)

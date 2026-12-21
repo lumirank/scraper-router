@@ -26,13 +26,13 @@ def client(db_session):
 def post(client, headers=None, body=BODY):
     if headers is None:
         headers = {"Authorization": f"Bearer {CLIENT_KEY}"}
-    return client.post("/firecrawl/scrape", json=body, headers=headers)
+    return client.post("/scrape", json=body, headers=headers)
 
 
 def last_call(client, db_session) -> dict:
     create_user(db_session, "admin", hash_password("admin-pass"))
     client.post("/auth/login", json={"username": "admin", "password": "admin-pass"})
-    return client.get("/admin/firecrawl-calls").json()["calls"][0]
+    return client.get("/admin/calls").json()["calls"][0]
 
 
 def test_fields_mapped_to_firecrawl_and_reply_in_our_shape(
@@ -112,10 +112,7 @@ def test_admin_session_calls_under_its_own_client_key(
         k for k in client.get("/admin/api-keys").json() if k["name"] == "admin admin"
     ]
     assert len(keys) == 1
-    assert (
-        client.get("/admin/firecrawl-calls").json()["calls"][0]["client"]
-        == "admin admin"
-    )
+    assert client.get("/admin/calls").json()["calls"][0]["client"] == "admin admin"
 
     # A sent key wins over the session
     assert post(client, {"Authorization": "Bearer sc_wrong"}).status_code == 401
@@ -148,9 +145,9 @@ def test_402_and_429_move_to_next_key_and_are_logged(
 @pytest.mark.parametrize(
     ("firecrawl_status", "status", "code"),
     [
-        (400, 400, "firecrawl_rejected"),
-        (408, 504, "firecrawl_timeout"),
-        (500, 502, "firecrawl_failed"),
+        (400, 400, "provider_rejected"),
+        (408, 504, "provider_timeout"),
+        (500, 502, "provider_failed"),
     ],
 )
 def test_firecrawl_error_mapped_to_our_code(

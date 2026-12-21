@@ -8,7 +8,7 @@
           <button type="button" class="btn" :disabled="loading" x-on:click="refresh(true)">Refresh</button>
         </div>
       </div>
-      <p class="page-about">Every Firecrawl request, newest first. Click a call for its tries, request, and response.</p>
+      <p class="page-about">Every client request, newest first. Click a call for its tries, request, and response.</p>
     </header>
 
     <div data-partial="partials/calls_filters.html"></div>
@@ -28,7 +28,7 @@
           <colgroup><col class="c-14" /><col class="c-6" /><col class="c-8" /><col class="c-16" /><col class="c-11" /><col class="c-9" /><col class="c-6" /><col class="c-5" /><col class="c-6" /><col class="c-5" /><col class="c-6" /><col class="c-8" /></colgroup>
           <thead>
             <tr>
-              <th scope="col">Started</th><th scope="col">Type</th><th scope="col">Client</th><th scope="col">URL or query</th><th scope="col">Served by</th><th scope="col">Status</th>
+              <th scope="col">Started</th><th scope="col">Type</th><th scope="col">Provider</th><th scope="col">Client</th><th scope="col">URL or query</th><th scope="col">Served by</th><th scope="col">Status</th>
               <th scope="col" class="num">Queued</th><th scope="col" class="num">Retries</th><th scope="col">Failed workers</th><th scope="col" class="num">Keys tried</th><th scope="col" class="num">Duration</th><th scope="col">Updated</th>
             </tr>
           </thead>
@@ -37,6 +37,7 @@
               <tr class="row-click" :class="$status.callRow(c, isOpen(c))" x-clickable :aria-expanded="isOpen(c)" x-on:click="openCall(c.id)">
                 <td><span x-trunc="$fmt.when(c.started_at)"></span></td>
                 <td><span class="tag" x-badge="['type', c.operation]"></span></td>
+                <td><span class="tag" x-badge="['provider', c.provider]"></span></td>
                 <td><span x-trunc="c.client"></span></td>
                 <td><span class="mono" x-url="c.url || ''"></span></td>
                 <td><span x-trunc="$call.whereText(c)"></span></td>
@@ -50,7 +51,7 @@
               </tr>
               <template x-if="isOpen(c)">
                 <tr class="details-row">
-                  <td colspan="12">
+                  <td colspan="13">
                     <template x-for="call in (detail ? [detail] : [])" :key="call.id">
                       <div data-partial="partials/call_details.html"></div>
                     </template>

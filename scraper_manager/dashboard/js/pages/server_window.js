@@ -70,7 +70,7 @@ export function serverWindow() {
       const stillOpen = () => Boolean(app.server) && app.server.id === server.id;
       try {
         const query = new URLSearchParams({ worker: server.name, limit: SERVER_CALLS_SHOWN });
-        const calls = (await api('GET', `/admin/firecrawl-calls?${query}`)).calls;
+        const calls = (await api('GET', `/admin/calls?${query}`)).calls;
         if (stillOpen()) {
           this.calls = calls;
         }

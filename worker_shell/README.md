@@ -1,9 +1,13 @@
 # worker_shell
 
-Worker that runs next to a self-hosted Firecrawl and takes scrape and map jobs from `scraper_manager` over websocket.
+Worker that runs scraper providers on its machine and takes jobs from `scraper_manager` over websocket.
 
+- Providers, picked with `PROVIDERS` in `.env`:
+  - `firecrawl`: self-hosted Firecrawl; runs `fetch` (scrape) and `map` jobs.
+  - `crawl4ai`: Crawl4AI server, official image `unclecode/crawl4ai`; runs `fetch` jobs.
+- Each provider is a compose profile in `docker-compose.yml`; the worker starts only the enabled ones.
 - Ships the `worker-shell` command to install, update, check, and configure the worker.
-- The server controls the worker over the websocket: health status, Firecrawl containers, `.env` settings, restart.
+- The server controls the worker over the websocket: health status, provider containers, `.env` settings, restart.
 - Starts on boot through a systemd service, or runs in a Docker container.
 
 ## Requirements
@@ -30,7 +34,9 @@ Run from `worker_shell/`:
   - Creates `.env` from `.env.example` and writes the given settings.
   - Prompts for the API key when `.env` lacks it.
   - Prompts for the server address when `.env` has it empty.
-  - Pulls Firecrawl images, starts them, and waits for the API.
+  - Prompts for providers on a terminal, unless `providers=` is given.
+  - With `crawl4ai` and no `CRAWL4AI_API_TOKEN`: generates one.
+  - Pulls the provider images, starts them, and waits for each API.
   - Writes `/etc/systemd/system/worker-shell.service`, then enables and starts it.
   - Writes the `/usr/local/bin/worker-shell` command, a wrapper for `.venv/bin/worker-shell`.
   - Prints `worker-shell status`.
@@ -39,7 +45,8 @@ Run from `worker_shell/`:
   - The service runs as the user who ran `install.sh`.
 - `--no-service` skips the service and the command.
 - `worker-shell install` and `reinstall` run `install.sh`.
-- On boot the service runs `docker compose up -d`, then `worker-shell run`.
+- On boot the service runs `worker-shell docker up --no-wait`, then `worker-shell run`.
+- Example with both providers: `./install.sh api_key=KEY providers=firecrawl,crawl4ai`.
 
 ## Run in Docker
 
@@ -49,7 +56,7 @@ Run from `worker_shell/`:
   - Published image: `ghcr.io/lumirank/worker-shell`, with compose or `docker run`; no repo checkout.
     - Compose template: `docker-compose.example.yml`; settings in `environment:`.
   - Publish: push a `worker-shell-v*` tag; [`../.github/workflows/worker-shell-image.yml`](../.github/workflows/worker-shell-image.yml) builds and pushes.
-- Inside the container, `worker-shell docker`, `config`, `status`, and `logs --firecrawl` work; `start`, `stop`, `restart`, `install` need systemd.
+- Inside the container, `worker-shell docker`, `config`, `status`, and `logs --provider NAME` work; `start`, `stop`, `restart`, `install` need systemd.
 - The container uses the host network and the host hostname as the default `WORKER_ID`.
 - The container mounts `/var/run/docker.sock`: it has root access to the host Docker.
 - Use either the systemd service or the container on 1 machine, never both.
@@ -61,41 +68,49 @@ Run from `worker_shell/`:
 | Install, start on boot         | `worker-shell install [key=value ...]`      |
 | Remove and install again       | `worker-shell reinstall [key=value ...]`    |
 | Pull code and images, restart  | `worker-shell update`                       |
-| Remove service, stop Firecrawl | `worker-shell uninstall`                    |
-| Service, connection, Firecrawl | `worker-shell status`                       |
+| Remove service, stop providers | `worker-shell uninstall`                    |
+| Service, connection, providers | `worker-shell status`                       |
 | Show settings                  | `worker-shell config`                       |
 | Change settings, restart       | `worker-shell set key=value [key=value ...]` |
 | Start, stop, restart service   | `worker-shell start` / `stop` / `restart`   |
 | Worker logs                    | `worker-shell logs [-f]`                    |
-| Firecrawl API logs             | `worker-shell logs --firecrawl [-f]`        |
-| Firecrawl container state      | `worker-shell docker [--json]`              |
-| Start Firecrawl containers     | `worker-shell docker up [--pull]`           |
-| Stop Firecrawl containers      | `worker-shell docker down`                  |
-| Restart Firecrawl containers   | `worker-shell docker restart`               |
+| Provider API logs              | `worker-shell logs --provider NAME [-f]`    |
+| Provider container state       | `worker-shell docker [--json]`              |
+| Start provider containers      | `worker-shell docker up [--pull]`           |
+| Stop provider containers       | `worker-shell docker down`                  |
+| Restart provider containers    | `worker-shell docker restart`               |
 | Run worker in foreground       | `worker-shell run`                          |
 
 - `worker-shell key=value` is short for `worker-shell set key=value`.
 - `key= value`, split by the shell, also works.
 - `update` runs `git pull --ff-only`; skip it with `--no-pull`.
 - `uninstall` keeps `.env`.
-- `docker` shows each compose service: state, health, status.
+- `docker` shows each compose service of the enabled providers: state, health, status.
   - A service without a container shows as `missing`.
   - Exit code: `0` when all containers run, `3` otherwise.
   - `--json` prints the state for scripts.
-- `docker up` waits for the Firecrawl API; skip with `--no-wait`, change with `--timeout`.
-- `docker down` leaves the worker service running; its jobs fail until `docker up`.
+- Every `docker` action passes 1 `--profile` per provider in `PROVIDERS`.
+  - Plain `docker compose up -d` starts nothing; every service sits in a profile.
+- `docker up` waits for each provider API; skip with `--no-wait`, change with `--timeout`.
+- `docker down` stops every provider, enabled or not; the worker service keeps running, its jobs fail until `docker up`.
 - Without systemd: `./install.sh --no-service`, then `make start`.
 
 ## Jobs
 
-| Job     | Firecrawl endpoint | Reply                                  |
-| ------- | ------------------ | -------------------------------------- |
-| `fetch` | `/v2/scrape`       | `fetch_result` or `fetch_rejected`     |
-| `map`   | `/v2/map`          | `map_result` or `map_rejected`         |
+| Job     | Provider    | Endpoint          | Reply                              |
+| ------- | ----------- | ----------------- | ---------------------------------- |
+| `fetch` | `firecrawl` | `POST /v2/scrape` | `fetch_result` or `fetch_rejected` |
+| `map`   | `firecrawl` | `POST /v2/map`    | `map_result` or `map_rejected`     |
+| `fetch` | `crawl4ai`  | `POST /crawl`     | `fetch_result` or `fetch_rejected` |
 
-- Both job types share 1 queue, `QUEUE_CAPACITY`, and `QUEUE_CONCURRENCY`.
-- `FIRECRAWL_SCRAPE_PATH` and `FIRECRAWL_MAP_PATH` set the endpoints.
-- Job counts in `status` and `worker_status` cover both types.
+- Each job names its `provider`; `options` pass through as that provider's request body.
+- A job for a provider not in `PROVIDERS`, or a `map` for `crawl4ai`, gets `<type>_rejected` with reason `invalid`.
+- `crawl4ai`: the worker sets `urls` to the job URL and sends `CRAWL4AI_API_TOKEN` as Bearer.
+  - Result `data`: the first entry of the `/crawl` reply `results`.
+  - A result with `success: false` fails the job with its `error_message`.
+- Every job type shares 1 queue, `QUEUE_CAPACITY`, and `QUEUE_CONCURRENCY`.
+- `FIRECRAWL_SCRAPE_PATH` and `FIRECRAWL_MAP_PATH` set the Firecrawl endpoints.
+- Job counts in `status` and `worker_status` cover every type.
 
 ## Server Control
 
@@ -104,10 +119,10 @@ Run from `worker_shell/`:
 | Request          | Action                                        |
 | ---------------- | --------------------------------------------- |
 | `worker_status`  | All health checks and the full worker state   |
-| `docker_status`  | State of each Firecrawl container             |
-| `docker_up`      | `docker compose up -d`, then wait for the API |
-| `docker_down`    | `docker compose down`                         |
-| `docker_restart` | Down, then up, then wait for the API          |
+| `docker_status`  | State of each provider container              |
+| `docker_up`      | `docker compose up -d`, then wait for the APIs |
+| `docker_down`    | `docker compose down`, every provider         |
+| `docker_restart` | Down, then up, then wait for the APIs         |
 | `docker_logs`    | Last log lines of 1 compose service           |
 | `config_get`     | Read `.env` with env vars on top, secrets masked |
 | `config_set`     | Write `.env`; optional restart after reply    |
@@ -116,7 +131,7 @@ Run from `worker_shell/`:
 - Fields and replies: [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md), section "Control Requests".
 - `worker-shell docker` runs the same container actions from the shell.
 - `worker_restart` and `config_set` restart need the systemd service or the worker container.
-- `worker_status` checks: config, config applied, Docker, containers, Firecrawl API, disk, memory, queue, optional test scrape.
+- `worker_status` checks: config, config applied, Docker, containers, 1 `<provider>_api` per provider, disk, memory, queue, optional test scrape on every provider.
 - `worker-shell status` prints the same checks, except config applied and queue.
 
 ## Settings
@@ -126,10 +141,14 @@ Run from `worker_shell/`:
 | `api_key`                  | `WORKER_API_KEY`    | Issued from the dashboard                     |
 | `server_address`, `server` | `SERVER_WS_URL`     | `https://h:p` becomes `wss://h:p/ws/worker`; default `ws://127.0.0.1:8060/ws/worker` |
 | `worker_id`, `name`        | `WORKER_ID`         | Empty uses the hostname                       |
-| `concurrency`              | `QUEUE_CONCURRENCY` | Jobs sent to Firecrawl at once                |
+| `providers`                | `PROVIDERS`         | `firecrawl`, `crawl4ai`, or both; default `firecrawl` |
+| `concurrency`              | `QUEUE_CONCURRENCY` | Jobs run at once, over every provider         |
 | `queue_capacity`           | `QUEUE_CAPACITY`    | Max queued jobs, default `4`                  |
 | `firecrawl_port`           | `FIRECRAWL_PORT`    | Also sets `FIRECRAWL_URL`                     |
 | `firecrawl_tag`            | `FIRECRAWL_TAG`     | Firecrawl API image tag, default `2.11.895`   |
+| `crawl4ai_token`           | `CRAWL4AI_API_TOKEN`| Bearer token; required with `crawl4ai`        |
+| `crawl4ai_port`            | `CRAWL4AI_PORT`     | Also sets `CRAWL4AI_URL`; default `11235`     |
+| `crawl4ai_tag`             | `CRAWL4AI_TAG`      | `unclecode/crawl4ai` image tag, default `0.9.6` |
 | `log_level`                | `LOG_LEVEL`         | `DEBUG`, `INFO`, `WARNING`, `ERROR`           |
 
 - Any key in `.env.example` also works, e.g. `worker-shell set reconnect_max_seconds=30`.
@@ -138,7 +157,9 @@ Run from `worker_shell/`:
   - `set` and `config_set` still write `.env`; `set` prints a warning for such keys.
 - `FIRECRAWL_PLAYWRIGHT_IMAGE` and `FIRECRAWL_POSTGRES_IMAGE` pin the other 2 Firecrawl images by digest.
 - Upgrade Firecrawl: set all 3 image settings together, then `worker-shell docker up --pull`.
-- `status` and `config` mask the API key.
+- Crawl4AI without a token binds to loopback inside its container; its port stays closed.
+- Upgrade Crawl4AI: set `CRAWL4AI_TAG`, then `worker-shell docker up --pull`.
+- `status` and `config` mask the API key and `CRAWL4AI_API_TOKEN`.
 
 ## Development
 
@@ -148,9 +169,9 @@ Run from `worker_shell/`:
 | Start all      | `make start`  |
 | Run worker     | `make client` |
 | Status         | `make status` |
-| Firecrawl up   | `make up`     |
-| Firecrawl logs | `make logs`   |
-| Firecrawl down | `make down`   |
+| Providers up   | `make up`     |
+| Provider logs  | `make logs PROVIDER=crawl4ai` |
+| Providers down | `make down`   |
 | Tests          | `make test`   |
 | Lint           | `make lint`   |
 | Format         | `make format` |
@@ -158,6 +179,7 @@ Run from `worker_shell/`:
 
 - Check Firecrawl by hand: `curl -s -X POST localhost:3002/v2/scrape -H 'Content-Type: application/json' -d '{"url":"https://example.com"}'`
 - Check map by hand: `curl -s -X POST localhost:3002/v2/map -H 'Content-Type: application/json' -d '{"url":"https://example.com","limit":10}'`
+- Check Crawl4AI by hand: `curl -s -X POST localhost:11235/crawl -H "Authorization: Bearer $CRAWL4AI_API_TOKEN" -H 'Content-Type: application/json' -d '{"urls":["https://example.com"]}'`
 
 ## Layout
 

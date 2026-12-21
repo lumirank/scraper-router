@@ -24,7 +24,7 @@ def test_map_runs_on_self_hosted_with_mapped_fields(
     fake_self_hosted.replies[""] = (200, {}, {"success": True, "links": links})
 
     response = client.post(
-        "/firecrawl/map",
+        "/map",
         json={"url": "https://example.com", "include_subdomains": False, "limit": 50},
         headers=HEADERS,
     )
@@ -64,7 +64,7 @@ def test_search_skips_self_hosted_and_maps_results(
     fake_firecrawl.replies["fc-a"] = (200, {}, {"success": True, "data": {"web": web}})
 
     response = client.post(
-        "/firecrawl/search",
+        "/search",
         json={"query": "example", "time_range": "week", "formats": ["markdown"]},
         headers=HEADERS,
     )

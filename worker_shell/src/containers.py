@@ -1,4 +1,7 @@
-"""Firecrawl containers from `docker-compose.yml`: state, up, down, restart."""
+"""Provider containers from `docker-compose.yml`: state, up, down, restart.
+
+Each provider is a compose profile; `PROVIDERS` in `.env` picks the active ones.
+"""
 
 import json
 import shutil
@@ -7,8 +10,8 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
-from worker_shell import service
-from worker_shell.config import PROJECT_DIR
+from worker_shell import envfile, providers, service
+from worker_shell.config import ENV_EXAMPLE_FILE, ENV_FILE, PROJECT_DIR
 from worker_shell.service import CommandError
 
 STEP_TIMEOUT_SECONDS = 600
@@ -50,12 +53,22 @@ class StackState:
         }
 
 
-def compose_cmd(*args: str) -> list[str]:
-    return ["docker", "compose", "--project-directory", str(PROJECT_DIR), *args]
+def enabled_providers() -> list[str]:
+    return providers.enabled(envfile.read_effective(ENV_FILE, ENV_EXAMPLE_FILE))
 
 
-def compose(*args: str, check: bool = True, quiet: bool = False) -> int:
-    return service.run(compose_cmd(*args), cwd=PROJECT_DIR, check=check, quiet=quiet)
+def compose_cmd(*args: str, profiles: list[str] | None = None) -> list[str]:
+    """`docker compose` with 1 `--profile` per provider; default: the enabled ones."""
+    names = enabled_providers() if profiles is None else profiles
+    flags = [arg for name in names for arg in ("--profile", name)]
+    return ["docker", "compose", "--project-directory", str(PROJECT_DIR), *flags, *args]
+
+
+def compose(
+    *args: str, check: bool = True, quiet: bool = False, profiles: list[str] | None = None
+) -> int:
+    cmd = compose_cmd(*args, profiles=profiles)
+    return service.run(cmd, cwd=PROJECT_DIR, check=check, quiet=quiet)
 
 
 def check_docker() -> None:
@@ -122,13 +135,14 @@ def up(*, pull: bool = False, capture: bool = False) -> None:
 
 
 def down(*, capture: bool = False) -> None:
+    """Stops every provider, enabled or not."""
     check_docker()
-    _step(["down"], capture)
+    _step(["down"], capture, profiles=list(providers.PROVIDERS))
 
 
 def restart(*, capture: bool = False) -> None:
     check_docker()
-    _step(["down"], capture)
+    _step(["down"], capture, profiles=list(providers.PROVIDERS))
     _step(["up", "-d"], capture)
 
 
@@ -154,12 +168,17 @@ def wait_until(check: Callable[[], bool], timeout: float, interval: float = 2.0)
         time.sleep(interval)
 
 
-def _step(args: list[str], capture: bool, timeout: float | None = None) -> None:
+def _step(
+    args: list[str],
+    capture: bool,
+    timeout: float | None = None,
+    profiles: list[str] | None = None,
+) -> None:
     """Runs 1 compose step; `capture` keeps its output off the terminal."""
     if capture:
-        _capture(compose_cmd(*args), timeout or STEP_TIMEOUT_SECONDS)
+        _capture(compose_cmd(*args, profiles=profiles), timeout or STEP_TIMEOUT_SECONDS)
     else:
-        compose(*args)
+        compose(*args, profiles=profiles)
 
 
 def _capture(cmd: list[str], timeout: float | None = None) -> str:

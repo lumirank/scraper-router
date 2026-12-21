@@ -8,18 +8,19 @@ from db.models import (
     CALL_ACTIVE_STATUSES,
     CALL_URL_MAX_LENGTH,
     ApiKey,
-    FirecrawlCall,
-    FirecrawlCallPayload,
-    FirecrawlJob,
+    Call,
+    CallPayload,
+    Crawl,
     FirecrawlKey,
     Worker,
 )
 
 
-def start_firecrawl_call(
+def start_call(
     session: Session,
     api_key_id: uuid.UUID,
     operation: str,
+    provider: str,
     url: str | None,
     status: str,
     stage: str | None,
@@ -27,9 +28,10 @@ def start_firecrawl_call(
 ) -> int:
     """Store a call as it comes in, with its request body; returns the id."""
     now = datetime.now(UTC)
-    call = FirecrawlCall(
+    call = Call(
         api_key_id=api_key_id,
         operation=operation,
+        provider=provider,
         url=_jsonb_safe(url[:CALL_URL_MAX_LENGTH]) if url else None,
         status=status,
         stage=stage,
@@ -39,32 +41,30 @@ def start_firecrawl_call(
     )
     session.add(call)
     session.flush()
-    session.add(
-        FirecrawlCallPayload(call_id=call.id, request=_jsonb_safe(request_body))
-    )
+    session.add(CallPayload(call_id=call.id, request=_jsonb_safe(request_body)))
     session.commit()
     return call.id
 
 
-def update_firecrawl_call(session: Session, call_id: int, **fields):
+def update_call(session: Session, call_id: int, **fields):
     """Write a change of a call that runs; stamps updated_at."""
     if "worker_attempts" in fields:
         fields["worker_attempts"] = _jsonb_safe(fields["worker_attempts"])
     session.execute(
-        update(FirecrawlCall)
-        .where(FirecrawlCall.id == call_id)
+        update(Call)
+        .where(Call.id == call_id)
         .values(**fields, updated_at=datetime.now(UTC))
     )
     session.commit()
 
 
-def touch_firecrawl_calls(session: Session, call_ids: list[int]) -> int:
+def touch_calls(session: Session, call_ids: list[int]) -> int:
     """Stamp updated_at on the calls of this list that have not ended."""
     result = session.execute(
-        update(FirecrawlCall)
+        update(Call)
         .where(
-            FirecrawlCall.id.in_(call_ids),
-            FirecrawlCall.status.in_(CALL_ACTIVE_STATUSES),
+            Call.id.in_(call_ids),
+            Call.status.in_(CALL_ACTIVE_STATUSES),
         )
         .values(updated_at=datetime.now(UTC))
     )
@@ -72,7 +72,7 @@ def touch_firecrawl_calls(session: Session, call_ids: list[int]) -> int:
     return result.rowcount
 
 
-def finish_firecrawl_call(
+def finish_call(
     session: Session,
     call_id: int,
     firecrawl_key_id: uuid.UUID | None,
@@ -91,8 +91,8 @@ def finish_firecrawl_call(
     """Store how a call ended, and the reply the client got."""
     now = datetime.now(UTC)
     session.execute(
-        update(FirecrawlCall)
-        .where(FirecrawlCall.id == call_id)
+        update(Call)
+        .where(Call.id == call_id)
         .values(
             status="completed" if status_code < 400 else "failed",
             queued_at=None,
@@ -114,8 +114,8 @@ def finish_firecrawl_call(
         )
     )
     session.execute(
-        update(FirecrawlCallPayload)
-        .where(FirecrawlCallPayload.call_id == call_id)
+        update(CallPayload)
+        .where(CallPayload.call_id == call_id)
         .values(response=_jsonb_safe(response_body))
     )
     session.commit()
@@ -123,15 +123,15 @@ def finish_firecrawl_call(
 
 def _ms_since_start(now: datetime):
     """SQL: milliseconds from the row's started_at to now."""
-    return func.round(func.extract("epoch", now - FirecrawlCall.started_at) * 1000)
+    return func.round(func.extract("epoch", now - Call.started_at) * 1000)
 
 
 def fail_unfinished_calls(session: Session, error: str) -> int:
     """End every queued or running call as failed; the server start calls it."""
     now = datetime.now(UTC)
     result = session.execute(
-        update(FirecrawlCall)
-        .where(FirecrawlCall.status.in_(CALL_ACTIVE_STATUSES))
+        update(Call)
+        .where(Call.status.in_(CALL_ACTIVE_STATUSES))
         .values(
             status="failed",
             queued_at=None,
@@ -145,20 +145,21 @@ def fail_unfinished_calls(session: Session, error: str) -> int:
     return result.rowcount
 
 
-def list_firecrawl_calls(
+def list_calls(
     session: Session,
     limit: int,
     offset: int = 0,
     active: bool = False,
     statuses: list[str] | None = None,
     operation: str | None = None,
+    provider: str | None = None,
     served_by: str | None = None,
     client_name: str | None = None,
     worker_name: str | None = None,
     text: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-) -> tuple[int, list[tuple[FirecrawlCall, ApiKey, str | None, str | None]]]:
+) -> tuple[int, list[tuple[Call, ApiKey, str | None, str | None]]]:
     """Matching calls with the client key, last pool key, and worker names.
 
     Returns the match count and 1 page, last updated first; active: only
@@ -166,65 +167,62 @@ def list_firecrawl_calls(
     ended calls nobody replied to. worker_name matches any worker that tried it."""
     client = aliased(ApiKey)
     pool_key = aliased(FirecrawlKey)
-    is_active = FirecrawlCall.status.in_(CALL_ACTIVE_STATUSES)
+    is_active = Call.status.in_(CALL_ACTIVE_STATUSES)
     conditions = []
     if active:
         conditions.append(is_active)
     if statuses:
-        conditions.append(FirecrawlCall.status.in_(statuses))
+        conditions.append(Call.status.in_(statuses))
     if operation:
-        conditions.append(FirecrawlCall.operation == operation)
+        conditions.append(Call.operation == operation)
+    if provider:
+        conditions.append(Call.provider == provider)
     if served_by == "none":
-        conditions.append(FirecrawlCall.served_by.is_(None) & ~is_active)
+        conditions.append(Call.served_by.is_(None) & ~is_active)
     elif served_by:
-        conditions.append(FirecrawlCall.served_by == served_by)
+        conditions.append(Call.served_by == served_by)
     if client_name:
         conditions.append(client.name == client_name)
     if worker_name:
         conditions.append(
             (Worker.name == worker_name)
-            | FirecrawlCall.worker_attempts.contains([{"name": worker_name}])
+            | Call.worker_attempts.contains([{"name": worker_name}])
         )
     if text:
-        conditions.append(FirecrawlCall.url.icontains(text, autoescape=True))
+        conditions.append(Call.url.icontains(text, autoescape=True))
     if since:
-        conditions.append(FirecrawlCall.started_at >= since)
+        conditions.append(Call.started_at >= since)
     if until:
-        conditions.append(FirecrawlCall.started_at < until)
+        conditions.append(Call.started_at < until)
     query = (
-        select(FirecrawlCall, client, pool_key.name, Worker.name)
-        .join(client, client.id == FirecrawlCall.api_key_id)
-        .outerjoin(pool_key, pool_key.id == FirecrawlCall.firecrawl_key_id)
-        .outerjoin(Worker, Worker.id == FirecrawlCall.worker_id)
+        select(Call, client, pool_key.name, Worker.name)
+        .join(client, client.id == Call.api_key_id)
+        .outerjoin(pool_key, pool_key.id == Call.firecrawl_key_id)
+        .outerjoin(Worker, Worker.id == Call.worker_id)
         .where(*conditions)
     )
     total = session.scalar(select(func.count()).select_from(query.subquery()))
     if active:
-        query = query.order_by(FirecrawlCall.id)
+        query = query.order_by(Call.id)
     else:
-        query = query.order_by(FirecrawlCall.updated_at.desc(), FirecrawlCall.id.desc())
+        query = query.order_by(Call.updated_at.desc(), Call.id.desc())
     rows = session.execute(query.offset(offset).limit(limit))
     return total, [tuple(row) for row in rows]
 
 
-def get_firecrawl_call(
+def get_call(
     session: Session, call_id: int
-) -> (
-    tuple[FirecrawlCall, ApiKey, str | None, str | None, FirecrawlCallPayload | None]
-    | None
-):
+) -> tuple[Call, ApiKey, str | None, str | None, CallPayload | None] | None:
     """1 call with the client key, last pool key and worker names, and payload."""
     client = aliased(ApiKey)
     pool_key = aliased(FirecrawlKey)
     row = session.execute(
-        select(FirecrawlCall, client, pool_key.name, Worker.name, FirecrawlCallPayload)
-        .join(client, client.id == FirecrawlCall.api_key_id)
-        .outerjoin(pool_key, pool_key.id == FirecrawlCall.firecrawl_key_id)
-        .outerjoin(Worker, Worker.id == FirecrawlCall.worker_id)
-        .outerjoin(
-            FirecrawlCallPayload, FirecrawlCallPayload.call_id == FirecrawlCall.id
-        )
-        .where(FirecrawlCall.id == call_id)
+        select(Call, client, pool_key.name, Worker.name, CallPayload)
+        .join(client, client.id == Call.api_key_id)
+        .outerjoin(pool_key, pool_key.id == Call.firecrawl_key_id)
+        .outerjoin(Worker, Worker.id == Call.worker_id)
+        .outerjoin(CallPayload, CallPayload.call_id == Call.id)
+        .where(Call.id == call_id)
     ).first()
     return tuple(row) if row else None
 
@@ -232,9 +230,7 @@ def get_firecrawl_call(
 def delete_old_call_payloads(session: Session, created_before: datetime) -> int:
     """Delete payloads older than this time; the call rows stay."""
     result = session.execute(
-        delete(FirecrawlCallPayload).where(
-            FirecrawlCallPayload.created_at < created_before
-        )
+        delete(CallPayload).where(CallPayload.created_at < created_before)
     )
     session.commit()
     return result.rowcount
@@ -251,15 +247,15 @@ def _jsonb_safe(value):
     return value
 
 
-def create_firecrawl_job(
+def create_crawl_job(
     session: Session,
     api_key_id: uuid.UUID,
     firecrawl_job_id: str,
     served_by: str,
     firecrawl_key_id: uuid.UUID | None,
-) -> FirecrawlJob:
+) -> Crawl:
     """Store a started crawl, so its polls reach the Firecrawl that runs it."""
-    job = FirecrawlJob(
+    job = Crawl(
         api_key_id=api_key_id,
         firecrawl_job_id=firecrawl_job_id,
         served_by=served_by,
@@ -270,18 +266,16 @@ def create_firecrawl_job(
     return job
 
 
-def get_client_firecrawl_job(
+def get_client_crawl_job(
     session: Session, job_id: uuid.UUID, api_key_id: uuid.UUID
-) -> FirecrawlJob | None:
+) -> Crawl | None:
     """The crawl with this id that this client key started; None for any other."""
     return session.scalar(
-        select(FirecrawlJob).where(
-            FirecrawlJob.id == job_id, FirecrawlJob.api_key_id == api_key_id
-        )
+        select(Crawl).where(Crawl.id == job_id, Crawl.api_key_id == api_key_id)
     )
 
 
-def set_firecrawl_job_status(session: Session, job: FirecrawlJob, status: str):
+def set_crawl_job_status(session: Session, job: Crawl, status: str):
     """Save the status the last poll saw."""
     job.status = status[:16]
     session.commit()

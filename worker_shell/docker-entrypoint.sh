@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts Firecrawl on the host Docker, then runs the given command.
+# Starts the enabled providers on the host Docker, then runs the given command.
 set -e
 
 # A bind mount of a missing host file creates a folder.
@@ -14,9 +14,10 @@ if [ ! -f /app/.env ]; then
   chmod 600 /app/.env
 fi
 
-if [ "$1" = "worker-shell" ] && [ "$2" = "run" ] && [ "${FIRECRAWL_AUTOSTART:-true}" = "true" ]; then
-  # A failed start leaves the worker running; its status checks report Firecrawl down.
-  docker compose --project-directory /app up -d || echo "docker compose up failed" >&2
+if [ "$1" = "worker-shell" ] && [ "$2" = "run" ] && [ "${PROVIDER_AUTOSTART:-true}" = "true" ]; then
+  # 1 compose profile per name in PROVIDERS. A failed start leaves the worker running;
+  # its status checks report the provider down.
+  worker-shell docker up --no-wait || echo "provider start failed" >&2
 fi
 
 exec "$@"

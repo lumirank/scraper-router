@@ -8,7 +8,7 @@ from db import (
     create_firecrawl_key,
     create_user,
     delete_old_call_payloads,
-    start_firecrawl_call,
+    start_call,
 )
 from server import CALL_LOST_ERROR, app
 from tests.fake_firecrawl import page_reply
@@ -38,15 +38,15 @@ def client(db_session, fake_firecrawl, client_key):
 
 def scrape(client):
     return client.post(
-        "/firecrawl/scrape",
+        "/scrape",
         json=BODY,
         headers={"Authorization": f"Bearer {CLIENT_KEY}"},
     )
 
 
 def detail(client) -> dict:
-    call_id = client.get("/admin/firecrawl-calls").json()["calls"][0]["id"]
-    return client.get(f"/admin/firecrawl-calls/{call_id}").json()
+    call_id = client.get("/admin/calls").json()["calls"][0]["id"]
+    return client.get(f"/admin/calls/{call_id}").json()
 
 
 def test_request_and_full_response_stored(client, fake_firecrawl):
@@ -77,13 +77,20 @@ def test_old_payloads_deleted_call_stays(client, db_session, fake_firecrawl):
 
 
 def test_server_start_fails_calls_a_stop_left_running(client, db_session, client_key):
-    call_id = start_firecrawl_call(
-        db_session, client_key.id, "scrape", BODY["url"], "running", "worker", BODY
+    call_id = start_call(
+        db_session,
+        client_key.id,
+        "scrape",
+        "firecrawl",
+        BODY["url"],
+        "running",
+        "worker",
+        BODY,
     )
-    assert client.get(f"/admin/firecrawl-calls/{call_id}").json()["status"] == "running"
+    assert client.get(f"/admin/calls/{call_id}").json()["status"] == "running"
 
     with TestClient(app):
         pass
-    call = client.get(f"/admin/firecrawl-calls/{call_id}").json()
+    call = client.get(f"/admin/calls/{call_id}").json()
     assert (call["status"], call["error"]) == ("failed", CALL_LOST_ERROR)
     assert call["finished_at"] is not None and call["response"] is None

@@ -7,11 +7,15 @@ import { startPoll } from '../lib/poll.js';
 // Rows per page
 const PAGE_SIZE = 50;
 // Filters; an empty value is All: no filter
-const FILTERS = { status: '', operation: '', served_by: '', client: '', worker: '', q: '', since: '', until: '' };
+const FILTERS = { status: '', operation: '', provider: '', served_by: '', client: '', worker: '', q: '', since: '', until: '' };
 // Filter choices, after All
 const CHOICES = {
   status: ['queued', 'running', 'completed', 'failed'],
   operation: ['scrape', 'search', 'map', 'crawl'],
+  provider: [
+    { value: 'firecrawl', label: 'Firecrawl' },
+    { value: 'crawl4ai', label: 'Crawl4AI' },
+  ],
   served_by: [
     { value: 'worker', label: 'worker' },
     { value: 'self_hosted', label: 'self-hosted' },
@@ -76,7 +80,7 @@ export function callsPage() {
     // A newer load started meanwhile: its filters win
     async load() {
       const seq = ++this.seq;
-      const result = await api('GET', `/admin/firecrawl-calls?${this.query()}`);
+      const result = await api('GET', `/admin/calls?${this.query()}`);
       if (seq !== this.seq) {
         return;
       }

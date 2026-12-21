@@ -6,6 +6,8 @@ from worker_shell import containers, manage
 from worker_shell.service import CommandError
 
 SERVICES = "api\nplaywright-service\nredis\n"
+# `down` passes every provider profile, so disabled providers stop too.
+ALL = ["firecrawl", "crawl4ai"]
 
 
 def fake_capture(ps: str, services: str = SERVICES):
@@ -70,32 +72,50 @@ def test_docker_status_json_and_exit_code(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(manage, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(containers.shutil, "which", lambda name: "/usr/bin/docker")
     monkeypatch.setattr(containers, "_capture", fake_capture(""))
-    monkeypatch.setattr(manage, "firecrawl_up", lambda url: False)
+    monkeypatch.setattr(manage, "api_up", lambda url: False)
 
     code = manage.main(["docker", "--json"])
 
     data = json.loads(capsys.readouterr().out)
     assert code == 3
     assert data["overall"] == "stopped"
-    assert data["api_up"] is False
+    assert data["providers"] == {"firecrawl": False}
     assert [c["service"] for c in data["containers"]] == ["api", "playwright-service", "redis"]
 
 
 @pytest.mark.parametrize(
     ("action", "expected"),
     [
-        ("up", [["up", "-d"]]),
-        ("down", [["down"]]),
-        ("restart", [["down"], ["up", "-d"]]),
+        ("up", [(["up", "-d"], None)]),
+        ("down", [(["down"], ALL)]),
+        ("restart", [(["down"], ALL), (["up", "-d"], None)]),
     ],
 )
 def test_docker_actions_run_compose(monkeypatch, tmp_path, action, expected):
     calls: list[list[str]] = []
     monkeypatch.setattr(manage, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(containers, "check_docker", lambda: None)
-    monkeypatch.setattr(containers, "compose", lambda *a, **k: calls.append(list(a)) or 0)
+    monkeypatch.setattr(
+        containers, "compose", lambda *a, **k: calls.append((list(a), k.get("profiles"))) or 0
+    )
     monkeypatch.setattr(containers.shutil, "which", lambda name: None)
     monkeypatch.setattr(manage.service, "state", lambda: ("inactive", "not installed"))
 
     assert manage.main(["docker", action, "--no-wait"]) == 0
     assert calls == expected
+
+
+def test_compose_cmd_adds_1_profile_per_enabled_provider(monkeypatch):
+    monkeypatch.setattr(
+        containers.envfile, "read_effective", lambda *a: {"PROVIDERS": "crawl4ai,firecrawl"}
+    )
+    cmd = containers.compose_cmd("up", "-d")
+    assert cmd[cmd.index("--project-directory") + 2 :] == [
+        "--profile",
+        "firecrawl",
+        "--profile",
+        "crawl4ai",
+        "up",
+        "-d",
+    ]
+    assert "--profile" not in containers.compose_cmd("ps", profiles=[])

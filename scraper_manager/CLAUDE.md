@@ -25,7 +25,8 @@ scraper_manager/
   server.py      FastAPI app: routes, auth dependencies, lifespan
   schemas.py     Pydantic request and response models
   db/            models, session, 1 module per table group, migrations/
-  utils/         auth helpers, Firecrawl proxy, key pool, logger
+  utils/         auth helpers, Firecrawl client and fields, Crawl4AI fields, key pool,
+                 worker hub, logger
   dashboard/     index.html, partials/, css/, js/, icons, alpine.min.js
   api_docs.py    builds the OpenAPI schema and the docs/ files from the code
   docs/          generated API reference, OpenAPI schema, Postman collection
@@ -55,9 +56,9 @@ ruff check . && ruff format .
 3. Config is module-level `os.getenv` constants, each with a comment line above, in the module that reads it.
 4. `db/` and `utils/` re-export public names through `__init__.py` `__all__`; import from the package.
 5. ORM queries and SQL live in `db/`; other modules call its functions.
-6. All Firecrawl calls go through `utils/firecrawl_proxy.py`. Pool keys come from `utils/key_pool.call_with_key`, never a raw key from env.
-7. `/v2/scrape` passes Firecrawl's body and reply through unchanged; no page parsing.
-8. Proxy errors use Firecrawl's shape: `{"success": false, "error": "..."}`.
+6. All Firecrawl calls go through `utils/firecrawl_client.py`. Pool keys come from `utils/key_pool.call_with_key`, never a raw key from env.
+7. Provider fields map in `utils/firecrawl_fields.py` and `utils/crawl4ai_fields.py`: our fields to the provider body, its reply to our shape; no page parsing.
+8. Scraper route errors use our shape: `{"success": false, "call_id", "error": {"code", "message"}}`; codes are provider-neutral, such as `provider_failed`.
 9. Primary keys are Python-assigned UUIDs (`default=uuid.uuid4`); call logs use a `BigInteger` identity id.
 10. DB columns, ORM attributes, and the server's own HTTP JSON fields are snake_case; proxied Firecrawl bodies stay as Firecrawl sends them.
 11. Passwords: bcrypt hashes only. Session tokens: SHA-256 hashes only.

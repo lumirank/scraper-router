@@ -5,6 +5,7 @@
       <div class="panel-badges">
         <h3 x-text="'Call #' + call.id"></h3>
         <span class="tag" x-badge="['type', call.operation]"></span>
+        <span class="tag" x-badge="['provider', call.provider]"></span>
         <span class="pill" x-badge="['call', call.status, $call.statusText(call)]"></span>
         <span class="pill" x-show="!$call.isActive(call)" x-badge="['served', call.served_by || 'none', 'served by ' + $call.servedText(call)]"></span>
         <span class="pill" x-show="$call.isActive(call)" x-badge="{ tone: $call.stageTone(call), text: $call.stageText(call) }"></span>

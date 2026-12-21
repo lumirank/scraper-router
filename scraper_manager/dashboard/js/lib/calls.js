@@ -1,4 +1,4 @@
-// Text and try lists for 1 Firecrawl call; markup reaches these as $call.
+// Text and try lists for 1 call; markup reaches these as $call.
 
 import { ms, duration } from './format.js';
 import { label, tone } from './status.js';

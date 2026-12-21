@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from worker_shell.providers import parse_providers
+
 DEFAULT_WS_PATH = "/ws/worker"
 
 _LINE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
@@ -93,6 +95,13 @@ def _plain(value: str) -> str:
     return value.strip()
 
 
+def _providers(value: str) -> str:
+    try:
+        return ",".join(parse_providers(value))
+    except ValueError as exc:
+        raise SettingError(str(exc)) from exc
+
+
 # Short names for `worker-shell set`: name -> (env key, value check).
 ALIASES: dict[str, tuple[str, Callable[[str], str]]] = {
     "api_key": ("WORKER_API_KEY", _plain),
@@ -102,12 +111,22 @@ ALIASES: dict[str, tuple[str, Callable[[str], str]]] = {
     "name": ("WORKER_ID", _plain),
     "concurrency": ("QUEUE_CONCURRENCY", _positive_int),
     "queue_capacity": ("QUEUE_CAPACITY", _positive_int),
+    "providers": ("PROVIDERS", _providers),
     "firecrawl_port": ("FIRECRAWL_PORT", _positive_int),
     "firecrawl_tag": ("FIRECRAWL_TAG", _plain),
+    "crawl4ai_port": ("CRAWL4AI_PORT", _positive_int),
+    "crawl4ai_tag": ("CRAWL4AI_TAG", _plain),
+    "crawl4ai_token": ("CRAWL4AI_API_TOKEN", _plain),
     "log_level": ("LOG_LEVEL", _log_level),
 }
 
-SECRET_KEYS = {"WORKER_API_KEY", "FIRECRAWL_API_KEY", "PROXY_PASSWORD", "POSTGRES_PASSWORD"}
+SECRET_KEYS = {
+    "WORKER_API_KEY",
+    "FIRECRAWL_API_KEY",
+    "CRAWL4AI_API_TOKEN",
+    "PROXY_PASSWORD",
+    "POSTGRES_PASSWORD",
+}
 
 
 def parse_assignments(args: list[str]) -> list[tuple[str, str]]:
@@ -141,6 +160,8 @@ def resolve(key: str, value: str, known_keys: set[str]) -> dict[str, str]:
     updates = {env_key: value}
     if env_key == "FIRECRAWL_PORT":
         updates["FIRECRAWL_URL"] = f"http://localhost:{value}"
+    if env_key == "CRAWL4AI_PORT":
+        updates["CRAWL4AI_URL"] = f"http://localhost:{value}"
     return updates
 
 

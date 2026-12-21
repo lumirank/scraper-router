@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Scraper Router: one API for Firecrawl, self-hosted first</title>
-  <meta name="description" content="Open-source scraping gateway for Firecrawl. Your apps call 1 API; each request runs on your own self-hosted Firecrawl, or on the Firecrawl API through a pool of keys.">
+  <title>Scraper Router: one API for Firecrawl and Crawl4AI, self-hosted first</title>
+  <meta name="description" content="Open-source scraper router. Your apps call 1 API; each request runs on the provider it names, Firecrawl or Crawl4AI, on your own workers first.">
   <meta property="og:title" content="Scraper Router">
-  <meta property="og:description" content="One API for Firecrawl. Self-hosted workers first, a Firecrawl API key pool as fallback.">
+  <meta property="og:description" content="One API for Firecrawl and Crawl4AI. Self-hosted workers first, a Firecrawl API key pool as fallback.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -53,12 +53,12 @@
   <section class="hero">
     <div class="container hero__grid">
       <div>
-        <span class="eyebrow"><span class="eyebrow__tag">Open source</span> MIT licensed gateway for Firecrawl</span>
-        <h1>One API for Firecrawl.<br><span class="grad">Your hardware first.</span></h1>
+        <span class="eyebrow"><span class="eyebrow__tag">Open source</span> MIT licensed scraper router</span>
+        <h1>One API for every scraper.<br><span class="grad">Your hardware first.</span></h1>
         <p class="hero__lead">
-          Scraper Router puts 1 API in front of Firecrawl. Each request runs on your own
-          self-hosted Firecrawl workers, and falls back to the Firecrawl API through a
-          managed pool of keys. Your apps never see the difference.
+          Scraper Router puts 1 API in front of Firecrawl and Crawl4AI. Name a provider in
+          the request; it runs on your own workers, and Firecrawl falls back to the Firecrawl
+          API through a managed pool of keys. The reply has the same shape either way.
         </p>
         <div class="hero__ctas">
           <a class="btn btn--primary" href="docs/">
@@ -77,16 +77,17 @@
       <div class="hero__code">
         <div class="code">
           <div class="code__bar"><span class="code__title">request</span></div>
-<pre data-lang="bash"><code>curl -X POST $BASE/firecrawl/scrape \
+<pre data-lang="bash"><code>curl -X POST $BASE/scrape \
   -H "Authorization: Bearer $KEY" \
   -H "content-type: application/json" \
-  -d '{"url": "https://example.com", "formats": ["markdown"]}'</code></pre>
+  -d '{"url": "https://example.com", "provider": "crawl4ai"}'</code></pre>
         </div>
         <div class="code">
           <div class="code__bar"><span class="code__title">200 OK</span><span class="badge-served">served_by: worker</span></div>
 <pre data-lang="json"><code>{
   "success": true,
   "call_id": 4182,
+  "provider": "crawl4ai",
   "served_by": "worker",
   "data": {
     "markdown": "# Example Domain\n\nThis domain ...",
@@ -107,14 +108,14 @@
       <div class="section__head">
         <span class="kicker">How it works</span>
         <h2>Every request takes the cheapest path that works</h2>
-        <p>Your apps send each request to 1 server. The server tries your own hardware first, then falls back to the Firecrawl API. The reply has the same shape either way.</p>
+        <p>Your apps send each request to 1 server. The server sends it to a worker that runs the provider it names. Firecrawl requests fall back to the Firecrawl API; Crawl4AI runs on workers only.</p>
       </div>
 
       <figure class="arch">
         <div class="arch__scroll">
-          <svg class="arch__svg" viewBox="0 0 1160 540" role="img" aria-labelledby="arch-title arch-desc">
+          <svg class="arch__svg" viewBox="0 0 1160 580" role="img" aria-labelledby="arch-title arch-desc">
             <title id="arch-title">Scraper Router architecture</title>
-            <desc id="arch-desc">Client apps call scraper_manager over HTTPS. Workers connect out to the server over a websocket. The server routes each request to a worker first, then to a self-hosted Firecrawl, then to the Firecrawl API through a pool of keys. Postgres stores calls, keys, and logs.</desc>
+            <desc id="arch-desc">Client apps call scraper_manager over HTTPS with a client key. The provider in each request picks the scraper: Firecrawl or Crawl4AI. Workers connect out to the server over a websocket and run Firecrawl, Crawl4AI, or both. A job goes to a worker that runs its provider. Firecrawl requests then fall back to a self-hosted Firecrawl, then to the Firecrawl API through a pool of keys. Crawl4AI runs on workers only. Postgres stores calls, keys, and logs.</desc>
             <defs>
               <marker id="dg-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path class="dg-arrowhead" d="M0 0 10 5 0 10z"/>
@@ -122,23 +123,24 @@
             </defs>
 
             <!-- Client apps -->
-            <rect class="dg-group" x="10" y="150" width="200" height="260" rx="14"/>
-            <text class="dg-label" x="30" y="178">CLIENT APPS</text>
-            <text class="dg-sub" x="30" y="196">any HTTP client</text>
-            <rect class="dg-chip" x="30" y="214" width="160" height="50" rx="9"/>
-            <text class="dg-chip-title" x="110" y="244" text-anchor="middle">Backend services</text>
-            <rect class="dg-chip" x="30" y="274" width="160" height="50" rx="9"/>
-            <text class="dg-chip-title" x="110" y="304" text-anchor="middle">Scripts and cron</text>
-            <rect class="dg-chip" x="30" y="334" width="160" height="50" rx="9"/>
-            <text class="dg-chip-title" x="110" y="364" text-anchor="middle">Data pipelines</text>
+            <rect class="dg-group" x="10" y="160" width="200" height="260" rx="14"/>
+            <text class="dg-label" x="30" y="188">CLIENT APPS</text>
+            <text class="dg-sub" x="30" y="206">any HTTP client</text>
+            <rect class="dg-chip" x="30" y="224" width="160" height="50" rx="9"/>
+            <text class="dg-chip-title" x="110" y="254" text-anchor="middle">Backend services</text>
+            <rect class="dg-chip" x="30" y="284" width="160" height="50" rx="9"/>
+            <text class="dg-chip-title" x="110" y="314" text-anchor="middle">Scripts and cron</text>
+            <rect class="dg-chip" x="30" y="344" width="160" height="50" rx="9"/>
+            <text class="dg-chip-title" x="110" y="374" text-anchor="middle">Data pipelines</text>
 
             <!-- Clients to server -->
             <path class="dg-line dg-flow" d="M212 290H316" marker-end="url(#dg-arrow)"/>
             <text class="dg-edge" x="264" y="278" text-anchor="middle">HTTPS</text>
             <text class="dg-sub" x="264" y="310" text-anchor="middle">client key</text>
+            <text class="dg-sub" x="264" y="326" text-anchor="middle">+ provider</text>
 
             <!-- Server host -->
-            <rect class="dg-group" x="320" y="30" width="440" height="490" rx="16"/>
+            <rect class="dg-group" x="320" y="30" width="440" height="540" rx="16"/>
             <text class="dg-label" x="340" y="58">SERVER HOST</text>
             <text class="dg-sub" x="740" y="58" text-anchor="end">Docker or systemd</text>
 
@@ -148,10 +150,10 @@
 
             <rect class="dg-chip" x="360" y="144" width="175" height="62" rx="9"/>
             <text class="dg-chip-title" x="376" y="170">Job API</text>
-            <text class="dg-sub" x="376" y="190">/firecrawl/*</text>
+            <text class="dg-sub" x="376" y="190">4 routes, client key</text>
             <rect class="dg-chip dg-chip--accent" x="545" y="144" width="175" height="62" rx="9"/>
-            <text class="dg-chip-title" x="561" y="170">Router</text>
-            <text class="dg-sub" x="561" y="190">3-step fallback</text>
+            <text class="dg-chip-title" x="561" y="170">Provider router</text>
+            <text class="dg-sub" x="561" y="190">firecrawl | crawl4ai</text>
 
             <rect class="dg-chip" x="360" y="214" width="175" height="62" rx="9"/>
             <text class="dg-chip-title" x="376" y="240">Worker hub</text>
@@ -165,54 +167,64 @@
             <text class="dg-sub" x="376" y="330">users, keys, workers</text>
             <rect class="dg-chip" x="545" y="284" width="175" height="62" rx="9"/>
             <text class="dg-chip-title" x="561" y="310">Call log</text>
-            <text class="dg-sub" x="561" y="330">requests, replies</text>
+            <text class="dg-sub" x="561" y="330">per call, by provider</text>
 
             <!-- Postgres -->
-            <path class="dg-line" d="M540 376V404"/>
-            <path class="dg-db" d="M460 418v64c0 7 36 12 80 12s80-5 80-12v-64"/>
-            <ellipse class="dg-db" cx="540" cy="418" rx="80" ry="12"/>
-            <text class="dg-chip-title" x="540" y="458" text-anchor="middle">Postgres 16</text>
-            <text class="dg-sub" x="540" y="477" text-anchor="middle">calls, keys, logs</text>
+            <path class="dg-line" d="M540 376V408"/>
+            <path class="dg-db" d="M460 422v64c0 7 36 12 80 12s80-5 80-12v-64"/>
+            <ellipse class="dg-db" cx="540" cy="422" rx="80" ry="12"/>
+            <text class="dg-chip-title" x="540" y="462" text-anchor="middle">Postgres 16</text>
+            <text class="dg-sub" x="540" y="481" text-anchor="middle">calls, keys, logs</text>
 
             <!-- Your machines -->
-            <rect class="dg-group" x="880" y="30" width="270" height="236" rx="14"/>
+            <rect class="dg-group" x="880" y="30" width="270" height="286" rx="14"/>
             <text class="dg-label" x="900" y="58">YOUR MACHINES</text>
-            <rect class="dg-box" x="900" y="74" width="230" height="78" rx="10"/>
-            <text class="dg-chip-title" x="918" y="104">VM or server</text>
-            <text class="dg-sub" x="918" y="126">worker_shell + Firecrawl</text>
-            <rect class="dg-box" x="900" y="166" width="230" height="78" rx="10"/>
-            <text class="dg-chip-title" x="918" y="196">Home PC, behind NAT</text>
-            <text class="dg-sub" x="918" y="218">worker_shell + Firecrawl</text>
+            <rect class="dg-box" x="900" y="74" width="230" height="104" rx="10"/>
+            <text class="dg-chip-title" x="918" y="102">VM or server</text>
+            <text class="dg-sub" x="918" y="122">worker_shell</text>
+            <rect class="dg-pill dg-pill--fc" x="918" y="138" width="86" height="24" rx="12"/>
+            <text class="dg-pill-text dg-pill-text--fc" x="961" y="154" text-anchor="middle">Firecrawl</text>
+            <rect class="dg-pill dg-pill--c4" x="1014" y="138" width="82" height="24" rx="12"/>
+            <text class="dg-pill-text dg-pill-text--c4" x="1055" y="154" text-anchor="middle">Crawl4AI</text>
+            <rect class="dg-box" x="900" y="194" width="230" height="104" rx="10"/>
+            <text class="dg-chip-title" x="918" y="222">Home PC, behind NAT</text>
+            <text class="dg-sub" x="918" y="242">worker_shell</text>
+            <rect class="dg-pill dg-pill--c4" x="918" y="258" width="82" height="24" rx="12"/>
+            <text class="dg-pill-text dg-pill-text--c4" x="959" y="274" text-anchor="middle">Crawl4AI</text>
 
             <!-- Workers dial out to the server -->
-            <path class="dg-line dg-flow" d="M898 113H840V205H764" marker-end="url(#dg-arrow)"/>
-            <path class="dg-line dg-flow" d="M898 205H840"/>
-            <g class="dg-badge"><circle cx="802" cy="205" r="11"/><text x="802" y="209" text-anchor="middle">1</text></g>
-            <text class="dg-edge" x="802" y="236" text-anchor="middle">WEBSOCKET</text>
-            <text class="dg-sub" x="802" y="252" text-anchor="middle">workers dial out</text>
+            <path class="dg-line dg-flow" d="M898 126H840V186H764" marker-end="url(#dg-arrow)"/>
+            <path class="dg-line dg-flow" d="M898 246H840V186"/>
+            <g class="dg-badge"><circle cx="802" cy="186" r="11"/><text x="802" y="190" text-anchor="middle">1</text></g>
+            <text class="dg-edge" x="802" y="218" text-anchor="middle">WEBSOCKET</text>
+            <text class="dg-sub" x="802" y="234" text-anchor="middle">dial out</text>
 
             <!-- Self-hosted Firecrawl -->
-            <rect class="dg-box" x="880" y="300" width="270" height="78" rx="10"/>
-            <text class="dg-chip-title" x="900" y="330">Self-hosted Firecrawl</text>
-            <text class="dg-sub" x="900" y="352">SELF_HOSTED_FIRECRAWL_URL</text>
-            <path class="dg-line dg-flow" d="M762 339H876" marker-end="url(#dg-arrow)"/>
-            <g class="dg-badge"><circle cx="820" cy="339" r="11"/><text x="820" y="343" text-anchor="middle">2</text></g>
-            <text class="dg-edge" x="820" y="318" text-anchor="middle">HTTP</text>
+            <rect class="dg-box" x="880" y="340" width="270" height="100" rx="10"/>
+            <text class="dg-chip-title" x="900" y="368">Self-hosted Firecrawl</text>
+            <text class="dg-sub" x="900" y="388">SELF_HOSTED_FIRECRAWL_URL</text>
+            <rect class="dg-pill dg-pill--fc" x="900" y="402" width="86" height="24" rx="12"/>
+            <text class="dg-pill-text dg-pill-text--fc" x="943" y="418" text-anchor="middle">Firecrawl</text>
+            <path class="dg-line dg-flow" d="M762 390H876" marker-end="url(#dg-arrow)"/>
+            <g class="dg-badge"><circle cx="820" cy="390" r="11"/><text x="820" y="394" text-anchor="middle">2</text></g>
+            <text class="dg-edge" x="820" y="369" text-anchor="middle">HTTP</text>
 
             <!-- Firecrawl API -->
-            <rect class="dg-box dg-box--cloud" x="880" y="420" width="270" height="78" rx="10"/>
-            <text class="dg-chip-title" x="900" y="450">Firecrawl API</text>
-            <text class="dg-sub" x="900" y="472">pool keys Fc1, Fc2, ...</text>
-            <path class="dg-line dg-flow" d="M762 459H876" marker-end="url(#dg-arrow)"/>
-            <g class="dg-badge"><circle cx="820" cy="459" r="11"/><text x="820" y="463" text-anchor="middle">3</text></g>
-            <text class="dg-edge" x="820" y="438" text-anchor="middle">HTTPS</text>
-            <text class="dg-sub" x="820" y="490" text-anchor="middle">fallback</text>
+            <rect class="dg-box dg-box--cloud" x="880" y="466" width="270" height="100" rx="10"/>
+            <text class="dg-chip-title" x="900" y="494">Firecrawl API</text>
+            <text class="dg-sub" x="900" y="514">pool keys Fc1, Fc2, ...</text>
+            <rect class="dg-pill dg-pill--fc" x="900" y="528" width="86" height="24" rx="12"/>
+            <text class="dg-pill-text dg-pill-text--fc" x="943" y="544" text-anchor="middle">Firecrawl</text>
+            <path class="dg-line dg-flow" d="M762 516H876" marker-end="url(#dg-arrow)"/>
+            <g class="dg-badge"><circle cx="820" cy="516" r="11"/><text x="820" y="520" text-anchor="middle">3</text></g>
+            <text class="dg-edge" x="820" y="495" text-anchor="middle">HTTPS</text>
+            <text class="dg-sub" x="820" y="547" text-anchor="middle">fallback</text>
           </svg>
         </div>
         <figcaption class="arch__legend">
-          <div><span class="arch__num">1</span><span><strong>Connected workers</strong> run scrape and map first, on your own machines.</span></div>
-          <div><span class="arch__num">2</span><span><strong>Self-hosted Firecrawl</strong> runs it when no worker is connected.</span></div>
-          <div><span class="arch__num">3</span><span><strong>Firecrawl API key pool</strong> runs it on any failure, or for features self-hosted lacks.</span></div>
+          <div><span class="arch__num">1</span><span><strong>Connected workers</strong> run each job on the provider it names: Firecrawl, Crawl4AI, or both per machine.</span></div>
+          <div><span class="arch__num">2</span><span><strong>Self-hosted Firecrawl</strong> runs a Firecrawl request when no worker took it.</span></div>
+          <div><span class="arch__num">3</span><span><strong>Firecrawl API key pool</strong> runs a Firecrawl request on any failure, or for features self-hosted lacks.</span></div>
         </figcaption>
       </figure>
     </div>
@@ -233,8 +245,8 @@
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
-          <h3>Self-hosted first</h3>
-          <p>Requests run on your own Firecrawl when it supports them. Self-hosted runs spend no Firecrawl credits.</p>
+          <h3>2 providers, self-hosted first</h3>
+          <p>Pick Firecrawl or Crawl4AI per request with <code>provider</code>. Both run on your own workers; self-hosted runs spend no credits.</p>
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M14 9l2 2"/></svg></div>
@@ -264,27 +276,27 @@
     <div class="container">
       <div class="section__head">
         <span class="kicker">Operations</span>
-        <h2>4 Firecrawl operations, behind 1 key</h2>
-        <p>Each operation has its own route. Every reply carries <code>success</code>, <code>call_id</code>, <code>served_by</code>, and <code>data</code>.</p>
+        <h2>4 operations, behind 1 key</h2>
+        <p>Each operation has its own route. Every reply carries <code>success</code>, <code>call_id</code>, <code>provider</code>, <code>served_by</code>, and <code>data</code>. Scrape runs on Firecrawl or Crawl4AI; the rest on Firecrawl.</p>
       </div>
       <div class="grid grid--4">
         <a class="card" href="docs/api.html#scrape">
-          <div class="op-route"><span class="method method--post">POST</span>/firecrawl/scrape</div>
+          <div class="op-route"><span class="method method--post">POST</span>/scrape</div>
           <h3>Scrape</h3>
           <p>Read 1 page as markdown, HTML, links, a screenshot, or structured JSON.</p>
         </a>
         <a class="card" href="docs/api.html#map">
-          <div class="op-route"><span class="method method--post">POST</span>/firecrawl/map</div>
+          <div class="op-route"><span class="method method--post">POST</span>/map</div>
           <h3>Map</h3>
           <p>List a site's URLs without scraping them, from links and the sitemap.</p>
         </a>
         <a class="card" href="docs/api.html#search">
-          <div class="op-route"><span class="method method--post">POST</span>/firecrawl/search</div>
+          <div class="op-route"><span class="method method--post">POST</span>/search</div>
           <h3>Search</h3>
           <p>Search the web, news, or images, and scrape the results in the same call.</p>
         </a>
         <a class="card" href="docs/api.html#crawl">
-          <div class="op-route"><span class="method method--post">POST</span>/firecrawl/crawl</div>
+          <div class="op-route"><span class="method method--post">POST</span>/crawl</div>
           <h3>Crawl</h3>
           <p>Start a crawl of a whole site, then poll it for progress and pages.</p>
         </a>
@@ -304,7 +316,7 @@
           <h3>Good fit</h3>
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You scrape at volume and want to cut Firecrawl API credit spend.</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You have spare machines, VMs, or home PCs to run Firecrawl on.</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You have spare machines, VMs, or home PCs to run Firecrawl or Crawl4AI on.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You hold several Firecrawl API keys and want them pooled and rotated.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Many apps or teams share scraping and need their own keys and a call log.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You want self-hosted cost with cloud reliability as a safety net.</li>
@@ -315,7 +327,7 @@
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You make a few calls a day; the Firecrawl API on its own is simpler.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You need to call from a browser; the API is for backend clients.</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You need Firecrawl features beyond scrape, map, search, and crawl.</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You need provider features beyond scrape, map, search, and crawl.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You cannot run a Linux host with Docker for the server.</li>
           </ul>
         </div>
@@ -335,7 +347,7 @@
         <ol class="steps">
           <li><strong>Install the server</strong><span>Run the installer on a Linux host and pick <code>manager</code>.</span></li>
           <li><strong>Sign in to the dashboard</strong><span>Check the Firecrawl key pool and create a <code>client</code> key.</span></li>
-          <li><strong>Send a request</strong><span>Call <code>/firecrawl/scrape</code> with the key. The Calls tab shows it.</span></li>
+          <li><strong>Send a request</strong><span>Call <code>/scrape</code> with the key. The Calls tab shows it.</span></li>
           <li><strong>Add workers when you need them</strong><span>Create a <code>worker</code> key and run the installer on any Docker machine.</span></li>
         </ol>
         <a class="btn btn--ghost" href="docs/installation.html">Full installation guide</a>

@@ -13,6 +13,12 @@
         <template x-for="value in choices.operation" :key="value"><option :value="value" x-text="value"></option></template>
       </select>
     </label>
+    <label class="field">Provider
+      <select class="select" x-model="filters.provider">
+        <option value="">All</option>
+        <template x-for="item in choices.provider" :key="item.value"><option :value="item.value" x-text="item.label"></option></template>
+      </select>
+    </label>
     <label class="field">Served by
       <select class="select" x-model="filters.served_by">
         <option value="">All</option>

@@ -6,6 +6,7 @@ import pytest
 from worker_shell import containers, control, envfile, health
 from worker_shell.connection import Outbox, ServerConnection
 from worker_shell.control import ControlHandler
+from worker_shell.providers import ScrapeOutcome
 from worker_shell.queue_service import QueueService
 from worker_shell.service import CommandError
 
@@ -28,18 +29,31 @@ SYSTEM = {
 ENGINE = {"available": True, "server_version": "27", "compose_version": "2.40", "error": ""}
 
 
-def make_handler(tmp_path, restarter=None) -> tuple[ControlHandler, Outbox]:
+class FakeClient:
+    def __init__(self, name: str, error: str | None = None) -> None:
+        self.name = name
+        self.base_url = f"http://{name}"
+        self.health_url = self.base_url
+        self._error = error
+
+    async def scrape(self, url, options):
+        return ScrapeOutcome(self._error is None, 500 if self._error else 200, None, self._error)
+
+
+def make_handler(tmp_path, restarter=None, extra_env="", clients=None):
     example = tmp_path / ".env.example"
     example.write_text("SERVER_WS_URL=\nWORKER_API_KEY=\nQUEUE_CONCURRENCY=4\nFIRECRAWL_TAG=1.0\n")
     env = tmp_path / ".env"
-    env.write_text("SERVER_WS_URL=wss://h/ws/worker\nWORKER_API_KEY=secret123\nFIRECRAWL_TAG=1.0\n")
+    env.write_text(
+        "SERVER_WS_URL=wss://h/ws/worker\nWORKER_API_KEY=secret123\nFIRECRAWL_TAG=1.0\n" + extra_env
+    )
     outbox = Outbox()
     queue = QueueService(noop_job, capacity=10, concurrency=2)
     ctl = ControlHandler(
         outbox,
         queue,
         "w1",
-        "http://fc:3002",
+        clients or {"firecrawl": FakeClient("firecrawl")},
         restarter=restarter,
         env_file=env,
         env_example_file=example,
@@ -57,10 +71,10 @@ def handler(monkeypatch, tmp_path):
     monkeypatch.setattr(containers, "services", lambda: ["api", "redis"])
     monkeypatch.setattr(containers, "logs", lambda name, tail: f"{name} {tail} lines")
 
-    async def api_up(self):
+    async def api_up(url):
         return True
 
-    monkeypatch.setattr(ControlHandler, "_api_up", api_up)
+    monkeypatch.setattr(control, "api_up", api_up)
     monkeypatch.setattr(health, "system_info", lambda: SYSTEM)
     monkeypatch.setattr(health, "docker_info", lambda: ENGINE)
     monkeypatch.setattr(
@@ -75,7 +89,7 @@ def handler(monkeypatch, tmp_path):
 
 async def replies(ctl: ControlHandler, outbox: Outbox, *msgs: dict) -> list[dict]:
     for msg in msgs:
-        ctl.dispatch({"version": 3, **msg})
+        ctl.dispatch({"version": 4, **msg})
     await asyncio.gather(*ctl._tasks)
     out = []
     while len(outbox):
@@ -96,7 +110,9 @@ async def test_worker_status(handler):
         "running": 0,
         "outbox": 0,
     }
-    assert msg["firecrawl"]["api_up"] is True and msg["firecrawl"]["tag"] == "1.0"
+    assert msg["providers"]["firecrawl"]["api_up"] is True
+    assert msg["providers"]["firecrawl"]["tag"] == "1.0"
+    assert msg["config"]["providers"] == ["firecrawl"]
     assert msg["healthy"] is True
     names = [c["name"] for c in msg["checks"]]
     assert names == [
@@ -116,20 +132,32 @@ async def test_worker_status_reports_failed_checks(handler, monkeypatch):
     monkeypatch.setattr(health, "system_info", lambda: {**SYSTEM, "disk_free_gb": 1.0})
     monkeypatch.setattr(containers, "stack_state", lambda: containers.StackState("stopped", []))
 
-    from worker_shell.firecrawl import ScrapeOutcome
-
-    class Failing:
-        async def scrape(self, url, options):
-            return ScrapeOutcome(False, 500, None, "boom")
-
-    ctl._firecrawl = Failing()
+    ctl._clients = {"firecrawl": FakeClient("firecrawl", error="boom")}
     [msg] = await replies(
         ctl, outbox, {"type": "worker_status", "request_id": "r", "scrape_test": True}
     )
     failed = {c["name"] for c in msg["checks"] if not c["ok"]}
     assert failed == {"containers", "disk", "scrape_test"}
     assert msg["healthy"] is False
-    assert msg["firecrawl"]["scrape_test"]["error"] == "boom"
+    assert msg["providers"]["firecrawl"]["scrape_test"]["error"] == "boom"
+
+
+async def test_worker_status_with_both_providers(handler, tmp_path):
+    clients = {"firecrawl": FakeClient("firecrawl"), "crawl4ai": FakeClient("crawl4ai")}
+    ctl, outbox = make_handler(
+        tmp_path, extra_env="PROVIDERS=firecrawl,crawl4ai\nCRAWL4AI_TAG=0.9.6\n", clients=clients
+    )
+    [msg] = await replies(
+        ctl, outbox, {"type": "worker_status", "request_id": "r", "scrape_test": True}
+    )
+    assert set(msg["providers"]) == {"firecrawl", "crawl4ai"}
+    assert msg["providers"]["crawl4ai"]["tag"] == "0.9.6"
+    assert msg["providers"]["crawl4ai"]["scrape_test"]["success"] is True
+    checks = {c["name"]: c for c in msg["checks"]}
+    assert checks["firecrawl_api"]["ok"] and checks["crawl4ai_api"]["ok"]
+    # crawl4ai needs CRAWL4AI_API_TOKEN.
+    assert checks["config"]["ok"] is False
+    assert msg["config"]["missing"] == ["CRAWL4AI_API_TOKEN"]
 
 
 async def test_config_get_masks_secrets(handler):
@@ -289,16 +317,17 @@ async def test_command_error_and_invalid_request(handler, monkeypatch):
 async def test_wait_timeout(handler, monkeypatch):
     ctl, outbox = handler
 
-    async def api_down(self):
+    async def api_down(url):
         return False
 
-    monkeypatch.setattr(ControlHandler, "_api_up", api_down)
+    monkeypatch.setattr(control, "api_up", api_down)
     monkeypatch.setattr(control, "API_POLL_SECONDS", 0.01)
     [reply] = await replies(
         ctl, outbox, {"type": "docker_up", "request_id": "a", "timeout_seconds": 0.05}
     )
     assert reply["success"] is False and reply["reason"] == "timeout"
-    assert reply["firecrawl"]["api_up"] is False
+    assert reply["error"] == "firecrawl API did not answer in 0.05s"
+    assert reply["providers"]["firecrawl"]["api_up"] is False
 
 
 async def test_control_over_websocket(handler):
@@ -310,8 +339,8 @@ async def test_control_over_websocket(handler):
 
     async def server(ws):
         received.append(json.loads(await ws.recv()))
-        await ws.send(json.dumps({"type": "docker_status", "version": 3, "request_id": "s1"}))
-        await ws.send(json.dumps({"type": "reboot", "version": 3, "request_id": "s2"}))
+        await ws.send(json.dumps({"type": "docker_status", "version": 4, "request_id": "s1"}))
+        await ws.send(json.dumps({"type": "reboot", "version": 4, "request_id": "s2"}))
         while len(received) < 3:
             received.append(json.loads(await ws.recv()))
         done.set()
@@ -327,12 +356,12 @@ async def test_control_over_websocket(handler):
         await asyncio.wait_for(done.wait(), 5)
         task.cancel()
 
-    assert received[0]["type"] == "hello" and received[0]["version"] == 3
+    assert received[0]["type"] == "hello" and received[0]["version"] == 4
     by_type = {m["type"]: m for m in received[1:]}
     assert by_type["docker_status_result"]["request_id"] == "s1"
     assert by_type["unsupported"] == {
         "type": "unsupported",
-        "version": 3,
+        "version": 4,
         "message_type": "reboot",
         "request_id": "s2",
     }

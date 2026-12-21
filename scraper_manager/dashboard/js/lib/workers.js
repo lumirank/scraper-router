@@ -6,24 +6,34 @@ export function report(worker) {
   return {
     checks: reply.checks || [],
     containers: (reply.docker && reply.docker.containers) || [],
-    firecrawl: reply.firecrawl || null,
+    providers: reply.providers || null,
     docker: reply.docker || null,
     system: reply.system || null,
   };
 }
 
-// null before the first reply
-export function firecrawlUp(worker) {
-  const firecrawl = report(worker).firecrawl;
-  return firecrawl ? firecrawl.api_up : null;
+// true when a provider API is down; null before the first reply
+export function providerDown(worker) {
+  const providers = report(worker).providers;
+  return providers ? Object.values(providers).some((p) => !p.api_up) : null;
 }
 
-export function firecrawlText(worker) {
-  const firecrawl = report(worker).firecrawl;
-  if (!firecrawl) {
+// 1 entry per provider from hello, with its API state from the last heartbeat
+export function providersText(worker) {
+  const providers = report(worker).providers || {};
+  const names = worker.providers && worker.providers.length ? worker.providers : Object.keys(providers);
+  if (!names.length) {
     return 'unknown';
   }
-  return firecrawl.api_up ? `up, ${firecrawl.latency_ms} ms` : 'down';
+  return names
+    .map((name) => {
+      const p = providers[name];
+      if (!p) {
+        return `${name} unknown`;
+      }
+      return p.api_up ? `${name} up, ${p.latency_ms} ms` : `${name} down`;
+    })
+    .join('; ');
 }
 
 export function dockerText(worker) {
@@ -54,4 +64,4 @@ export function isDim(worker) {
   return worker.status === 'offline' || worker.status === 'disabled';
 }
 
-export const workers = { report, firecrawlUp, firecrawlText, dockerText, systemText, servedText, slotsPct, isDim };
+export const workers = { report, providerDown, providersText, dockerText, systemText, servedText, slotsPct, isDim };

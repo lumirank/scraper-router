@@ -11,6 +11,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from worker_shell import protocol
 from worker_shell.control import ControlHandler
+from worker_shell.providers import PROVIDERS
 from worker_shell.queue_service import EnqueueResult, QueueService
 
 log = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ class ServerConnection:
         reconnect_max_seconds: float,
         on_state: Callable[[str, str | None], None] | None = None,
         control: ControlHandler | None = None,
+        providers: list[str] | None = None,
     ) -> None:
         self._url = url
         self._api_key = api_key
@@ -62,6 +64,7 @@ class ServerConnection:
         self._max_delay = reconnect_max_seconds
         self._on_state = on_state or (lambda state, error: None)
         self._control = control
+        self._providers = providers or ["firecrawl"]
 
     async def run_forever(self) -> None:
         delay = self._min_delay
@@ -106,6 +109,7 @@ class ServerConnection:
                 queue_capacity=self._queue.capacity,
                 concurrency=self._queue.concurrency,
                 queued=self._queue.queued + self._queue.running,
+                providers=self._providers,
             )
         )
         sender = asyncio.create_task(self._send_loop(ws), name="ws-sender")
@@ -139,6 +143,7 @@ class ServerConnection:
 
         try:
             job = protocol.parse_job(msg)
+            self._check_provider(job)
         except protocol.ProtocolError as exc:
             job_id = msg.get("job_id") if isinstance(msg.get("job_id"), str) else None
             self._outbox.put(protocol.job_rejected(msg["type"], job_id, "invalid", str(exc)))
@@ -150,3 +155,10 @@ class ServerConnection:
         else:
             log.warning("rejected %s job %s: %s", job.type, job.job_id, result)
             self._outbox.put(protocol.job_rejected(job.type, job.job_id, result.value))
+
+    def _check_provider(self, job: protocol.Job) -> None:
+        """Raises ProtocolError unless this worker runs `job.provider` for `job.type`."""
+        if job.provider not in self._providers:
+            raise protocol.ProtocolError(f"provider {job.provider!r} is not enabled here")
+        if job.type not in PROVIDERS[job.provider].job_types:
+            raise protocol.ProtocolError(f"provider {job.provider!r} does not run {job.type!r}")

@@ -23,7 +23,7 @@ export function callOpener() {
       }
       this.opening = id;
       try {
-        const detail = await api('GET', `/admin/firecrawl-calls/${id}`);
+        const detail = await api('GET', `/admin/calls/${id}`);
         if (this.opening === id) {
           this.detail = detail;
         }
@@ -43,7 +43,7 @@ export function callOpener() {
         return;
       }
       const id = this.detail.id;
-      const fresh = await api('GET', `/admin/firecrawl-calls/${id}`);
+      const fresh = await api('GET', `/admin/calls/${id}`);
       if (this.detail && this.detail.id === id) {
         this.detail = fresh;
       }
