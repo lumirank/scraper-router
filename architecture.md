@@ -84,6 +84,11 @@ System view across all parts, plus the internals of each part.
 - `docs/architecture.svg`: the architecture diagram `README.md` shows.
   - Standalone: its own styles and a white background, so it reads on light and dark GitHub themes.
   - `website/index.html` holds the same diagram inline, styled by `website/assets/css/site.css`; change both together.
+- `docs/brand/`: the logo, as SVG and transparent PNG.
+  - `logo-mark`: the square mark alone; PNG 1024 x 1024.
+  - `logo`, `logo-dark`: mark and wordmark, for light and dark backgrounds; PNG 1232 x 256.
+  - The mark: an S of 2 arrows that leave 1 router node in opposite directions: Scraper, and a request routed 2 ways.
+  - `website/assets/logo.svg` is a copy of `logo-mark.svg`; the site uses it as favicon and header mark.
 - `website/` holds the landing page and docs site: static HTML, CSS, and JS, no build step.
   - `.github/workflows/website.yml` publishes it to GitHub Pages.
   - It is not a uv project; it has only `README.md` beside its pages.

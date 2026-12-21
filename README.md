@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/logo-dark.svg">
+    <img src="./docs/brand/logo.svg" alt="Scraper Router" width="360">
+  </picture>
+</p>
+
 # Scraper Router
 
 Open-source scraper router. Your apps call 1 API; the server routes each request to the scraper provider the body names.
