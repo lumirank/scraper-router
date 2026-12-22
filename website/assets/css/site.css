@@ -504,11 +504,8 @@ code {
   letter-spacing: -0.03em;
 }
 
-.hero h1 .grad {
-  background: linear-gradient(90deg, var(--accent), #06b6d4);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.hero h1 .accent {
+  color: var(--accent);
 }
 
 .hero__lead {

@@ -18,6 +18,15 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from core.enums import (
+    ApiKeyKind,
+    CallStatus,
+    Operation,
+    Provider,
+    ServedBy,
+    values,
+)
+
 # Longest username the dashboard accepts
 USERNAME_MAX_LENGTH = 64
 # Longest name of an API key or a Firecrawl key
@@ -25,23 +34,23 @@ KEY_NAME_MAX_LENGTH = 100
 # Longest Firecrawl key the pool stores
 FIRECRAWL_KEY_MAX_LENGTH = 200
 # Clients call the scraper API, workers run the providers
-API_KEY_KINDS = ("client", "worker")
+API_KEY_KINDS = values(ApiKeyKind)
 # Scraper providers a call can run on
-PROVIDERS = ("firecrawl", "crawl4ai")
+PROVIDERS = values(Provider)
 # Longest URL a call log keeps
 CALL_URL_MAX_LENGTH = 2000
 # Who gave the client its reply
-CALL_SERVERS = ("worker", "self_hosted", "firecrawl_api")
+CALL_SERVERS = values(ServedBy)
 # Where a call is: waiting for a worker, running, or ended
-CALL_STATUSES = ("queued", "running", "completed", "failed")
+CALL_STATUSES = values(CallStatus)
 # Calls not ended yet
-CALL_ACTIVE_STATUSES = ("queued", "running")
+CALL_ACTIVE_STATUSES = (CallStatus.QUEUED.value, CallStatus.RUNNING.value)
 # Who runs a crawl job; workers run scrapes and maps only
-JOB_SERVERS = ("self_hosted", "firecrawl_api")
+JOB_SERVERS = (ServedBy.SELF_HOSTED.value, ServedBy.FIRECRAWL_API.value)
 # Longest worker_id a worker may send in hello
 WORKER_NAME_MAX_LENGTH = 100
 # Operations a call runs
-CALL_OPERATIONS = ("scrape", "search", "map", "crawl")
+CALL_OPERATIONS = values(Operation)
 # Longest job id a Firecrawl reply carries
 FIRECRAWL_JOB_ID_MAX_LENGTH = 100
 

@@ -1,9 +1,10 @@
 # scraper_manager server
 
-Takes scrape requests from clients on its own API and routes each to the provider its body names.
+Takes scrape requests from clients on its own API and routes each to an available provider.
 
 - `firecrawl`: workers, then a self-hosted Firecrawl, then a pool of Firecrawl API keys.
 - `crawl4ai`: workers that run Crawl4AI only; scrape only.
+- The body's `provider` is a routing key: omitted (auto), a preference, or `<provider>:strict`.
 - The reply has the same shape whichever provider ran it.
 
 - See [`architecture.md`](./architecture.md) for the design.
@@ -114,6 +115,15 @@ make server-create-user USERNAME=admin
 ## Dashboard
 
 - Sign in with a user from `--create-user`.
+- New request tab: send a scrape, map, search, or crawl request from the browser.
+  - Runs under the client key `admin <username>`, created on first use; disabling it blocks these requests.
+  - A tab per operation; a form with the main fields, or a JSON tab to edit the whole body.
+  - Provider select: Auto, `firecrawl`, `crawl4ai`, `firecrawl:strict`, `crawl4ai:strict`.
+  - The reply: HTTP status, time, provider, served by, and the error code and message on a failure.
+  - Data view: page facts and 1 tab per returned format; Raw JSON view: the reply as sent.
+  - Show call log opens the call's tries, request, and reply, as on the Calls tab.
+  - A crawl polls every 3s until it ends, with progress, pages, Load more pages, and Cancel crawl.
+  - Copy as cURL gives the same request for a client app.
 - Servers tab: live worker cards, running jobs, and the queue; refreshes every 2.5s.
   - Each card shows Succeeded; Details and output shows its calls by status.
   - Calls by server: each worker, self-hosted, and the Firecrawl API; click a row for its counts.
@@ -227,7 +237,7 @@ make server-create-user USERNAME=admin
   - A worker takes up to `concurrency` jobs at once; extra jobs wait in a queue.
   - A failed, timed out, refused, or lost job moves to the next worker.
   - Firecrawl: the key pool gets it once every connected worker failed it, or when none is connected.
-  - Crawl4AI: no fallback; every worker failed it gives `502 provider_failed`, none connected gives `503 no_provider_worker`.
+  - Crawl4AI: no fallback; every worker failed it gives `502 provider_failed`.
   - `WORKER_MAX_FAILURES` failed jobs in a row put a worker in cooldown for `WORKER_COOLDOWN_SECONDS`.
 - The server sends each worker a `worker_status` heartbeat on connect and every `WORKER_HEARTBEAT_SECONDS`.
   - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, or every provider API down, marks it `unhealthy`; it takes no new jobs.
@@ -248,14 +258,20 @@ make server-create-user USERNAME=admin
 
 - Every route takes a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - Bodies use our own snake_case fields; unknown fields get 422.
-  - `provider`: `firecrawl` (default) or `crawl4ai`; another provider on a route gets `400 provider_unsupported`.
-  - `crawl4ai` takes every scrape field except `headers` and format `json`.
-  - `utils/crawl4ai_fields.py` maps the fields to a Crawl4AI `/crawl` body and its result back to our page.
+  - `provider`: the routing key:
+    - omitted or null: the first available provider in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default.
+    - `firecrawl` or `crawl4ai`: that provider first; not available, the next available one.
+    - `firecrawl:strict` or `crawl4ai:strict`: that provider only; else `400 provider_unsupported` or `503`.
+    - Available: it runs the operation and fields, and a worker, the self-hosted URL, or a pool key can take it now.
+    - Routing picks once; a provider that runs the request and fails returns its error.
+  - `crawl4ai` takes every scrape field except `headers` and format `json`; a preference skips it for those.
+  - `providers/crawl4ai/fields.py` maps the fields to a Crawl4AI `/crawl` body and its result back to our page.
   - Scrape and crawl share page fields: `formats` (`markdown`, `html`, `raw_html`, `links`, `screenshot`, `json`), `json_schema`, `json_prompt`, `only_main_content`, `include_tags`, `exclude_tags`, `wait_for_ms`, `timeout_ms`, `headers`.
   - A crawl visits 100 pages unless `limit` says otherwise.
   - Field lists per route: `docs/api-guide.md` and `/docs`.
 - Every reply has the same envelope, whoever served it:
   - Success: `{"success": true, "call_id": 42, "provider": "firecrawl", "served_by": "self_hosted", "data": {...}}`.
+  - `provider`: the provider that ran it.
   - Error: `{"success": false, "call_id": 42, "error": {"code": "...", "message": "..."}}`; branch on `code`.
 - A request on a real Firecrawl key spends Firecrawl credits.
 - With `SELF_HOSTED_FIRECRAWL_URL` set, the self-hosted Firecrawl gets each request first.
@@ -267,18 +283,19 @@ make server-create-user USERNAME=admin
 | Status | `code` | Meaning |
 |---|---|---|
 | 400 | `provider_rejected` | The provider refused a value in the request. |
-| 400 | `provider_unsupported` | The provider does not run this route, format, or field. |
+| 400 | `provider_unsupported` | A strict provider does not run this route, format, or field. |
 | 401 | `invalid_key` | Missing, wrong, or disabled client key. |
 | 402 | `pool_out_of_credits` | Every pool key is out of credits. |
 | 404 | `job_not_found` | No crawl with this id for this client key. |
 | 422 | none | The body fails validation; FastAPI's `detail` list. |
 | 429 | `pool_rate_limited` | Every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`, 30 by default; see `Retry-After`. |
 | 502 | `provider_unreachable` | The provider did not answer. |
-| 502 | `provider_failed` | The provider replied with an error, or every worker failed a `crawl4ai` job. |
+| 502 | `provider_failed` | The provider replied with an error, or every worker failed the job. |
 | 502 | `job_key_gone` | The pool key that started the crawl is gone. |
 | 503 | `no_pool_key` | No enabled pool key. |
 | 503 | `job_cancelled` | An admin cancelled the request while it waited for a worker. |
-| 503 | `no_provider_worker` | No connected worker runs this provider. |
+| 503 | `no_provider_worker` | No usable worker runs the strict provider. |
+| 503 | `no_provider_available` | No provider can run the request now. |
 | 504 | `provider_timeout` | The provider took longer than `timeout_ms`. |
 
 - `GET /admin/calls` lists 1 page of calls: type, URL or query, served by, status, time, and the keys used.

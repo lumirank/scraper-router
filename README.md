@@ -5,52 +5,177 @@
   </picture>
 </p>
 
-# Scraper Router
+<p align="center">
+  <strong>1 scraping API in front of Firecrawl and Crawl4AI, on your own machines first.</strong>
+</p>
 
-Open-source scraper router. Your apps call 1 API; the server routes each request to the scraper provider the body names.
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://github.com/lumirank/scraper-router/pkgs/container/scraper-manager"><img src="https://img.shields.io/badge/image-scraper--manager-2496ED?logo=docker&logoColor=white" alt="scraper-manager image"></a>
+  <a href="https://github.com/lumirank/scraper-router/pkgs/container/worker-shell"><img src="https://img.shields.io/badge/image-worker--shell-2496ED?logo=docker&logoColor=white" alt="worker-shell image"></a>
+  <img src="https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12+">
+</p>
 
-- Providers:
-  - [Firecrawl](https://github.com/firecrawl/firecrawl): scrape, map, search, crawl; self-hosted workers first, the Firecrawl API key pool as fallback.
-  - [Crawl4AI](https://github.com/unclecode/crawl4ai): scrape; runs on self-hosted workers only.
-- 1 API with its own client keys; `provider` in the body picks the scraper, `firecrawl` by default.
-- The reply has the same shape whichever provider ran the request.
-- Web dashboard: users, keys, Firecrawl key pool, workers, call log.
-- 1-line installer for the server or a worker, with Docker or systemd.
-- Design and internals: [`architecture.md`](./architecture.md).
-- Docs site with the full API reference: [`website/`](./website).
+<p align="center">
+  <a href="https://lumirank.github.io/scraper-router/">Docs site</a> ·
+  <a href="./scraper_manager/docs/api-guide.md">API guide</a> ·
+  <a href="./architecture.md">Architecture</a> ·
+  <a href="#quick-start">Quick start</a>
+</p>
 
-![Scraper Router architecture: client apps call scraper_manager; workers run Firecrawl, Crawl4AI, or both; Firecrawl falls back to a self-hosted Firecrawl, then the Firecrawl API key pool](./docs/architecture.svg)
+## What It Is
 
-- 1: Connected workers run each job on the provider it names: Firecrawl, Crawl4AI, or both per machine.
-- 2: A self-hosted Firecrawl runs a Firecrawl request when no worker took it.
-- 3: The Firecrawl API key pool runs a Firecrawl request on any failure, or for features self-hosted lacks.
+Scraper Router is an open-source router for scraper providers.
+Your apps call 1 API with 1 client key and get 1 reply shape.
+The server picks a provider and a machine for each request.
+
+- **Your machines first**: workers on a VM or a home PC run [Firecrawl](https://github.com/firecrawl/firecrawl) and [Crawl4AI](https://github.com/unclecode/crawl4ai).
+- **Paid API last**: Firecrawl requests fall back to a pool of Firecrawl API keys, with credit tracking and rate limit handling.
+- **Routing you control**: auto routing, a preferred provider with fallback, or a strict provider.
+- **No inbound ports**: workers connect out to the server, so a machine behind NAT works.
+- **Dashboard**: send test requests, manage client and worker keys and the Firecrawl key pool, watch live workers, the call log, and metrics.
+- **1-line install**: the server or a worker, with Docker or systemd.
 
 ## Contents
 
-- [Requirements](#requirements)
-- [Download and Install](#download-and-install)
-- [First Steps](#first-steps)
+- [How It Works](#how-it-works)
+- [Quick Start](#quick-start)
 - [Use the API](#use-the-api)
-- [Add a Worker](#add-a-worker)
+- [Install](#install)
+- [Workers](#workers)
 - [Server Settings](#server-settings)
 - [Update and Uninstall](#update-and-uninstall)
-- [Development](#development)
+- [Project Layout](#project-layout)
+- [Contributing](#contributing)
 - [License](#license)
 
-## Requirements
+## How It Works
 
-| Install        | Needs                                                              |
-| -------------- | ------------------------------------------------------------------ |
-| Server, Docker | Linux, Docker with Compose v2                                      |
-| Server, Native | Linux, systemd, Docker with Compose v2, Python 3.12 or later       |
-| Worker, Docker | Linux, Docker with Compose v2                                      |
+![Scraper Router architecture: client apps call scraper_manager; workers run Firecrawl, Crawl4AI, or both; Firecrawl falls back to a self-hosted Firecrawl, then the Firecrawl API key pool](./docs/architecture.svg)
+
+1. **Route**: the server picks the first available provider from the request's routing key.
+2. **Workers**: connected workers run the job on that provider: Firecrawl, Crawl4AI, or both per machine.
+3. **Self-hosted Firecrawl**: runs a Firecrawl request when no worker took it.
+4. **Firecrawl API key pool**: runs a Firecrawl request on any failure, or for features self-hosted lacks.
+
+| Provider | Operations | Runs on |
+| -------- | ---------- | ------- |
+| `firecrawl` | scrape, map, search, crawl | Workers, a self-hosted Firecrawl, then the Firecrawl API key pool |
+| `crawl4ai` | scrape | Workers only |
+
+- Every field and format each provider takes: [Providers](./scraper_manager/docs/api-guide.md#providers).
+
+## Quick Start
+
+**1. Install the server** on a Linux machine with Docker:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash
+```
+
+- Pick `manager`, then `Docker`; the installer asks for Firecrawl API keys and an admin user.
+
+**2. Create a client key**: open the dashboard at `http://127.0.0.1:8060`, sign in, then Access keys, kind `client`.
+
+**3. Send a request**:
+
+```bash
+curl -s -X POST http://127.0.0.1:8060/scrape \
+  -H "Authorization: Bearer sc_your_client_key" \
+  -H 'content-type: application/json' \
+  -d '{"url": "https://example.com"}'
+```
+
+```json
+{
+  "success": true,
+  "call_id": 1,
+  "provider": "firecrawl",
+  "served_by": "firecrawl_api",
+  "data": {"markdown": "# Example Domain ...", "metadata": {"status_code": 200}}
+}
+```
+
+**4. Optional**: create a key of kind `worker`, then [add a worker](#workers) to scrape on your own machines.
+
+## Use the API
+
+### Routes
+
+| Route | What it does | Providers |
+| ----- | ------------ | --------- |
+| `POST /scrape` | Scrape 1 page | `firecrawl`, `crawl4ai` |
+| `POST /map` | List the URLs of a site | `firecrawl` |
+| `POST /search` | Search the web; optionally scrape results | `firecrawl` |
+| `POST /crawl` | Start a crawl; returns a `job_id` | `firecrawl` |
+| `GET /crawl/{job_id}` | Crawl progress and pages | `firecrawl` |
+| `DELETE /crawl/{job_id}` | Cancel a crawl | `firecrawl` |
+| `GET /client/me` | Check a client key | |
+| `GET /health` | 200 when the database answers | |
+
+- Auth: `Authorization: Bearer <client key>` or `X-API-Key: <client key>`.
+- Fields are snake_case; an unknown field or enum value gets `422`.
+- Every reply has the same shape, whichever provider ran it.
+
+### Routing Key
+
+`provider` in the request body picks who runs it:
+
+| `provider` | Behavior |
+| ---------- | -------- |
+| omitted | The first available provider in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default |
+| `firecrawl`, `crawl4ai` | That provider first; not available, the next available one |
+| `firecrawl:strict`, `crawl4ai:strict` | That provider only; not available, an error |
+
+- Available: the provider runs the operation and fields, and a worker, the self-hosted URL, or a pool key can take it now.
+- `crawl4ai` takes no `headers` and no format `json`; a `crawl4ai` preference sends those to Firecrawl.
+- The reply's `provider` names the provider that ran it.
+- No provider available: `503 no_provider_available`.
+
+### Examples
+
+```bash
+BASE=http://127.0.0.1:8060
+KEY=sc_your_client_key
+H=(-H "Authorization: Bearer $KEY" -H 'content-type: application/json')
+
+# Scrape: prefer Crawl4AI, fall back to Firecrawl
+curl -s -X POST $BASE/scrape "${H[@]}" \
+  -d '{"url": "https://example.com", "provider": "crawl4ai", "formats": ["markdown", "links"]}'
+
+# Scrape: Crawl4AI only
+curl -s -X POST $BASE/scrape "${H[@]}" \
+  -d '{"url": "https://example.com", "provider": "crawl4ai:strict"}'
+
+# Map, search, crawl
+curl -s -X POST $BASE/map "${H[@]}" -d '{"url": "https://example.com", "limit": 100}'
+curl -s -X POST $BASE/search "${H[@]}" -d '{"query": "web scraping", "limit": 5}'
+curl -s -X POST $BASE/crawl "${H[@]}" -d '{"url": "https://example.com", "limit": 10}'
+```
+
+### API Docs
+
+| Doc | What it holds |
+| --- | ------------- |
+| [API guide](./scraper_manager/docs/api-guide.md) | Routing, every field, enum value, and error code |
+| [API reference](./scraper_manager/docs/api-reference.md) | Every route, generated from the code |
+| [Docs site](https://lumirank.github.io/scraper-router/docs/api.html) | The same, with cURL, Python, and Node.js examples |
+| [Postman collection](./scraper_manager/docs/postman) | 1 request per route |
+| `/docs`, `/openapi.json` | Swagger and the schema, on a running server |
+
+## Install
+
+### Requirements
+
+| Install | Needs |
+| ------- | ----- |
+| Server, Docker | Linux, Docker with Compose v2 |
+| Server, Native | Linux, systemd, Docker with Compose v2, Python 3.12 or later |
+| Worker, Docker | Linux, Docker with Compose v2 |
 | Worker, Native | Linux, systemd, Docker with Compose v2; uv is installed if missing |
 
 - Firecrawl needs at least 1 of: a Firecrawl API key, a self-hosted Firecrawl, a worker.
 - Crawl4AI needs a worker that runs it.
-- A worker machine runs the providers in its `PROVIDERS` setting; the worker starts their containers.
-
-## Download and Install
 
 ### Installer
 
@@ -58,30 +183,19 @@ Open-source scraper router. Your apps call 1 API; the server routes each request
 curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash
 ```
 
-- Or clone, then run it:
-
-```bash
-git clone https://github.com/lumirank/scraper-router.git
-cd scraper-router
-./install.sh
-```
-
-- The installer asks 2 questions first:
+- Or clone first: `git clone https://github.com/lumirank/scraper-router.git && cd scraper-router && ./install.sh`.
+- It asks 2 questions first:
   - What to install: `manager` (server, dashboard, Postgres) or `worker` (worker_shell with Firecrawl, Crawl4AI, or both).
   - How to run it: `Docker` (published image) or `Native` (systemd service from a repo clone).
-- Menus: up and down arrows move, Enter selects; a digit picks that option.
-- Yes or no: left and right arrows toggle, `y` or `n` answers, Enter accepts.
-- Text prompts show their default in `( )`; Enter takes it.
-- `NO_COLOR=1` or `TERM=dumb` gives plain numbered prompts.
 - It uses `sudo` for folders under `/opt` and for service files only.
 - A re-run keeps the current `.env` values as defaults.
 
-| Install        | Folder                 | Asks for                                                                      |
-| -------------- | ---------------------- | ----------------------------------------------------------------------------- |
+| Install | Folder | Asks for |
+| ------- | ------ | -------- |
 | manager Docker | `/opt/scraper-manager` | image tag, `POSTGRES_PASSWORD`, `FIRECRAWL_API_KEYS`, HTTPS, port, admin user |
-| manager Native | `/opt/scraper-router`  | `FIRECRAWL_API_KEYS`, HTTPS, port, `SERVER_HOST`, admin user                  |
-| worker Docker  | `/opt/worker-shell`    | image tag, server address, worker API key, worker name, providers             |
-| worker Native  | `/opt/scraper-router`  | server address, worker API key, worker name, providers                        |
+| manager Native | `/opt/scraper-router` | `FIRECRAWL_API_KEYS`, HTTPS, port, `SERVER_HOST`, admin user |
+| worker Docker | `/opt/worker-shell` | image tag, server address, worker API key, worker name, providers |
+| worker Native | `/opt/scraper-router` | server address, worker API key, worker name, providers |
 
 - Docker: writes `docker-compose.yml` and `.env` (mode `600`), then runs `docker compose pull` and `up -d`.
 - Native: git sparse checkout of the part, then a systemd service that starts on boot and restarts after a crash.
@@ -89,7 +203,13 @@ cd scraper-router
 - Worker: `https://host:port` becomes `wss://host:port/ws/worker`; the installer waits for each provider API.
 - Worker with `crawl4ai`: the installer generates `CRAWL4AI_API_TOKEN`.
 
-### Installer Options
+<details>
+<summary><strong>Installer prompts and options</strong></summary>
+
+- Menus: up and down arrows move, Enter selects; a digit picks that option.
+- Yes or no: left and right arrows toggle, `y` or `n` answers, Enter accepts.
+- Text prompts show their default in `( )`; Enter takes it.
+- `NO_COLOR=1` or `TERM=dumb` gives plain numbered prompts.
 
 ```bash
 ./install.sh --manager --docker --yes --firecrawl-keys fc-key-1,fc-key-2
@@ -98,26 +218,26 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
   | SCRAPER_WORKER_API_KEY=sf_xxx bash -s -- --worker --docker --yes --server https://scraper.example.com
 ```
 
-| Option                   | Answers                                                     |
-| ------------------------ | ----------------------------------------------------------- |
-| `--manager`, `--worker`  | what to install                                             |
-| `--docker`, `--native`   | how to run it                                               |
-| `-y`, `--yes`            | no prompts; options not given take their defaults           |
-| `--dir PATH`             | install folder                                              |
-| `--version TAG`          | image version, Docker only; `latest` by default             |
-| `--ref REF`              | git branch or tag, `main` by default                        |
-| `--firecrawl-keys KEYS`  | manager: Firecrawl API keys, comma separated                |
-| `--https`, `--no-https`  | manager: `AUTH_COOKIE_SECURE`                               |
-| `--port PORT`            | manager: `SERVER_PORT`                                      |
-| `--host ADDRESS`         | manager, native only: `SERVER_HOST`                         |
-| `--db-password VALUE`    | manager, Docker only: `POSTGRES_PASSWORD`                   |
-| `--admin-user NAME`      | manager: admin username, `admin` by default                 |
+| Option | Answers |
+| ------ | ------- |
+| `--manager`, `--worker` | what to install |
+| `--docker`, `--native` | how to run it |
+| `-y`, `--yes` | no prompts; options not given take their defaults |
+| `--dir PATH` | install folder |
+| `--version TAG` | image version, Docker only; `latest` by default |
+| `--ref REF` | git branch or tag, `main` by default |
+| `--firecrawl-keys KEYS` | manager: Firecrawl API keys, comma separated |
+| `--https`, `--no-https` | manager: `AUTH_COOKIE_SECURE` |
+| `--port PORT` | manager: `SERVER_PORT` |
+| `--host ADDRESS` | manager, native only: `SERVER_HOST` |
+| `--db-password VALUE` | manager, Docker only: `POSTGRES_PASSWORD` |
+| `--admin-user NAME` | manager: admin username, `admin` by default |
 | `--admin-password VALUE` | manager: admin password; creates the account with no prompt |
-| `--no-admin`             | manager: skip the admin account                             |
-| `--server URL`           | worker: manager address                                     |
-| `--api-key KEY`          | worker: `WORKER_API_KEY`                                    |
-| `--worker-name NAME`     | worker: `WORKER_ID`, hostname by default                    |
-| `--providers LIST`       | worker: `PROVIDERS`, `firecrawl` by default                 |
+| `--no-admin` | manager: skip the admin account |
+| `--server URL` | worker: manager address |
+| `--api-key KEY` | worker: `WORKER_API_KEY` |
+| `--worker-name NAME` | worker: `WORKER_ID`, hostname by default |
+| `--providers LIST` | worker: `PROVIDERS`, `firecrawl` by default |
 
 - Each option answers its question; the installer asks only the rest.
 - `--yes` needs `--manager` or `--worker`, and `--docker` or `--native`.
@@ -129,13 +249,16 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 - A re-run keeps the saved database password; `--db-password` then has no effect.
 - `./install.sh --help` lists every option.
 
-| Env var    | Sets                                                                |
-| ---------- | ------------------------------------------------------------------- |
-| `REPO_URL` | repo to clone, `https://github.com/lumirank/scraper-router.git`     |
-| `REPO_REF` | branch or tag, `main` by default; `--ref` sets it too               |
-| `RAW_URL`  | where Docker installs download the compose and `.env.example` files |
+| Env var | Sets |
+| ------- | ---- |
+| `REPO_URL` | repo to clone, `https://github.com/lumirank/scraper-router.git` |
+| `REPO_REF` | branch or tag, `main` by default; `--ref` sets it too |
+| `RAW_URL` | where Docker installs download the compose and `.env.example` files |
 
-### Docker Without the Installer
+</details>
+
+<details>
+<summary><strong>Docker without the installer</strong></summary>
 
 Server:
 
@@ -163,161 +286,143 @@ docker compose up -d
 
 - Full guide: [`worker_shell/docs/docker-guide.md`](./worker_shell/docs/docker-guide.md).
 
+</details>
+
 ### Images
 
-| Image                              | Tags                                    |
-| ---------------------------------- | --------------------------------------- |
+| Image | Tags |
+| ----- | ---- |
 | `ghcr.io/lumirank/scraper-manager` | `latest`, `0.1.0`, `0.1`, `sha-<short>` |
-| `ghcr.io/lumirank/worker-shell`    | `latest`, `0.1.0`, `0.1`, `sha-<short>` |
+| `ghcr.io/lumirank/worker-shell` | `latest`, `0.1.0`, `0.1`, `sha-<short>` |
 
 - Pin a full version, such as `0.1.0`, in production.
 
-## First Steps
+### After Install
 
 1. Open the dashboard at the server URL, `http://127.0.0.1:8060` by default, and sign in.
 2. Firecrawl keys tab: check the pool keys and their credits.
 3. Access keys tab: create a key of kind `client` for each app.
 4. Send a request with that key; the Calls tab shows it.
-5. Optional: create a key of kind `worker`, then [add a worker](#add-a-worker).
 
 - Add a dashboard user later:
   - Docker: `docker compose exec server python main.py --create-user NAME`
   - Native: `make create-user USERNAME=NAME` in `scraper_manager/`
 
-## Use the API
-
-```bash
-BASE=http://127.0.0.1:8060
-KEY=sc_xxx
-
-curl -s -X POST $BASE/scrape -H "Authorization: Bearer $KEY" \
-  -H 'content-type: application/json' \
-  -d '{"url": "https://example.com", "formats": ["markdown"]}'
-
-curl -s -X POST $BASE/scrape -H "Authorization: Bearer $KEY" \
-  -H 'content-type: application/json' \
-  -d '{"url": "https://example.com", "provider": "crawl4ai", "formats": ["markdown", "links"]}'
-
-curl -s -X POST $BASE/map -H "Authorization: Bearer $KEY" \
-  -H 'content-type: application/json' -d '{"url": "https://example.com", "limit": 100}'
-
-curl -s -X POST $BASE/search -H "Authorization: Bearer $KEY" \
-  -H 'content-type: application/json' -d '{"query": "web scraping", "limit": 5}'
-
-curl -s -X POST $BASE/crawl -H "Authorization: Bearer $KEY" \
-  -H 'content-type: application/json' -d '{"url": "https://example.com", "limit": 10}'
-```
-
-| Route                    | What it does                              | Providers             |
-| ------------------------ | ----------------------------------------- | --------------------- |
-| `POST /scrape`           | Scrape 1 page                             | `firecrawl`, `crawl4ai` |
-| `POST /map`              | List the URLs of a site                   | `firecrawl`           |
-| `POST /search`           | Search the web; optionally scrape results | `firecrawl`           |
-| `POST /crawl`            | Start a crawl; returns a `job_id`         | `firecrawl`           |
-| `GET /crawl/{job_id}`    | Crawl progress and pages                  | `firecrawl`           |
-| `DELETE /crawl/{job_id}` | Cancel a crawl                            | `firecrawl`           |
-| `GET /client/me`         | Check a client key                        |                       |
-| `GET /health`            | 200 when the database answers             |                       |
-
-- Auth: `Authorization: Bearer <client key>` or `X-API-Key: <client key>`.
-- Request and reply fields are snake_case; an unknown field gets `422`.
-- `provider`: `firecrawl` (default) or `crawl4ai`; the reply names it too.
-- `crawl4ai` takes every scrape field except `headers` and format `json`; else `400 provider_unsupported`.
-- `crawl4ai` with no worker that runs it: `503 no_provider_worker`.
-- The reply has the same shape whichever provider ran the request.
-- Guide with every field: [`scraper_manager/docs/api-guide.md`](./scraper_manager/docs/api-guide.md).
-- Full reference: [`scraper_manager/docs/api-reference.md`](./scraper_manager/docs/api-reference.md).
-- A running server serves Swagger at `/docs` and the schema at `/openapi.json`.
-- Postman collection: [`scraper_manager/docs/postman/`](./scraper_manager/docs/postman).
-
-## Add a Worker
+## Workers
 
 - Run the installer on a machine with Docker and pick `worker`; it needs the server address and a worker key.
-- Pick the providers it runs: `firecrawl`, `crawl4ai`, or both.
+- Pick the providers it runs: `firecrawl`, `crawl4ai`, or both; the worker starts their containers.
 - The worker connects out to the server; it needs no open inbound port.
-- A native install adds the `worker-shell` command:
+- The server sends a job only to a worker with that provider's API up at its last heartbeat.
 
-| Task                           | Command                                       |
-| ------------------------------ | --------------------------------------------- |
-| Service, connection, providers | `worker-shell status`                         |
-| Show settings                  | `worker-shell config`                         |
-| Change settings, restart       | `worker-shell set key=value [key=value ...]`  |
-| Start, stop, restart service   | `worker-shell start` / `stop` / `restart`     |
-| Worker logs                    | `worker-shell logs [-f]`                      |
-| Provider API logs              | `worker-shell logs --provider NAME [-f]`      |
-| Provider container state       | `worker-shell docker [--json]`                |
+<details>
+<summary><strong>The <code>worker-shell</code> command</strong> (native install)</summary>
+
+| Task | Command |
+| ---- | ------- |
+| Service, connection, providers | `worker-shell status` |
+| Show settings | `worker-shell config` |
+| Change settings, restart | `worker-shell set key=value [key=value ...]` |
+| Start, stop, restart service | `worker-shell start` / `stop` / `restart` |
+| Worker logs | `worker-shell logs [-f]` |
+| Provider API logs | `worker-shell logs --provider NAME [-f]` |
+| Provider container state | `worker-shell docker [--json]` |
 | Start, stop, restart providers | `worker-shell docker up` / `down` / `restart` |
-| Pull code and images, restart  | `worker-shell update`                         |
-| Remove service, stop providers | `worker-shell uninstall`                      |
+| Pull code and images, restart | `worker-shell update` |
+| Remove service, stop providers | `worker-shell uninstall` |
 
-| Setting                    | `.env` key          | Note                                        |
-| -------------------------- | ------------------- | ------------------------------------------- |
-| `api_key`                  | `WORKER_API_KEY`    | Worker key from the dashboard               |
-| `server_address`, `server` | `SERVER_WS_URL`     | `https://h:p` becomes `wss://h:p/ws/worker` |
-| `worker_id`, `name`        | `WORKER_ID`         | Empty uses the hostname                     |
-| `providers`                | `PROVIDERS`         | `firecrawl`, `crawl4ai`, or both            |
-| `concurrency`              | `QUEUE_CONCURRENCY` | Jobs run at once, over every provider       |
-| `queue_capacity`           | `QUEUE_CAPACITY`    | Max queued jobs, default `4`                |
-| `firecrawl_port`           | `FIRECRAWL_PORT`    | Also sets `FIRECRAWL_URL`                   |
-| `firecrawl_tag`            | `FIRECRAWL_TAG`     | Firecrawl API image tag                     |
-| `crawl4ai_token`           | `CRAWL4AI_API_TOKEN`| Required with `crawl4ai`                    |
-| `crawl4ai_port`            | `CRAWL4AI_PORT`     | Also sets `CRAWL4AI_URL`                    |
-| `crawl4ai_tag`             | `CRAWL4AI_TAG`      | `unclecode/crawl4ai` image tag              |
-| `log_level`                | `LOG_LEVEL`         | `DEBUG`, `INFO`, `WARNING`, `ERROR`         |
+</details>
+
+<details>
+<summary><strong>Worker settings</strong></summary>
+
+| Setting | `.env` key | Note |
+| ------- | ---------- | ---- |
+| `api_key` | `WORKER_API_KEY` | Worker key from the dashboard |
+| `server_address`, `server` | `SERVER_WS_URL` | `https://h:p` becomes `wss://h:p/ws/worker` |
+| `worker_id`, `name` | `WORKER_ID` | Empty uses the hostname |
+| `providers` | `PROVIDERS` | `firecrawl`, `crawl4ai`, or both |
+| `concurrency` | `QUEUE_CONCURRENCY` | Jobs run at once, over every provider |
+| `queue_capacity` | `QUEUE_CAPACITY` | Max queued jobs, default `4` |
+| `firecrawl_port` | `FIRECRAWL_PORT` | Also sets `FIRECRAWL_URL` |
+| `firecrawl_tag` | `FIRECRAWL_TAG` | Firecrawl API image tag |
+| `crawl4ai_token` | `CRAWL4AI_API_TOKEN` | Required with `crawl4ai` |
+| `crawl4ai_port` | `CRAWL4AI_PORT` | Also sets `CRAWL4AI_URL` |
+| `crawl4ai_tag` | `CRAWL4AI_TAG` | `unclecode/crawl4ai` image tag |
+| `log_level` | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 
 - Example: `worker-shell set concurrency=4 name=home-pc providers=firecrawl,crawl4ai`.
 - In Docker, set the same keys in `.env` beside the compose file, then run `docker compose up -d`.
+
+</details>
+
 - Every command and key: [`worker_shell/README.md`](./worker_shell/README.md).
 
 ## Server Settings
 
 - The server reads `.env` in its folder; [`scraper_manager/.env.example`](./scraper_manager/.env.example) lists every key with a comment.
 - Restart the server after a change.
-
-| Key                                 | Default                        | What it sets                                        |
-| ----------------------------------- | ------------------------------ | --------------------------------------------------- |
-| `PUBLIC_URL`                        | `http://127.0.0.1:8060`        | URL clients and Swagger use                         |
-| `SERVER_HOST`, `SERVER_PORT`        | `127.0.0.1`, `8060`            | Address the API listens on                          |
-| `APP_DEBUG`                         | `true`                         | Debug mode; `false` in production                   |
-| `DB_URL`                            | local Postgres container       | Postgres connection URL                             |
-| `AUTH_SESSION_TTL_HOURS`            | `168`                          | Hours a dashboard login lasts                       |
-| `AUTH_COOKIE_SECURE`                | `false`                        | `true` behind HTTPS                                 |
-| `FIRECRAWL_API_KEYS`                | empty                          | Pool keys, comma separated                          |
-| `FIRECRAWL_BASE_URL`                | `https://api.firecrawl.dev/v2` | Firecrawl API root                                  |
-| `SELF_HOSTED_FIRECRAWL_URL`         | empty                          | Self-hosted Firecrawl tried first                   |
-| `SELF_HOSTED_FIRECRAWL_API_KEY`     | empty                          | Its bearer key, when its auth is on                 |
-| `SELF_HOSTED_UNSUPPORTED`           | `json,screenshot,search`       | Firecrawl operations and formats sent to the pool   |
-| `WORKER_MAX_FAILURES`               | `3`                            | Failed jobs in a row before a worker cools down     |
-| `WORKER_COOLDOWN_SECONDS`           | `60`                           | Cooldown length                                     |
-| `WORKER_HEARTBEAT_SECONDS`          | `15`                           | Seconds between worker health checks; `0` turns off |
-| `RESPONSE_RETENTION_DAYS`           | `0`                            | Days call payloads stay; `0` keeps them             |
-| `FIRECRAWL_CREDITS_CHECK_SECONDS`   | `900`                          | Seconds between pool credit checks; `0` turns off   |
-| `PROXY_KEY_WAIT_SECONDS`            | `30`                           | Wait for a rate limited key before `429`            |
-| `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS` | `315`                          | Request timeout when the body sets no `timeout_ms`  |
-
 - Docker installs set `DB_URL`, `SERVER_HOST`, and `SERVER_PORT` in the compose file; `POSTGRES_PASSWORD` goes in `.env`.
+
+<details>
+<summary><strong>Main keys</strong></summary>
+
+| Key | Default | What it sets |
+| --- | ------- | ------------ |
+| `PUBLIC_URL` | `http://127.0.0.1:8060` | URL clients and Swagger use |
+| `SERVER_HOST`, `SERVER_PORT` | `127.0.0.1`, `8060` | Address the API listens on |
+| `APP_DEBUG` | `true` | Debug mode; `false` in production |
+| `DB_URL` | local Postgres container | Postgres connection URL |
+| `AUTH_SESSION_TTL_HOURS` | `168` | Hours a dashboard login lasts |
+| `AUTH_COOKIE_SECURE` | `false` | `true` behind HTTPS |
+| `PROVIDER_ORDER` | `firecrawl,crawl4ai` | Auto routing and fallback order of providers |
+| `FIRECRAWL_API_KEYS` | empty | Pool keys, comma separated |
+| `FIRECRAWL_BASE_URL` | `https://api.firecrawl.dev/v2` | Firecrawl API root |
+| `SELF_HOSTED_FIRECRAWL_URL` | empty | Self-hosted Firecrawl tried first |
+| `SELF_HOSTED_FIRECRAWL_API_KEY` | empty | Its bearer key, when its auth is on |
+| `SELF_HOSTED_UNSUPPORTED` | `json,screenshot,search` | Firecrawl operations and formats sent to the pool |
+| `WORKER_MAX_FAILURES` | `3` | Failed jobs in a row before a worker cools down |
+| `WORKER_COOLDOWN_SECONDS` | `60` | Cooldown length |
+| `WORKER_HEARTBEAT_SECONDS` | `15` | Seconds between worker health checks; `0` turns off |
+| `RESPONSE_RETENTION_DAYS` | `0` | Days call payloads stay; `0` keeps them |
+| `FIRECRAWL_CREDITS_CHECK_SECONDS` | `900` | Seconds between pool credit checks; `0` turns off |
+| `PROXY_KEY_WAIT_SECONDS` | `30` | Wait for a rate limited key before `429` |
+| `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS` | `315` | Request timeout when the body sets no `timeout_ms` |
+
+</details>
 
 ## Update and Uninstall
 
-| Install        | Update                                                      | Remove                                         |
-| -------------- | ----------------------------------------------------------- | ---------------------------------------------- |
-| Server, Docker | `docker compose pull server && docker compose up -d --wait` | `docker compose down`                          |
+| Install | Update | Remove |
+| ------- | ------ | ------ |
+| Server, Docker | `docker compose pull server && docker compose up -d --wait` | `docker compose down` |
 | Server, Native | re-run `./install.sh --manager --native`; it offers `git pull` | `sudo systemctl disable --now scraper_manager` |
-| Worker, Docker | `docker compose pull && docker compose up -d`               | `docker compose down`                          |
-| Worker, Native | `worker-shell update`                                       | `worker-shell uninstall`                       |
+| Worker, Docker | `docker compose pull && docker compose up -d` | `docker compose down` |
+| Worker, Native | `worker-shell update` | `worker-shell uninstall` |
 
 - Server data lives in `data/postgres` in the server folder; `docker compose down` keeps it.
 - `worker-shell uninstall` keeps `.env`.
 
-## Development
+## Project Layout
 
-- Each part is a standalone project: [`scraper_manager/`](./scraper_manager) (server) and [`worker_shell/`](./worker_shell) (worker).
-- Run `make`, `uv`, and `docker compose` from the part's folder; `make help` lists every target.
+| Path | What it is |
+| ---- | ---------- |
+| [`scraper_manager/`](./scraper_manager) | The server: job API, routing, Firecrawl key pool, worker websocket, Postgres, dashboard |
+| [`worker_shell/`](./worker_shell) | The worker: websocket client, job queue, provider containers |
+| [`docs/`](./docs) | Websocket protocol, architecture diagram, brand assets |
+| [`website/`](./website) | Landing page and docs site, published to GitHub Pages |
+| [`install.sh`](./install.sh) | Installer for the server or a worker |
+| [`architecture.md`](./architecture.md) | System design and the internals of each part |
+
+## Contributing
+
+- Issues and pull requests are welcome.
+- Each part is a standalone project; run `make`, `uv`, and `docker compose` from its folder; `make help` lists every target.
 - Setup and commands: [`scraper_manager/README.md`](./scraper_manager/README.md), [`worker_shell/README.md`](./worker_shell/README.md).
 - Websocket messages between them: [`docs/websocket_protocol.md`](./docs/websocket_protocol.md).
-- Landing page and docs site: [`website/`](./website); preview and publish steps in [`website/README.md`](./website/README.md).
+- Docs site preview and publish: [`website/README.md`](./website/README.md).
 - A `scraper-manager-v*` or `worker-shell-v*` tag builds and pushes the image to GHCR.
-- Issues and pull requests are welcome; run the part's `make lint` and `make test` before you open one.
+- Run the part's `make lint` and `make test` before you open a pull request.
 
 ## License
 

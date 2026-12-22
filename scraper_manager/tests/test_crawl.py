@@ -1,10 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from db import create_api_key, create_firecrawl_key
-from server import app
+from app import app
+from repos import create_api_key, create_firecrawl_key, create_user
 from tests.fake_firecrawl import page_reply
-from utils import hash_token
+from utils import hash_password, hash_token
 
 CLIENT_KEY = "sc_client_test_key"
 HEADERS = {"Authorization": f"Bearer {CLIENT_KEY}"}
@@ -89,3 +89,27 @@ def test_crawl_started_on_self_hosted_is_polled_there(
         "/v2/crawl/fc-job-1",
     ]
     assert fake_firecrawl.requests == []
+
+
+def test_dashboard_session_starts_polls_and_cancels_a_crawl(
+    client, db_session, fake_firecrawl
+):
+    # The New request page sends no key; the admin's own client key runs it
+    create_firecrawl_key(db_session, "a", "fc-a")
+    fake_firecrawl.replies["fc-a"] = crawl_backend
+    create_user(db_session, "admin", hash_password("admin-pass"))
+    client.post("/auth/login", json={"username": "admin", "password": "admin-pass"})
+
+    started = client.post("/crawl", json={"url": "https://example.com"}).json()
+    job_id = started["data"]["job_id"]
+    status = client.get(f"/crawl/{job_id}").json()
+    cancelled = client.delete(f"/crawl/{job_id}").json()
+    # Another client key cannot reach the admin's crawl
+    other = client.get(
+        f"/crawl/{job_id}", headers={"Authorization": f"Bearer {OTHER_CLIENT_KEY}"}
+    )
+
+    assert (started["success"], started["provider"]) == (True, "firecrawl")
+    assert (status["data"]["completed"], status["data"]["next_skip"]) == (1, 1)
+    assert cancelled["data"]["status"] == "cancelled"
+    assert other.json()["error"]["code"] == "job_not_found"

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scraper Router API",
-    "description": "Scraper providers through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key; `provider` picks the scraper: `firecrawl` (workers, a self-hosted Firecrawl, or the Firecrawl API) or `crawl4ai` (workers only, scrape only). The reply has the same shape either way. Admin routes manage access keys, the Firecrawl key pool, and the call log behind a dashboard login. Guide: docs/api-guide.md.",
+    "description": "Scraper providers through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key. Providers: `firecrawl` (workers, a self-hosted Firecrawl, or the Firecrawl API) and `crawl4ai` (workers only, scrape only). The body's `provider` is a routing key: omitted for auto routing in `PROVIDER_ORDER`, a provider name as a preference with fallback, or `<provider>:strict` for that provider only. The reply has the same shape whichever provider ran it. Admin routes manage access keys, the Firecrawl key pool, workers, and the call log behind a dashboard login. Guide: docs/api-guide.md.",
     "version": "1"
   },
   "servers": [
@@ -806,13 +806,7 @@
                 {
                   "type": "array",
                   "items": {
-                    "enum": [
-                      "queued",
-                      "running",
-                      "completed",
-                      "failed"
-                    ],
-                    "type": "string"
+                    "$ref": "#/components/schemas/CallStatus"
                   }
                 },
                 {
@@ -831,13 +825,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "scrape",
-                    "search",
-                    "map",
-                    "crawl"
-                  ],
-                  "type": "string"
+                  "$ref": "#/components/schemas/Operation"
                 },
                 {
                   "type": "null"
@@ -855,20 +843,16 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "firecrawl",
-                    "crawl4ai"
-                  ],
-                  "type": "string"
+                  "$ref": "#/components/schemas/Provider"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Only calls on this provider.",
+              "description": "Only calls routing sent to this provider.",
               "title": "Provider"
             },
-            "description": "Only calls on this provider."
+            "description": "Only calls routing sent to this provider."
           },
           {
             "name": "served_by",
@@ -877,13 +861,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "worker",
-                    "self_hosted",
-                    "firecrawl_api",
-                    "none"
-                  ],
-                  "type": "string"
+                  "$ref": "#/components/schemas/CallServedBy"
                 },
                 {
                   "type": "null"
@@ -1092,6 +1070,106 @@
           }
         },
         "description": "1 call with its request body and full response. Both are null once\n`RESPONSE_RETENTION_DAYS` passes; 0 keeps them.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/stats": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Get call stats.",
+        "operationId": "admin_stats_admin_stats_get",
+        "parameters": [
+          {
+            "name": "minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10080,
+              "minimum": 1,
+              "description": "Window length in minutes.",
+              "default": 60,
+              "title": "Minutes"
+            },
+            "description": "Window length in minutes."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Calls that started in the last `minutes`: passed and failed, by who served\nthem, queue and process time per time bucket, and per worker try. Plus\ncalls queued and running now. Buckets: 1 min up to 10 min, 5 min up to 1h,\n15 min up to 6h, 1h up to 24h, 6h beyond.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/call-counts": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Count calls by status.",
+        "operationId": "admin_call_counts_admin_call_counts_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallCountsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every call by status, per client key, per server, and per pool key, over\nall time. Queued and running are counts right now. Get call stats gives\nthe same counts over a window.",
         "security": [
           {
             "Session": []
@@ -1449,107 +1527,7 @@
             }
           }
         },
-        "description": "The job leaves the queue and runs on the Firecrawl API key pool now.",
-        "security": [
-          {
-            "Session": []
-          }
-        ]
-      }
-    },
-    "/admin/stats": {
-      "get": {
-        "tags": [
-          "Calls"
-        ],
-        "summary": "Get call stats.",
-        "operationId": "admin_stats_admin_stats_get",
-        "parameters": [
-          {
-            "name": "minutes",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 10080,
-              "minimum": 1,
-              "description": "Window length in minutes.",
-              "default": 60,
-              "title": "Minutes"
-            },
-            "description": "Window length in minutes."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatsOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in: no valid session cookie.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorOut"
-                }
-              }
-            }
-          }
-        },
-        "description": "Calls that started in the last `minutes`: passed and failed, by who served\nthem, queue and process time per time bucket, and per worker try. Plus\ncalls queued and running now. Buckets: 1 min up to 10 min, 5 min up to 1h,\n15 min up to 6h, 1h up to 24h, 6h beyond.",
-        "security": [
-          {
-            "Session": []
-          }
-        ]
-      }
-    },
-    "/admin/call-counts": {
-      "get": {
-        "tags": [
-          "Calls"
-        ],
-        "summary": "Count calls by status.",
-        "operationId": "admin_call_counts_admin_call_counts_get",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CallCountsOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in: no valid session cookie.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "description": "Every call by status, per client key, per server, and per pool key, over\nall time. Queued and running are counts right now. Get call stats gives\nthe same counts over a window.",
+        "description": "A Firecrawl job leaves the queue and runs on the Firecrawl API key pool now.\nA Crawl4AI job has no cloud; it fails with 503 `no_provider_worker`.",
         "security": [
           {
             "Session": []
@@ -1626,7 +1604,7 @@
             }
           },
           "400": {
-            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field.",
+            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1666,7 +1644,7 @@
             }
           },
           "429": {
-            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1676,7 +1654,7 @@
             }
           },
           "502": {
-            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1686,7 +1664,7 @@
             }
           },
           "503": {
-            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider.",
+            "description": "`no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1706,7 +1684,7 @@
             }
           }
         },
-        "description": "`provider` picks the scraper. `firecrawl`: workers first, then the self-hosted\nFirecrawl unless a format is in `SELF_HOSTED_UNSUPPORTED`, then the Firecrawl\nAPI, where a pool key out of credits (402) or rate limited (429) moves the call\nto the next key. `crawl4ai`: workers that run Crawl4AI only, with no fallback;\n503 `no_provider_worker` when none is connected.",
+        "description": "`provider` is the routing key; omitted, the first available provider in\n`PROVIDER_ORDER` runs it. `firecrawl`: workers first, then the self-hosted\nFirecrawl unless a format is in `SELF_HOSTED_UNSUPPORTED`, then the Firecrawl\nAPI, where a pool key out of credits (402) or rate limited (429) moves the call\nto the next key. `crawl4ai`: workers that run Crawl4AI only, with no fallback;\nit takes no `headers` and no format `json`, so routing skips it for those.",
         "security": [
           {
             "ApiKey": []
@@ -1746,7 +1724,7 @@
             }
           },
           "400": {
-            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field.",
+            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1786,7 +1764,7 @@
             }
           },
           "429": {
-            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1796,7 +1774,7 @@
             }
           },
           "502": {
-            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1806,7 +1784,7 @@
             }
           },
           "503": {
-            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider.",
+            "description": "`no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1826,7 +1804,7 @@
             }
           }
         },
-        "description": "Reads the sitemap and links of a site without scraping each page. `firecrawl`\nonly; runs on workers and the self-hosted Firecrawl first, with the same\nfallback as scrape.",
+        "description": "Reads the sitemap and links of a site without scraping each page. Only\n`firecrawl` runs it: `crawl4ai` routes to Firecrawl, and `crawl4ai:strict`\ngets 400 `provider_unsupported`. Runs on workers and the self-hosted\nFirecrawl first, with the same fallback as scrape.",
         "security": [
           {
             "ApiKey": []
@@ -1866,7 +1844,7 @@
             }
           },
           "400": {
-            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field.",
+            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1906,7 +1884,7 @@
             }
           },
           "429": {
-            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1916,7 +1894,7 @@
             }
           },
           "502": {
-            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1926,7 +1904,7 @@
             }
           },
           "503": {
-            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider.",
+            "description": "`no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1946,7 +1924,7 @@
             }
           }
         },
-        "description": "Returns web, news, or image results, and with `formats` scrapes each web and\nnews result. `firecrawl` only; runs on the Firecrawl API while `search` is in\n`SELF_HOSTED_UNSUPPORTED`, as it is by default.",
+        "description": "Returns web, news, or image results, and with `formats` scrapes each web and\nnews result. Only `firecrawl` runs it: `crawl4ai` routes to Firecrawl, and\n`crawl4ai:strict` gets 400 `provider_unsupported`. Runs on the Firecrawl API\nwhile `search` is in `SELF_HOSTED_UNSUPPORTED`, as it is by default.",
         "security": [
           {
             "ApiKey": []
@@ -1986,7 +1964,7 @@
             }
           },
           "400": {
-            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: the provider does not run this operation or field.",
+            "description": "`provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2026,7 +2004,7 @@
             }
           },
           "429": {
-            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2036,7 +2014,7 @@
             }
           },
           "502": {
-            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2046,7 +2024,7 @@
             }
           },
           "503": {
-            "description": "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. `no_provider_worker`: no connected worker runs this provider.",
+            "description": "`no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2066,7 +2044,7 @@
             }
           }
         },
-        "description": "Starts a crawl of up to `limit` pages and returns its job id at once. Poll\n`GET /crawl/{job_id}` for progress and pages. `firecrawl` only; the self-hosted\nFirecrawl runs it first, with the same fallback as scrape; every poll goes to\nwhichever Firecrawl started it.",
+        "description": "Starts a crawl of up to `limit` pages and returns its job id at once. Poll\n`GET /crawl/{job_id}` for progress and pages. Only `firecrawl` runs it:\n`crawl4ai` routes to Firecrawl, and `crawl4ai:strict` gets 400\n`provider_unsupported`. The self-hosted Firecrawl runs it first, with the same\nfallback as scrape; every poll goes to whichever Firecrawl started it.",
         "security": [
           {
             "ApiKey": []
@@ -2168,7 +2146,7 @@
             }
           },
           "429": {
-            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2178,7 +2156,7 @@
             }
           },
           "502": {
-            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2269,7 +2247,7 @@
             }
           },
           "429": {
-            "description": "`pool_rate_limited`: every pool key stayed rate limited past PROXY_KEY_WAIT_SECONDS; Retry-After says when the next one wakes.",
+            "description": "`pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2279,7 +2257,7 @@
             }
           },
           "502": {
-            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error. `job_key_gone`: the pool key that started the crawl is gone.",
+            "description": "`provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2316,7 +2294,7 @@
           "detail"
         ],
         "title": "ApiError",
-        "description": "The reply of a refused request."
+        "description": "The reply of a refused admin or auth request."
       },
       "ApiKeyCreate": {
         "properties": {
@@ -2332,13 +2310,8 @@
             ]
           },
           "kind": {
-            "type": "string",
-            "enum": [
-              "client",
-              "worker"
-            ],
-            "title": "Kind",
-            "description": "`client` sends scrapes; `worker` is a self-hosted scraper worker.",
+            "$ref": "#/components/schemas/ApiKeyKind",
+            "description": "Who uses the key; every value is in `ApiKeyKind`.",
             "examples": [
               "client"
             ]
@@ -2366,9 +2339,8 @@
             "description": "The key's name."
           },
           "kind": {
-            "type": "string",
-            "title": "Kind",
-            "description": "`client` or `worker`."
+            "$ref": "#/components/schemas/ApiKeyKind",
+            "description": "Who uses the key; every value is in `ApiKeyKind`."
           },
           "key_prefix": {
             "type": "string",
@@ -2425,6 +2397,15 @@
         "title": "ApiKeyCreated",
         "description": "A new access key with the full key."
       },
+      "ApiKeyKind": {
+        "type": "string",
+        "enum": [
+          "client",
+          "worker"
+        ],
+        "title": "ApiKeyKind",
+        "description": "Who uses an access key.\n\n- `client`: sends requests to the scraper routes; starts with `sc_`.\n- `worker`: a self-hosted worker on `/ws/worker`; starts with `sf_`."
+      },
       "ApiKeyOut": {
         "properties": {
           "id": {
@@ -2439,9 +2420,8 @@
             "description": "The key's name."
           },
           "kind": {
-            "type": "string",
-            "title": "Kind",
-            "description": "`client` or `worker`."
+            "$ref": "#/components/schemas/ApiKeyKind",
+            "description": "Who uses the key; every value is in `ApiKeyKind`."
           },
           "key_prefix": {
             "type": "string",
@@ -2554,37 +2534,27 @@
             "description": "The call's id; also the `job_id` its workers get."
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "running",
-              "completed",
-              "failed"
-            ],
-            "title": "Status",
-            "description": "`queued`: waits for a free worker. `running`: on a worker, the\nself-hosted Firecrawl, or the key pool. `completed`: replied below 400.\n`failed`: replied 400 or above, or the server stopped first."
+            "$ref": "#/components/schemas/CallStatus",
+            "description": "Where the call is; every value is in `CallStatus`."
           },
           "stage": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ServedBy"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Stage",
-            "description": "Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`."
+            "description": "Where it runs now or ran last; values as in `ServedBy`."
           },
           "operation": {
-            "type": "string",
-            "title": "Operation",
-            "description": "`scrape`, `search`, `map`, or `crawl`."
+            "$ref": "#/components/schemas/Operation",
+            "description": "What it does; every value is in `Operation`."
           },
           "provider": {
-            "type": "string",
-            "title": "Provider",
-            "description": "The scraper it runs on: `firecrawl` or `crawl4ai`."
+            "$ref": "#/components/schemas/Provider",
+            "description": "The provider routing picked; every value is in `Provider`."
           },
           "client": {
             "type": "string",
@@ -2636,14 +2606,13 @@
           "served_by": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ServedBy"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Served By",
-            "description": "`worker`, `self_hosted`, or `firecrawl_api`; null when none replied."
+            "description": "Who replied; null when none replied."
           },
           "worker": {
             "anyOf": [
@@ -2790,7 +2759,7 @@
               }
             ],
             "title": "Request",
-            "description": "The body the client sent; null once retention deleted it."
+            "description": "The body the client sent, its `provider` routing key included; null once\nretention deleted it."
           },
           "response": {
             "title": "Response",
@@ -2840,37 +2809,27 @@
             "description": "The call's id; also the `job_id` its workers get."
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "running",
-              "completed",
-              "failed"
-            ],
-            "title": "Status",
-            "description": "`queued`: waits for a free worker. `running`: on a worker, the\nself-hosted Firecrawl, or the key pool. `completed`: replied below 400.\n`failed`: replied 400 or above, or the server stopped first."
+            "$ref": "#/components/schemas/CallStatus",
+            "description": "Where the call is; every value is in `CallStatus`."
           },
           "stage": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ServedBy"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Stage",
-            "description": "Where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`."
+            "description": "Where it runs now or ran last; values as in `ServedBy`."
           },
           "operation": {
-            "type": "string",
-            "title": "Operation",
-            "description": "`scrape`, `search`, `map`, or `crawl`."
+            "$ref": "#/components/schemas/Operation",
+            "description": "What it does; every value is in `Operation`."
           },
           "provider": {
-            "type": "string",
-            "title": "Provider",
-            "description": "The scraper it runs on: `firecrawl` or `crawl4ai`."
+            "$ref": "#/components/schemas/Provider",
+            "description": "The provider routing picked; every value is in `Provider`."
           },
           "client": {
             "type": "string",
@@ -2922,14 +2881,13 @@
           "served_by": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ServedBy"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Served By",
-            "description": "`worker`, `self_hosted`, or `firecrawl_api`; null when none replied."
+            "description": "Who replied; null when none replied."
           },
           "worker": {
             "anyOf": [
@@ -3135,6 +3093,28 @@
         "title": "CallPage",
         "description": "1 page of the calls that match the filters."
       },
+      "CallServedBy": {
+        "type": "string",
+        "enum": [
+          "worker",
+          "self_hosted",
+          "firecrawl_api",
+          "none"
+        ],
+        "title": "CallServedBy",
+        "description": "A `served_by` filter value.\n\n- `worker`, `self_hosted`, `firecrawl_api`: as in `ServedBy`.\n- `none`: nobody replied: the call failed before any server answered."
+      },
+      "CallStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "completed",
+          "failed"
+        ],
+        "title": "CallStatus",
+        "description": "Where a call is.\n\n- `queued`: waits for a free worker.\n- `running`: runs on a worker, the self-hosted Firecrawl, or the key pool.\n- `completed`: ended with a status below 400.\n- `failed`: ended with a status of 400 or above, or the server stopped first."
+      },
       "ClientCallCounts": {
         "properties": {
           "queued": {
@@ -3195,9 +3175,8 @@
             "description": "The key's name."
           },
           "kind": {
-            "type": "string",
-            "title": "Kind",
-            "description": "`client`."
+            "$ref": "#/components/schemas/ApiKeyKind",
+            "description": "Always `client`."
           }
         },
         "type": "object",
@@ -3216,13 +3195,12 @@
             "description": "Always true.",
             "default": true
           },
+          "provider": {
+            "$ref": "#/components/schemas/Provider",
+            "description": "Always `firecrawl`: only Firecrawl runs this route."
+          },
           "served_by": {
-            "type": "string",
-            "enum": [
-              "self_hosted",
-              "firecrawl_api"
-            ],
-            "title": "Served By",
+            "$ref": "#/components/schemas/ServedBy",
             "description": "`self_hosted` or `firecrawl_api`, whichever ran the crawl."
           },
           "data": {
@@ -3232,6 +3210,7 @@
         },
         "type": "object",
         "required": [
+          "provider",
           "served_by",
           "data"
         ],
@@ -3247,9 +3226,8 @@
             "description": "Poll `GET /crawl/{job_id}` with it."
           },
           "status": {
-            "type": "string",
-            "title": "Status",
-            "description": "`scraping` at the start; `cancelled` after a cancel."
+            "$ref": "#/components/schemas/CrawlState",
+            "description": "`scraping` from a crawl start; `cancelled` from a cancel."
           }
         },
         "type": "object",
@@ -3258,19 +3236,20 @@
           "status"
         ],
         "title": "CrawlJob",
-        "description": "A crawl job and its status."
+        "description": "A crawl job and its state."
       },
       "CrawlRequest": {
         "properties": {
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutingKey"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Provider",
-            "description": "The scraper to run on: `firecrawl` or `crawl4ai`.",
-            "default": "firecrawl",
+            "description": "Which provider runs the request; every value is in `RoutingKey`.\nOmitted or null: the first available provider in `PROVIDER_ORDER`.\n`firecrawl` or `crawl4ai`: that provider first, then the next available one.\n`firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error.",
             "examples": [
               "firecrawl"
             ]
@@ -3287,20 +3266,12 @@
           },
           "formats": {
             "items": {
-              "type": "string",
-              "enum": [
-                "markdown",
-                "html",
-                "raw_html",
-                "links",
-                "screenshot",
-                "json"
-              ]
+              "$ref": "#/components/schemas/PageFormat"
             },
             "type": "array",
             "minItems": 1,
             "title": "Formats",
-            "description": "What to return per page. `json` needs `json_schema` or `json_prompt`.",
+            "description": "What to return per page; every value is in `PageFormat`. `json` needs\n`json_schema` or `json_prompt`, and runs on Firecrawl only.",
             "default": [
               "markdown"
             ],
@@ -3419,7 +3390,7 @@
               }
             ],
             "title": "Headers",
-            "description": "HTTP headers sent to each page, such as a cookie or user agent."
+            "description": "HTTP headers sent to each page, such as a cookie or user agent; Firecrawl only."
           },
           "limit": {
             "type": "integer",
@@ -3475,13 +3446,8 @@
             "description": "How many links deep to follow; the start page and sitemap pages are 0."
           },
           "sitemap": {
-            "type": "string",
-            "enum": [
-              "include",
-              "skip"
-            ],
-            "title": "Sitemap",
-            "description": "`include` the sitemap pages as start points, or `skip` the sitemap.",
+            "$ref": "#/components/schemas/CrawlSitemap",
+            "description": "How to use the sitemap; every value is in `CrawlSitemap`.",
             "default": "include"
           },
           "crawl_entire_domain": {
@@ -3515,7 +3481,16 @@
           "url"
         ],
         "title": "CrawlRequest",
-        "description": "A site to crawl and what to read from each page."
+        "description": "A site to crawl and what to read from each page. Firecrawl only."
+      },
+      "CrawlSitemap": {
+        "type": "string",
+        "enum": [
+          "include",
+          "skip"
+        ],
+        "title": "CrawlSitemap",
+        "description": "How a crawl uses the site's sitemap.\n\n- `include`: sitemap pages are start points too.\n- `skip`: follow links from the start URL only."
       },
       "CrawlStarted": {
         "properties": {
@@ -3538,22 +3513,12 @@
             "description": "The call log id; null when the log write failed."
           },
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
-            ],
-            "title": "Provider",
-            "description": "Always `firecrawl`."
+            "$ref": "#/components/schemas/Provider",
+            "description": "Always `firecrawl`: only Firecrawl runs this route."
           },
           "served_by": {
-            "type": "string",
-            "enum": [
-              "self_hosted",
-              "firecrawl_api"
-            ],
-            "title": "Served By",
-            "description": "`self_hosted` or `firecrawl_api`; every poll goes to the same one."
+            "$ref": "#/components/schemas/ServedBy",
+            "description": "`self_hosted`: the self-hosted Firecrawl runs the crawl. `firecrawl_api`: the\nFirecrawl API runs it. Every poll and cancel goes to the same one."
           },
           "data": {
             "$ref": "#/components/schemas/CrawlJob",
@@ -3570,6 +3535,17 @@
         "title": "CrawlStarted",
         "description": "A crawl that started; poll its job id."
       },
+      "CrawlState": {
+        "type": "string",
+        "enum": [
+          "scraping",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "title": "CrawlState",
+        "description": "A crawl's state.\n\n- `scraping`: the crawl runs.\n- `completed`: every page is in.\n- `failed`: the crawl stopped on an error.\n- `cancelled`: a client cancelled it."
+      },
       "CrawlStatus": {
         "properties": {
           "job_id": {
@@ -3579,9 +3555,8 @@
             "description": "The crawl's id."
           },
           "status": {
-            "type": "string",
-            "title": "Status",
-            "description": "`scraping`, `completed`, `failed`, or `cancelled`."
+            "$ref": "#/components/schemas/CrawlState",
+            "description": "The crawl's state; every value is in `CrawlState`."
           },
           "total": {
             "anyOf": [
@@ -3674,13 +3649,12 @@
             "description": "Always true.",
             "default": true
           },
+          "provider": {
+            "$ref": "#/components/schemas/Provider",
+            "description": "Always `firecrawl`: only Firecrawl runs this route."
+          },
           "served_by": {
-            "type": "string",
-            "enum": [
-              "self_hosted",
-              "firecrawl_api"
-            ],
-            "title": "Served By",
+            "$ref": "#/components/schemas/ServedBy",
             "description": "`self_hosted` or `firecrawl_api`, whichever runs the crawl."
           },
           "data": {
@@ -3690,18 +3664,39 @@
         },
         "type": "object",
         "required": [
+          "provider",
           "served_by",
           "data"
         ],
         "title": "CrawlStatusResult",
         "description": "A crawl's status."
       },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "provider_rejected",
+          "provider_unsupported",
+          "invalid_key",
+          "pool_out_of_credits",
+          "job_not_found",
+          "pool_rate_limited",
+          "provider_unreachable",
+          "provider_failed",
+          "job_key_gone",
+          "no_pool_key",
+          "job_cancelled",
+          "no_provider_worker",
+          "no_provider_available",
+          "provider_timeout"
+        ],
+        "title": "ErrorCode",
+        "description": "A scraper route error code, with the HTTP status it comes with.\n\n- `provider_rejected` (400): the provider refused a value in the request.\n- `provider_unsupported` (400): a strict provider does not run this operation or field.\n- `invalid_key` (401): missing, wrong, or disabled client key.\n- `pool_out_of_credits` (402): every pool key is out of credits.\n- `job_not_found` (404): no crawl with this id for this client key.\n- `pool_rate_limited` (429): every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`.\n- `provider_unreachable` (502): the provider did not answer: connect error or timeout.\n- `provider_failed` (502): the provider replied with an error, or every worker failed the job.\n- `job_key_gone` (502): the pool key that started the crawl is gone.\n- `no_pool_key` (503): no enabled pool key.\n- `job_cancelled` (503): an admin cancelled the request while it waited for a worker.\n- `no_provider_worker` (503): no usable worker runs the strict provider.\n- `no_provider_available` (503): no provider can run the request now.\n- `provider_timeout` (504): the provider took longer than `timeout_ms`."
+      },
       "ErrorDetail": {
         "properties": {
           "code": {
-            "type": "string",
-            "title": "Code",
-            "description": "A stable error code, such as `no_pool_key`; branch on this."
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "A stable error code; branch on this. Every value is in `ErrorCode`."
           },
           "message": {
             "type": "string",
@@ -3735,7 +3730,7 @@
               }
             ],
             "title": "Call Id",
-            "description": "The call log id; null for a bad client key, a crawl poll, or a failed log write."
+            "description": "The call log id; null for a bad client key, a refused request that never ran,\na crawl poll or cancel, or a failed log write."
           },
           "error": {
             "$ref": "#/components/schemas/ErrorDetail"
@@ -3747,7 +3742,7 @@
           "error"
         ],
         "title": "ErrorReply",
-        "description": "A failed request."
+        "description": "A failed scraper request."
       },
       "FirecrawlKeyCallCounts": {
         "properties": {
@@ -4053,12 +4048,12 @@
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "`ok`, or `error` when Postgres does not answer."
+            "description": "`ok`: the server and Postgres answer. `error`: Postgres does not answer; the\nHTTP status is 503."
           },
           "database": {
             "type": "string",
             "title": "Database",
-            "description": "`ok` or `unreachable`."
+            "description": "`ok`: Postgres answers. `unreachable`: Postgres does not answer."
           }
         },
         "type": "object",
@@ -4169,9 +4164,8 @@
             "description": "The last 4 characters of the key."
           },
           "outcome": {
-            "type": "string",
-            "title": "Outcome",
-            "description": "`replied`, `out_of_credits`, `rate_limited`, or `error`."
+            "$ref": "#/components/schemas/KeyOutcome",
+            "description": "How the try ended; every value is in `KeyOutcome`."
           }
         },
         "type": "object",
@@ -4181,7 +4175,18 @@
           "outcome"
         ],
         "title": "KeyAttemptOut",
-        "description": "1 pool key a scrape tried."
+        "description": "1 pool key a call tried."
+      },
+      "KeyOutcome": {
+        "type": "string",
+        "enum": [
+          "replied",
+          "out_of_credits",
+          "rate_limited",
+          "error"
+        ],
+        "title": "KeyOutcome",
+        "description": "How a pool key try ended.\n\n- `replied`: Firecrawl replied; the reply can still be an error.\n- `out_of_credits`: Firecrawl answered 402; the key rests and the next key runs.\n- `rate_limited`: Firecrawl answered 429; the key sleeps and the next key runs.\n- `error`: no reply: a connect error or timeout."
       },
       "LoginRequest": {
         "properties": {
@@ -4274,14 +4279,15 @@
       "MapRequest": {
         "properties": {
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutingKey"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Provider",
-            "description": "The scraper to run on: `firecrawl` or `crawl4ai`.",
-            "default": "firecrawl",
+            "description": "Which provider runs the request; every value is in `RoutingKey`.\nOmitted or null: the first available provider in `PROVIDER_ORDER`.\n`firecrawl` or `crawl4ai`: that provider first, then the next available one.\n`firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error.",
             "examples": [
               "firecrawl"
             ]
@@ -4336,14 +4342,8 @@
             "default": true
           },
           "sitemap": {
-            "type": "string",
-            "enum": [
-              "include",
-              "skip",
-              "only"
-            ],
-            "title": "Sitemap",
-            "description": "`include` the sitemap, `skip` it, or use `only` the sitemap.",
+            "$ref": "#/components/schemas/MapSitemap",
+            "description": "How to use the sitemap; every value is in `MapSitemap`.",
             "default": "include"
           },
           "timeout_ms": {
@@ -4367,7 +4367,7 @@
           "url"
         ],
         "title": "MapRequest",
-        "description": "A site whose URLs to list; unknown fields get 422."
+        "description": "A site whose URLs to list; unknown fields get 422. Firecrawl only."
       },
       "MapResult": {
         "properties": {
@@ -4390,23 +4390,12 @@
             "description": "The call log id; null when the log write failed."
           },
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
-            ],
-            "title": "Provider",
-            "description": "Always `firecrawl`."
+            "$ref": "#/components/schemas/Provider",
+            "description": "Always `firecrawl`: only Firecrawl runs this route."
           },
           "served_by": {
-            "type": "string",
-            "enum": [
-              "worker",
-              "self_hosted",
-              "firecrawl_api"
-            ],
-            "title": "Served By",
-            "description": "`worker`, `self_hosted`, or `firecrawl_api`."
+            "$ref": "#/components/schemas/ServedBy",
+            "description": "`worker`: a connected worker ran it. `self_hosted`: the self-hosted Firecrawl.\n`firecrawl_api`: the Firecrawl API, with a pool key."
           },
           "data": {
             "$ref": "#/components/schemas/MapData"
@@ -4421,6 +4410,16 @@
         ],
         "title": "MapResult",
         "description": "A finished map."
+      },
+      "MapSitemap": {
+        "type": "string",
+        "enum": [
+          "include",
+          "skip",
+          "only"
+        ],
+        "title": "MapSitemap",
+        "description": "How a map uses the site's sitemap.\n\n- `include`: the sitemap and the links found on pages.\n- `skip`: only the links found on pages.\n- `only`: only the sitemap."
       },
       "NewsResult": {
         "properties": {
@@ -4521,6 +4520,17 @@
         "title": "NewsResult",
         "description": "1 news search result."
       },
+      "Operation": {
+        "type": "string",
+        "enum": [
+          "scrape",
+          "search",
+          "map",
+          "crawl"
+        ],
+        "title": "Operation",
+        "description": "What a request does; each operation has its own route.\n\n- `scrape`: read 1 page, `POST /scrape`.\n- `search`: search the web, `POST /search`.\n- `map`: list a site's URLs, `POST /map`.\n- `crawl`: start a background crawl, `POST /crawl`."
+      },
       "Page": {
         "properties": {
           "markdown": {
@@ -4533,7 +4543,7 @@
               }
             ],
             "title": "Markdown",
-            "description": "The page as Markdown."
+            "description": "The page as Markdown; null unless `formats` has `markdown`."
           },
           "html": {
             "anyOf": [
@@ -4545,7 +4555,7 @@
               }
             ],
             "title": "Html",
-            "description": "Cleaned HTML."
+            "description": "Cleaned HTML; null unless `formats` has `html`."
           },
           "raw_html": {
             "anyOf": [
@@ -4557,7 +4567,7 @@
               }
             ],
             "title": "Raw Html",
-            "description": "HTML as the page served it."
+            "description": "HTML as the page served it; null unless `formats` has `raw_html`."
           },
           "links": {
             "anyOf": [
@@ -4570,7 +4580,7 @@
               }
             ],
             "title": "Links",
-            "description": "Links found on the page."
+            "description": "Links found on the page; null unless `formats` has `links`."
           },
           "screenshot": {
             "anyOf": [
@@ -4582,11 +4592,11 @@
               }
             ],
             "title": "Screenshot",
-            "description": "URL of a screenshot of the page."
+            "description": "A screenshot: a URL on Firecrawl, a `data:image/png;base64,` URL on Crawl4AI;\nnull unless `formats` has `screenshot`."
           },
           "json": {
             "title": "Json",
-            "description": "The extracted JSON, shaped by `json_schema` or `json_prompt`."
+            "description": "The extracted JSON, shaped by `json_schema` or `json_prompt`; null unless\n`formats` has `json`. Firecrawl only."
           },
           "warning": {
             "anyOf": [
@@ -4598,11 +4608,11 @@
               }
             ],
             "title": "Warning",
-            "description": "A note from the scraper, such as a partial result."
+            "description": "A note from the scraper, such as a partial result; null when all went well."
           },
           "metadata": {
             "$ref": "#/components/schemas/PageMetadata",
-            "description": "Facts about the page."
+            "description": "Facts about the page; always present."
           }
         },
         "type": "object",
@@ -4618,6 +4628,19 @@
         ],
         "title": "Page",
         "description": "1 scraped page; a format not requested is null."
+      },
+      "PageFormat": {
+        "type": "string",
+        "enum": [
+          "markdown",
+          "html",
+          "raw_html",
+          "links",
+          "screenshot",
+          "json"
+        ],
+        "title": "PageFormat",
+        "description": "What to return per page.\n\n- `markdown`: the page as Markdown.\n- `html`: cleaned HTML.\n- `raw_html`: HTML as the page served it.\n- `links`: the links found on the page.\n- `screenshot`: a screenshot: a URL on Firecrawl, a `data:image/png;base64,` URL on Crawl4AI.\n- `json`: structured data from `json_schema` or `json_prompt`; Firecrawl only."
       },
       "PageMetadata": {
         "properties": {
@@ -4655,7 +4678,7 @@
               }
             ],
             "title": "Language",
-            "description": "The page language, such as `en`."
+            "description": "The page language, such as `en`; always null on Crawl4AI."
           },
           "source_url": {
             "anyOf": [
@@ -4719,17 +4742,38 @@
         "title": "PageMetadata",
         "description": "Facts about a scraped page."
       },
+      "Provider": {
+        "type": "string",
+        "enum": [
+          "firecrawl",
+          "crawl4ai"
+        ],
+        "title": "Provider",
+        "description": "A scraper provider.\n\n- `firecrawl`: Firecrawl. Runs `scrape`, `map`, `search`, and `crawl`, on workers, the self-hosted Firecrawl, or the Firecrawl API key pool.\n- `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers only."
+      },
+      "RoutingKey": {
+        "type": "string",
+        "enum": [
+          "firecrawl",
+          "crawl4ai",
+          "firecrawl:strict",
+          "crawl4ai:strict"
+        ],
+        "title": "RoutingKey",
+        "description": "The request's `provider` field: which provider runs the request.\n\n- omitted or `null`: auto. The first available provider in `PROVIDER_ORDER` runs it.\n- `firecrawl`: prefer Firecrawl. Not available: the next available provider in `PROVIDER_ORDER`.\n- `crawl4ai`: prefer Crawl4AI. Not available: the next available provider in `PROVIDER_ORDER`.\n- `firecrawl:strict`: Firecrawl only. Not available: an error, no other provider.\n- `crawl4ai:strict`: Crawl4AI only. Not available: an error, no other provider.\n\nAvailable: the provider runs the operation and every field, and can take the request now.\nThe choice happens once, before the request runs. A provider that runs it and fails returns its error."
+      },
       "ScrapeRequest": {
         "properties": {
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutingKey"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Provider",
-            "description": "The scraper to run on: `firecrawl` or `crawl4ai`.",
-            "default": "firecrawl",
+            "description": "Which provider runs the request; every value is in `RoutingKey`.\nOmitted or null: the first available provider in `PROVIDER_ORDER`.\n`firecrawl` or `crawl4ai`: that provider first, then the next available one.\n`firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error.",
             "examples": [
               "firecrawl"
             ]
@@ -4746,20 +4790,12 @@
           },
           "formats": {
             "items": {
-              "type": "string",
-              "enum": [
-                "markdown",
-                "html",
-                "raw_html",
-                "links",
-                "screenshot",
-                "json"
-              ]
+              "$ref": "#/components/schemas/PageFormat"
             },
             "type": "array",
             "minItems": 1,
             "title": "Formats",
-            "description": "What to return per page. `json` needs `json_schema` or `json_prompt`.",
+            "description": "What to return per page; every value is in `PageFormat`. `json` needs\n`json_schema` or `json_prompt`, and runs on Firecrawl only.",
             "default": [
               "markdown"
             ],
@@ -4878,7 +4914,7 @@
               }
             ],
             "title": "Headers",
-            "description": "HTTP headers sent to each page, such as a cookie or user agent."
+            "description": "HTTP headers sent to each page, such as a cookie or user agent; Firecrawl only."
           }
         },
         "additionalProperties": false,
@@ -4887,7 +4923,7 @@
           "url"
         ],
         "title": "ScrapeRequest",
-        "description": "A page to scrape and what to return.\n\n`crawl4ai` runs on workers only; it takes every field except `headers` and\nformat `json`."
+        "description": "A page to scrape and what to return.\n\n`firecrawl` takes every field. `crawl4ai` takes every field except `headers`\nand format `json`; with either, routing skips it."
       },
       "ScrapeResult": {
         "properties": {
@@ -4910,23 +4946,12 @@
             "description": "The call log id; null when the log write failed."
           },
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
-            ],
-            "title": "Provider",
-            "description": "The scraper that ran it: `firecrawl` or `crawl4ai`."
+            "$ref": "#/components/schemas/Provider",
+            "description": "`firecrawl`: Firecrawl ran it. `crawl4ai`: a Crawl4AI worker ran it. Can differ\nfrom a non-strict routing key."
           },
           "served_by": {
-            "type": "string",
-            "enum": [
-              "worker",
-              "self_hosted",
-              "firecrawl_api"
-            ],
-            "title": "Served By",
-            "description": "`worker`, `self_hosted`, or `firecrawl_api`; `crawl4ai` is always `worker`."
+            "$ref": "#/components/schemas/ServedBy",
+            "description": "`worker`: a connected worker ran it; always the case for `crawl4ai`.\n`self_hosted`: the self-hosted Firecrawl. `firecrawl_api`: the Firecrawl API,\nwith a pool key."
           },
           "data": {
             "$ref": "#/components/schemas/Page",
@@ -5013,17 +5038,30 @@
         "title": "SearchData",
         "description": "Search results per source; a source not requested is null."
       },
+      "SearchFormat": {
+        "type": "string",
+        "enum": [
+          "markdown",
+          "html",
+          "raw_html",
+          "links",
+          "screenshot"
+        ],
+        "title": "SearchFormat",
+        "description": "What to scrape from each web and news search result; `PageFormat` without `json`.\n\n- `markdown`, `html`, `raw_html`, `links`, `screenshot`: as in `PageFormat`."
+      },
       "SearchRequest": {
         "properties": {
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutingKey"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Provider",
-            "description": "The scraper to run on: `firecrawl` or `crawl4ai`.",
-            "default": "firecrawl",
+            "description": "Which provider runs the request; every value is in `RoutingKey`.\nOmitted or null: the first available provider in `PROVIDER_ORDER`.\n`firecrawl` or `crawl4ai`: that provider first, then the next available one.\n`firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error.",
             "examples": [
               "firecrawl"
             ]
@@ -5049,17 +5087,12 @@
           },
           "sources": {
             "items": {
-              "type": "string",
-              "enum": [
-                "web",
-                "news",
-                "images"
-              ]
+              "$ref": "#/components/schemas/SearchSource"
             },
             "type": "array",
             "minItems": 1,
             "title": "Sources",
-            "description": "Which results: `web`, `news`, `images`.",
+            "description": "Which results; every value is in `SearchSource`.",
             "default": [
               "web"
             ]
@@ -5067,21 +5100,13 @@
           "time_range": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "hour",
-                  "day",
-                  "week",
-                  "month",
-                  "year"
-                ]
+                "$ref": "#/components/schemas/TimeRange"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Time Range",
-            "description": "Only results from the past hour, day, week, month, or year."
+            "description": "Only results from this past period; every value is in `TimeRange`."
           },
           "country": {
             "anyOf": [
@@ -5139,20 +5164,13 @@
               }
             ],
             "title": "Exclude Domains",
-            "description": "No results from these domains."
+            "description": "No results from these domains; not with `include_domains`."
           },
           "formats": {
             "anyOf": [
               {
                 "items": {
-                  "type": "string",
-                  "enum": [
-                    "markdown",
-                    "html",
-                    "raw_html",
-                    "links",
-                    "screenshot"
-                  ]
+                  "$ref": "#/components/schemas/SearchFormat"
                 },
                 "type": "array"
               },
@@ -5161,7 +5179,7 @@
               }
             ],
             "title": "Formats",
-            "description": "Scrape each web and news result into these formats; null scrapes nothing."
+            "description": "Scrape each web and news result into these formats; every value is in\n`SearchFormat`. Null scrapes nothing."
           },
           "only_main_content": {
             "type": "boolean",
@@ -5190,7 +5208,7 @@
           "query"
         ],
         "title": "SearchRequest",
-        "description": "A web search, with optional scraping of each result; unknown fields get 422."
+        "description": "A web search, with optional scraping of each result; unknown fields get 422.\nFirecrawl only."
       },
       "SearchResult": {
         "properties": {
@@ -5213,22 +5231,12 @@
             "description": "The call log id; null when the log write failed."
           },
           "provider": {
-            "type": "string",
-            "enum": [
-              "firecrawl",
-              "crawl4ai"
-            ],
-            "title": "Provider",
-            "description": "Always `firecrawl`."
+            "$ref": "#/components/schemas/Provider",
+            "description": "Always `firecrawl`: only Firecrawl runs this route."
           },
           "served_by": {
-            "type": "string",
-            "enum": [
-              "self_hosted",
-              "firecrawl_api"
-            ],
-            "title": "Served By",
-            "description": "`self_hosted` or `firecrawl_api`."
+            "$ref": "#/components/schemas/ServedBy",
+            "description": "`self_hosted`: the self-hosted Firecrawl. `firecrawl_api`: the Firecrawl API,\nwith a pool key. Never `worker`."
           },
           "data": {
             "$ref": "#/components/schemas/SearchData",
@@ -5244,6 +5252,26 @@
         ],
         "title": "SearchResult",
         "description": "A finished search."
+      },
+      "SearchSource": {
+        "type": "string",
+        "enum": [
+          "web",
+          "news",
+          "images"
+        ],
+        "title": "SearchSource",
+        "description": "Which search results to return.\n\n- `web`: web pages.\n- `news`: news articles.\n- `images`: images."
+      },
+      "ServedBy": {
+        "type": "string",
+        "enum": [
+          "worker",
+          "self_hosted",
+          "firecrawl_api"
+        ],
+        "title": "ServedBy",
+        "description": "Who ran a request and gave the reply.\n\n- `worker`: a connected worker, on the provider in `provider`. Scrape and map only.\n- `self_hosted`: the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`.\n- `firecrawl_api`: the Firecrawl API, with a pool key."
       },
       "ServedByStats": {
         "properties": {
@@ -5559,6 +5587,18 @@
         "title": "StatsOut",
         "description": "Call counts and times over a window, plus calls in flight."
       },
+      "TimeRange": {
+        "type": "string",
+        "enum": [
+          "hour",
+          "day",
+          "week",
+          "month",
+          "year"
+        ],
+        "title": "TimeRange",
+        "description": "Only search results from the past `hour`, `day`, `week`, `month`, or `year`."
+      },
       "UserOut": {
         "properties": {
           "username": {
@@ -5642,16 +5682,8 @@
             "description": "The worker's name."
           },
           "outcome": {
-            "type": "string",
-            "enum": [
-              "ok",
-              "rejected",
-              "failed",
-              "timeout",
-              "disconnected"
-            ],
-            "title": "Outcome",
-            "description": "How the try ended."
+            "$ref": "#/components/schemas/WorkerOutcome",
+            "description": "How the try ended; every value is in `WorkerOutcome`."
           },
           "error": {
             "anyOf": [
@@ -5717,14 +5749,12 @@
             "description": "`running` on a worker, or `queued` until a worker is free."
           },
           "operation": {
-            "type": "string",
-            "title": "Operation",
-            "description": "The operation, such as `scrape`."
+            "$ref": "#/components/schemas/Operation",
+            "description": "What it does: `scrape` or `map`; workers run no other operation."
           },
           "provider": {
-            "type": "string",
-            "title": "Provider",
-            "description": "The scraper it runs on: `firecrawl` or `crawl4ai`."
+            "$ref": "#/components/schemas/Provider",
+            "description": "The provider it runs on; every value is in `Provider`."
           },
           "target": {
             "type": "string",
@@ -5870,17 +5900,8 @@
             "description": "Name of the worker access key it connects with."
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "ready",
-              "busy",
-              "cooldown",
-              "unhealthy",
-              "disabled",
-              "offline"
-            ],
-            "title": "Status",
-            "description": "`ready`: takes jobs. `busy`: every slot is in use. `cooldown`: sits out\nafter too many failed jobs in a row. `unhealthy`: its latest heartbeat got\nno reply or found every provider API down. `disabled`: an admin turned it\noff. `offline`: not connected."
+            "$ref": "#/components/schemas/WorkerStatus",
+            "description": "Its live state; every value is in `WorkerStatus`."
           },
           "enabled": {
             "type": "boolean",
@@ -5913,7 +5934,7 @@
             },
             "type": "array",
             "title": "Providers",
-            "description": "Providers it runs, from its latest hello."
+            "description": "Providers it runs, from its latest hello; values as in `Provider`."
           },
           "providers_down": {
             "items": {
@@ -5921,7 +5942,7 @@
             },
             "type": "array",
             "title": "Providers Down",
-            "description": "Providers whose API its latest heartbeat found down; they get no new jobs."
+            "description": "Providers whose API its latest heartbeat found down; they get no new jobs,\nand routing counts them as not available on this worker."
           },
           "health_error": {
             "anyOf": [
@@ -6054,6 +6075,18 @@
         "title": "WorkerOut",
         "description": "A self-hosted worker with its job counts."
       },
+      "WorkerOutcome": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "rejected",
+          "failed",
+          "timeout",
+          "disconnected"
+        ],
+        "title": "WorkerOutcome",
+        "description": "How a worker try ended.\n\n- `ok`: the worker returned the data.\n- `rejected`: the worker refused the job: queue full, duplicate, or a provider it does not run.\n- `failed`: the worker ran the job and it failed, or its reply missed a requested format.\n- `timeout`: no reply in time.\n- `disconnected`: the websocket closed before the reply."
+      },
       "WorkerStats": {
         "properties": {
           "name": {
@@ -6099,6 +6132,19 @@
         "title": "WorkerStats",
         "description": "Tries of 1 worker in the window."
       },
+      "WorkerStatus": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "busy",
+          "cooldown",
+          "unhealthy",
+          "disabled",
+          "offline"
+        ],
+        "title": "WorkerStatus",
+        "description": "A worker's live state.\n\n- `ready`: takes jobs.\n- `busy`: every slot is in use.\n- `cooldown`: sits out after too many failed jobs in a row.\n- `unhealthy`: its latest heartbeat got no reply or found every provider API down.\n- `disabled`: an admin turned it off.\n- `offline`: not connected."
+      },
       "WorkerUpdate": {
         "properties": {
           "enabled": {
@@ -6141,7 +6187,7 @@
             "type": "string"
           },
           "type": {
-            "description": "Pydantic's error type, such as `missing` or `string_too_short`.",
+            "description": "Pydantic's error type, such as `missing`, `enum`, or `string_too_short`.",
             "title": "Type",
             "type": "string"
           }

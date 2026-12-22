@@ -6,8 +6,8 @@ from datetime import datetime
 
 import requests
 
-from utils.firecrawl_fields import firecrawl_format_key
-from utils.key_pool import (
+from providers.firecrawl.fields import firecrawl_format_key
+from providers.firecrawl.key_pool import (
     KeyAttempt,
     KeyRateLimitError,
     KeySpentError,

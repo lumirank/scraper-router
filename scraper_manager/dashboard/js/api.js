@@ -1,4 +1,4 @@
-// The only fetch wrapper: JSON in and out, the session cookie, readable errors.
+// Fetch helpers: JSON in and out, the session cookie; api() throws readable errors, send() returns the raw reply.
 
 // Calls the server; a 401 outside /auth/ signs the dashboard out
 export async function api(method, path, body) {
@@ -28,6 +28,32 @@ export async function api(method, path, body) {
     throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
   }
   return data;
+}
+
+// A scraper route call: never throws on an HTTP error; returns the status, body, and time.
+// Scraper errors carry `error`, not `detail`, so the page shows the reply as it came.
+export async function send(method, path, body) {
+  const options = { method, headers: {} };
+  if (body !== undefined) {
+    options.headers['content-type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+  const started = performance.now();
+  const response = await fetch(path, options);
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  return {
+    status: response.status,
+    ok: response.ok,
+    body: data,
+    ms: Math.round(performance.now() - started),
+    retryAfter: response.headers.get('Retry-After'),
+  };
 }
 
 // A static text file, such as a doc page

@@ -1,0 +1,128 @@
+<!-- The reply of the last request; needs requestPage in scope -->
+<!-- 1-item x-for loops: a new send clears result and crawl; nothing inside reads them after -->
+<template x-for="res in result ? [result] : []" :key="res.seq">
+  <section class="card card-pad request-result">
+    <div class="section-head request-head">
+      <div class="panel-badges">
+        <h2>Reply</h2>
+        <span class="pill" x-badge="{ tone: res.ok ? 'green' : 'red', text: res.status ? 'HTTP ' + res.status : 'No reply' }"></span>
+        <span class="tag" x-show="res.body && res.body.provider" x-badge="['provider', res.body && res.body.provider]"></span>
+        <span class="pill" x-show="res.body && res.body.served_by" x-badge="['served', res.body && res.body.served_by, 'served by ' + $status.label('served', res.body && res.body.served_by)]"></span>
+        <span class="muted" x-text="$fmt.ms(res.ms)"></span>
+      </div>
+      <div class="segmented" role="group" aria-label="Reply view">
+        <button type="button" :aria-pressed="view === 'data'" x-on:click="view = 'data'">Data</button>
+        <button type="button" :aria-pressed="view === 'raw'" x-on:click="view = 'raw'">Raw JSON</button>
+      </div>
+    </div>
+
+    <div class="request-call" x-show="res.body && res.body.call_id">
+      <span class="muted" x-text="'Call #' + (res.body && res.body.call_id)"></span>
+      <button type="button" class="btn btn-sm" x-on:click="openCall(res.body.call_id)" x-text="detail ? 'Hide call log' : 'Show call log'"></button>
+    </div>
+    <template x-if="detail">
+      <template x-for="call in [detail]" :key="call.id">
+        <div data-partial="partials/call_details.html"></div>
+      </template>
+    </template>
+
+    <template x-for="err in [errorText()].filter(Boolean)" :key="res.seq">
+      <div class="alert">
+        <span x-icon="'alert'"></span>
+        <div>
+          <strong class="mono" x-text="err.code"></strong>
+          <p class="wrap" x-text="err.message"></p>
+          <p class="muted" x-show="res.retryAfter" x-text="'Retry after ' + res.retryAfter + 's'"></p>
+        </div>
+      </div>
+    </template>
+
+    <template x-if="view === 'raw'">
+      <div class="block">
+        <div class="block-head">
+          <h4>Reply body</h4>
+          <button type="button" class="btn btn-sm" x-on:click="$copy(rawText())">Copy</button>
+        </div>
+        <pre class="code code-tall" x-text="rawText()"></pre>
+      </div>
+    </template>
+
+    <template x-if="view === 'data' && res.ok">
+      <div class="request-data">
+        <template x-if="res.op === 'scrape'">
+          <template x-for="page in [res.body.data]" :key="'scrape'">
+            <div x-data="{ pageKey: 'scrape' }">
+              <div data-partial="partials/request_page.html"></div>
+            </div>
+          </template>
+        </template>
+
+        <template x-if="res.op === 'map'">
+          <div class="block">
+            <h4 x-text="res.body.data.links.length + ' URLs'"></h4>
+            <ol class="link-list">
+              <template x-for="(link, i) in res.body.data.links" :key="i">
+                <li><span x-url="link.url"></span> <span class="muted" x-show="link.title" x-text="link.title"></span></li>
+              </template>
+            </ol>
+          </div>
+        </template>
+
+        <template x-if="res.op === 'search'">
+          <div class="request-data">
+            <template x-for="source in ['web', 'news', 'images']" :key="source">
+              <div class="block" x-show="res.body.data[source]">
+                <h4 x-text="source + ': ' + (res.body.data[source] || []).length + ' results'"></h4>
+                <ol class="link-list">
+                  <template x-for="(item, i) in res.body.data[source] || []" :key="source + i">
+                    <li>
+                      <span x-url="item.url || ''"></span>
+                      <strong x-show="item.title" x-text="item.title"></strong>
+                      <span class="muted wrap" x-show="item.description || item.snippet" x-text="item.description || item.snippet"></span>
+                      <template x-if="item.page">
+                        <template x-for="page in [item.page]" :key="source + i">
+                          <div x-data="{ pageKey: source + i }">
+                            <div data-partial="partials/request_page.html"></div>
+                          </div>
+                        </template>
+                      </template>
+                    </li>
+                  </template>
+                </ol>
+              </div>
+            </template>
+            <p class="muted" x-show="res.body.data.warning" x-text="res.body.data.warning"></p>
+          </div>
+        </template>
+
+        <template x-for="job in res.op === 'crawl' && crawl ? [crawl] : []" :key="job.id">
+          <div class="request-data">
+            <div class="request-call">
+              <span class="pill" x-badge="{ tone: job.polling ? 'blue' : (job.data && job.data.status === 'completed' ? 'green' : 'gray'), text: job.data ? job.data.status : 'scraping' }"></span>
+              <span x-text="crawlProgress()"></span>
+              <span class="muted mono" x-text="'job ' + job.id"></span>
+              <span class="muted" x-show="job.polling">Polling every 3s</span>
+              <button type="button" class="btn btn-sm btn-danger" x-show="job.polling" x-on:click="cancelCrawl()">Cancel crawl</button>
+            </div>
+            <p class="note-bad" x-show="job.error" x-text="job.error"></p>
+            <template x-if="job.data">
+              <ol class="link-list">
+                <template x-for="(page, i) in job.data.pages" :key="'crawl' + i">
+                  <li>
+                    <details>
+                      <summary><span x-url="(page.metadata && (page.metadata.url || page.metadata.source_url)) || ('Page ' + (i + 1))"></span></summary>
+                      <div x-data="{ pageKey: 'crawl' + i }">
+                        <div data-partial="partials/request_page.html"></div>
+                      </div>
+                    </details>
+                  </li>
+                </template>
+              </ol>
+            </template>
+            <button type="button" class="btn btn-sm" x-show="job.data && job.data.next_skip" x-on:click="morePages()">Load more pages</button>
+          </div>
+        </template>
+      </div>
+    </template>
+  </section>
+</template>

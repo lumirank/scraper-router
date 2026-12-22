@@ -47,7 +47,7 @@ This file is the starting point for any AI assistant working in this repository.
 
 ## Before You Start Work
 
-- **Working in a part**: read its section in [`architecture.md`](./architecture.md), and its `README.md`.
+- **Working in a part**: read its section in [`architecture.md`](./architecture.md), its `README.md`, and its own `CLAUDE.md` and `architecture.md` when it has them.
 - **Changing the websocket protocol**: read [`docs/websocket_protocol.md`](./docs/websocket_protocol.md). Bump the protocol version and update both sides in the same piece of work.
 - **Adding, changing, or upgrading a feature**: check both `scraper_manager/` and `worker_shell/` first.
   - Before any edit, show the user a plan for each part:
@@ -64,8 +64,10 @@ This file is the starting point for any AI assistant working in this repository.
 
 ## Keeping the Docs Current
 
-- After a code change, update the root `architecture.md` and the part's `README.md` in the same piece of work.
-- Only 1 `CLAUDE.md` and 1 `architecture.md` exist, both at the repo root. Never add them inside a part.
+- After a code change, update the root `architecture.md`, the part's `architecture.md` when it has one, and the part's `README.md` in the same piece of work.
+- The root `CLAUDE.md` and `architecture.md` hold repo-wide rules and the system view.
+- A part may keep its own `CLAUDE.md` and `architecture.md` for its internals; `scraper_manager/` does.
+  - A part's `CLAUDE.md` adds rules for that part; the root rules still apply.
 - Update only what the change contradicts or adds.
 - Instruction files are manual-accept: state the exact edit and get approval before writing it.
 

@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from db import create_api_key, create_firecrawl_key
-from server import app
+from app import app
+from repos import create_api_key, create_firecrawl_key
 from utils import hash_token
 
 CLIENT_KEY = "sc_client_test_key"

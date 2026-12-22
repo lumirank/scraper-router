@@ -6,6 +6,10 @@ import { api } from '../api.js';
 // Side menu groups and links; each page is #/<page> in the URL
 export const NAV = [
   {
+    group: 'Run',
+    links: [{ page: 'request', label: 'New request', icon: 'send' }],
+  },
+  {
     group: 'Monitor',
     links: [
       { page: 'servers', label: 'Servers', icon: 'servers' },

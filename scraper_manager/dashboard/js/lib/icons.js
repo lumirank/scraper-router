@@ -18,6 +18,7 @@ export const ICONS = {
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   code: 'M8 6l-6 6 6 6M16 6l6 6-6 6',
+  send: 'M4 12l16-8-6 16-3-7-7-1zM11 13l9-9',
   book: 'M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 9h8M8 13h6',
   guide: 'M6 3h9l4 4v14H6zM9 12h7M9 16h5',
   lines: 'M4 6h16M4 12h16M4 18h16',

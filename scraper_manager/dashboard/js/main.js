@@ -15,6 +15,7 @@ import { callsPage } from './pages/calls.js';
 import { docsPage } from './pages/docs.js';
 import { firecrawlKeysPage } from './pages/firecrawl_keys.js';
 import { metricsPage } from './pages/metrics.js';
+import { requestPage } from './pages/request.js';
 import { serverWindow } from './pages/server_window.js';
 import { serversPage } from './pages/servers.js';
 import { signInPage } from './pages/sign_in.js';
@@ -38,6 +39,7 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('accessKeysPage', accessKeysPage);
   Alpine.data('firecrawlKeysPage', firecrawlKeysPage);
   Alpine.data('docsPage', docsPage);
+  Alpine.data('requestPage', requestPage);
 
   Alpine.directive('badge', badge);
   Alpine.directive('trunc', trunc);

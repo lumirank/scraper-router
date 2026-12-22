@@ -5,22 +5,56 @@ Draft. Each section firms up as its code lands.
 ## Responsibilities
 
 - Take scrape requests from clients over HTTP: scrape, map, search, and crawl, in our own snake_case shapes.
-- Route each request to the provider in its body: `firecrawl` (default) or `crawl4ai`.
-- Map each request to the provider body: `utils/firecrawl_fields.py`, `utils/crawl4ai_fields.py`.
+- Route each request to a provider from the body's `provider` routing key: auto, a preference, or strict.
+- Map each request to the provider body: `providers/firecrawl/fields.py`, `providers/crawl4ai/fields.py`.
 - `firecrawl`: run on workers, a self-hosted Firecrawl, then the Firecrawl API key pool.
 - `crawl4ai`: run on workers that run Crawl4AI; scrape only; no fallback.
 - Map the provider reply back to our own reply shape; the server does no page parsing.
 - Log each call and per key stats in Postgres.
 - Authenticate dashboard users and API key holders.
 
+## Code Layout
+
+- `main.py`: CLI: `--serve` runs `app:app`, `--create-user`, `--api-docs`.
+- `app.py`: FastAPI app: lifespan, `/dashboard` and `/api-docs` mounts, `routes.ROUTERS`.
+- `routes/`: 1 `APIRouter` per area: route path, docs metadata, docstring, dependencies.
+  - `responses.py`: documented error replies per route.
+- `controllers/`: HTTP to service and back: response models, `HTTPException`, `JSONResponse`.
+- `services/`: logic without FastAPI.
+  - `routing.py`: picks the provider from the routing key and availability.
+  - `call_runner.py`: runs 1 scraper request: workers, self-hosted, pool; writes the call row.
+  - `operations.py`: per provider and operation: body builder, reply reader, worker message.
+  - `firecrawl_runner.py`, `worker_runner.py`, `crawl_jobs.py`, `call_log.py`.
+  - `auth.py`, `credits.py`, `background.py`, `stats.py`, `worker_sessions.py`.
+  - `worker_hub.py`: worker connections, the job queue, round robin dispatch, heartbeats.
+- `repos/`: SQL, 1 module per table group; `repos/__init__.py` re-exports every query.
+- `db/`: models, engine and session, Alembic migrations.
+- `schemas/`: Pydantic models per area: `common`, `scraper`, `access`, `calls`, `workers`.
+- `providers/`: `PROVIDER_SPECS` registry; `firecrawl/` client, fields, key pool; `crawl4ai/` fields.
+- `core/`: `enums.py` every fixed value; `errors.py` `ErrorCode`, `Failure`; `deps.py` FastAPI dependencies.
+- `utils/`: password and token hashing, logger, `active_calls`.
+- Imports flow 1 way: routes, controllers, services, then repos, providers, schemas, core, db, utils.
+
 ## Request Routing
 
-- Providers:
-  - Every request body takes `provider`, `firecrawl` by default; replies carry it too.
-  - Map, search, and crawl run on `firecrawl` only; `crawl4ai` there gets `400 provider_unsupported`.
-  - `crawl4ai` scrape: `headers` or format `json` gets `400 provider_unsupported`; no call row.
-  - `crawl4ai` scrape with no connected worker that lists `crawl4ai` in hello: `503 no_provider_worker`; no call row.
-  - `crawl4ai` jobs skip `SELF_HOSTED_UNSUPPORTED`, the self-hosted URL, and the key pool.
+- Providers, the `Provider` enum: `firecrawl` and `crawl4ai`.
+  - `firecrawl`: `scrape`, `map`, `search`, `crawl`; no field limits.
+  - `crawl4ai`: `scrape` only; refuses `headers` and format `json`; workers only.
+- Routing key, the `RoutingKey` enum, the body's `provider`:
+  - omitted or null: auto; providers in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default.
+  - `firecrawl`, `crawl4ai`: a preference; that provider first, then the rest of `PROVIDER_ORDER`.
+  - `firecrawl:strict`, `crawl4ai:strict`: that provider only.
+- `services/routing.py` `choose` runs once, before the call row exists:
+  - Each candidate in order: supports the operation and fields, then can take the request now.
+  - Firecrawl can take it: a usable Firecrawl worker for scrape and map, the self-hosted URL, or 1 enabled pool key not out of credits.
+    - `SELF_HOSTED_UNSUPPORTED` makes workers and the self-hosted URL not count.
+  - Crawl4AI can take it: a usable worker that runs it: enabled, healthy, its API up at the last heartbeat.
+  - The first that passes runs the request; its failure is the reply, with no second provider.
+  - No candidate passes: `503 no_provider_available`, each skip reason in the message; no call row.
+  - Strict, unsupported: `400 provider_unsupported`; strict `crawl4ai` with no usable worker: `503 no_provider_worker`; no call row.
+  - Strict `firecrawl` skips the availability check; its chain answers, such as `503 no_pool_key`.
+- `PROVIDER_ORDER`: unknown names are skipped with a warning; unlisted providers follow in enum order.
+- `crawl4ai` jobs skip `SELF_HOSTED_UNSUPPORTED`, the self-hosted URL, and the key pool.
   - Every worker failed a `crawl4ai` job: `502 provider_failed`; the last try a timeout: `504 provider_timeout`.
 - Phase 1, `firecrawl`:
   - `SELF_HOSTED_FIRECRAWL_URL` set: each request goes there first.
@@ -123,8 +157,10 @@ Tables:
   - `GET /crawl/{job_id}?skip=`: `CrawlStatusResult`; `next_skip` pages the results.
   - `DELETE /crawl/{job_id}`: `CrawlCancelled`.
   - Success: `{"success": true, "call_id", "provider", "served_by", "data"}`; crawl polls and cancels have no `call_id`.
+  - `provider` in a reply is the provider routing picked; it can differ from a non-strict routing key.
   - Error: `ErrorReply`, `{"success": false, "call_id", "error": {"code", "message"}}`.
-  - Codes: `provider_rejected` and `provider_unsupported` 400, `invalid_key` 401, `pool_out_of_credits` 402, `job_not_found` 404, `pool_rate_limited` 429, `provider_unreachable`, `provider_failed`, and `job_key_gone` 502, `no_pool_key`, `job_cancelled`, and `no_provider_worker` 503, `provider_timeout` 504.
+  - Codes: `provider_rejected` and `provider_unsupported` 400, `invalid_key` 401, `pool_out_of_credits` 402, `job_not_found` 404, `pool_rate_limited` 429, `provider_unreachable`, `provider_failed`, and `job_key_gone` 502, `no_pool_key`, `job_cancelled`, `no_provider_worker`, and `no_provider_available` 503, `provider_timeout` 504.
+  - Every code is in `core/errors.py` `ErrorCode`, documented there.
   - A body that fails validation gets FastAPI's 422.
 - Client, same key:
   - `GET /client/me`: the key's name and kind.
@@ -147,7 +183,7 @@ Tables:
   - `POST /admin/firecrawl-keys/check-credits`: checks every pool key's credits now; returns the keys.
   - `GET /admin/calls?limit=100&offset=0`: 1 page of calls, last updated first (`updated_at`, indexed); without payloads.
     - Reply: `total` (every match), `offset`, `limit` (no upper cap), `calls`.
-    - Filters, combined: `status` (repeatable), `operation`, `served_by` (`none`: nobody replied), `client`, `worker`, `q`, `since`, `until`.
+    - Filters, combined: `status` (repeatable), `operation`, `provider`, `served_by` (`none`: nobody replied), `client`, `worker`, `q`, `since`, `until`.
     - `worker` matches the last worker and every worker in `worker_attempts`.
     - `q`: plain text in the URL or query, any case; `%` and `_` match themselves.
     - `active=true`: only queued and running calls, oldest first.
@@ -174,6 +210,7 @@ Tables:
     - Each job: try number, failed worker names, start time on its worker, queue wait.
   - `POST /admin/worker-jobs/{id}/cancel`: the client gets 503 `job_cancelled`; 404 unless queued.
   - `POST /admin/worker-jobs/{id}/send-to-cloud`: the job runs on the key pool now; 404 unless queued.
+    - A Crawl4AI job has no cloud: the client gets `503 no_provider_worker`.
   - `POST /admin/worker-jobs/{id}/send-to-worker`: the job runs on `worker_id` next; 404 unless queued and the worker can take it.
 - Dashboard: `/dashboard/`, static files from `dashboard/`; `/` redirects there.
   - Alpine.js 3.14.1 from `alpine.min.js`; plain HTML, CSS, and ES modules; no build step.
@@ -191,7 +228,14 @@ Tables:
   - Calls the `/auth` and `/admin` routes with the session cookie; all through `js/api.js`.
   - Renders values with `x-text`, `x-badge`, `x-trunc`, or `x-url`, never `x-html`; names, URLs, and errors come from clients.
   - URLs: an http or https value is a link that opens in a new tab, in rows and details.
-  - Pages by hash route: `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/firecrawl`, `#/docs`.
+  - Pages by hash route: `#/request`, `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/firecrawl`, `#/docs`.
+    - Menu groups: Run (New request), Monitor, Manage; `#/servers` stays the start page.
+  - New request page: `js/pages/request.js`, `js/lib/request_body.js`, `partials/request*.html`, `css/request.css`.
+    - Posts to the scraper routes with the session cookie, no key; the server runs it under `admin <username>`.
+    - `js/api.js` `send` returns the status and body of any reply; scraper errors carry `error`, not `detail`.
+    - The form builds the body; empty fields stay out, so the API defaults apply.
+    - A crawl polls `GET /crawl/{job_id}` every 3s until `completed`, `failed`, or `cancelled`.
+    - The reply, error, and crawl blocks read their value through a 1-item `x-for`, so a new send clears them without stale reads.
   - From 1024px: side menu, 200px to 320px, and content in a 1:3 split.
   - Below 1024px: a top bar with a burger; the menu slides in from the left and closes on a link click.
   - Keyboard: Tab reaches clickable rows; Enter or Space opens them.
@@ -229,9 +273,11 @@ Tables:
     - Details: health checks, containers, its last 20 calls, including ones it failed, with output, raw status report.
 - `/api-docs/`: static files from `docs/`, for the dashboard Docs tab; no login, like `/docs`.
 - API docs: `api_docs.py` builds the OpenAPI schema from the code.
+  - Enum descriptions: the docstring of each enum in `core/enums.py` and `core/errors.py`.
+  - A docstring paragraph of `- ` lines renders as a list.
   - Summary: a route docstring's first line; description: the rest.
   - Sections: route `tags`; errors: route `responses`.
-  - Field descriptions: the docstring under each `DocModel` field in `schemas.py`.
+  - Field descriptions: the docstring under each `DocModel` field in `schemas/`.
   - `/docs` and `/openapi.json` serve it live.
   - Its server URL is `PUBLIC_URL` from `.env`; unset: `http://127.0.0.1:8060`.
   - `python main.py --api-docs` writes `docs/openapi.json`, `docs/api-reference.md`, and a Postman collection.
@@ -240,13 +286,14 @@ Tables:
   - Handshake: `X-Protocol-Version: 4`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
   - The first message must be a valid `hello` within 10s, else close 1008.
   - A newer connection of the same worker replaces the old one, which closes with 4000.
-  - `utils/worker_hub.py` parses hello, holds the open connections and the queue, and picks workers.
+  - `services/worker_hub.py` parses hello, holds the open connections and the queue, and picks workers.
+    - `serves(provider)`: a usable worker runs the provider; routing and the call runner ask it.
     - Hub state lives on the event loop; sync routes wait on it through `run_coroutine_threadsafe`.
     - Worker socket database calls use their own 4-thread executor; waiting jobs hold the shared pool.
     - `run` takes the caller's id as the job id and returns `JobRun`: each try's result and the total queue wait.
     - Each `WorkerResult` holds its queue wait, round trip, and the worker's `duration_ms`.
   - `run` calls `on_event` in the caller's thread for each job change: running on a worker, a try's end, back in the queue.
-    - `_run` writes each one to the call's row.
+    - `services/call_runner.py` writes each one to the call's row.
   - `utils/active_calls.py` holds the ids of calls this server runs; a thread stamps their `updated_at` every `CALL_UPDATE_SECONDS`.
   - A late `fetch_result` or `map_result` for a timed out job frees the slot it held.
 
@@ -292,19 +339,19 @@ Tables:
 
 ## Crawl4AI Requests
 
-- `utils/crawl4ai_fields.py` maps our scrape fields to a Crawl4AI `POST /crawl` body, and 1 result back to our page.
+- `providers/crawl4ai/fields.py` maps our scrape fields to a Crawl4AI `POST /crawl` body, and 1 result back to our page.
   - `unsupported_reason`: format `json` or `headers`; the Crawl4AI server refuses request headers.
   - `scrape_body`: `CrawlerRunConfig` params: `cache_mode` `bypass`, `screenshot`, `css_selector` from `include_tags`, `excluded_selector` from `exclude_tags`, `excluded_tags` for `only_main_content`, `delay_before_return_html`, `page_timeout`.
   - `read_scrape(result, formats)`: `markdown.raw_markdown`, `cleaned_html` as `html`, `html` as `raw_html`, link hrefs, screenshot as a data URL; None when a requested format is missing.
-- `utils/worker_hub.py` `crawl4ai_scrape_message` turns the body into a `fetch` with `provider: crawl4ai`.
+- `services/worker_hub.py` `crawl4ai_scrape_message` turns the body into a `fetch` with `provider: crawl4ai`.
 - Wait for a worker reply: `timeout_ms` plus `FIRECRAWL_TIMEOUT_MARGIN_SECONDS`, else `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS`.
 
 ## Firecrawl Requests
 
-- `utils/firecrawl_fields.py` maps our snake_case fields to Firecrawl v2 bodies, and Firecrawl replies back to ours.
+- `providers/firecrawl/fields.py` maps our snake_case fields to Firecrawl v2 bodies, and Firecrawl replies back to ours.
   - `scrape_body`, `map_body`, `search_body`, `crawl_body`; `read_scrape`, `read_map`, `read_search`, `read_crawl_started`, `read_crawl_status`.
   - A reader returns None when the reply lacks its data.
-- `utils/firecrawl_client.py` sends every Firecrawl request.
+- `providers/firecrawl/client.py` sends every Firecrawl request.
   - `post_self_hosted(path, body, read)` posts to `SELF_HOSTED_FIRECRAWL_URL/<path>`, with `SELF_HOSTED_FIRECRAWL_API_KEY` as Bearer when set.
     - Raises `SelfHostedError` on a connect error, timeout, 4xx, 5xx, non-JSON reply, `success: false`, no data, or a missing requested format.
   - `post_with_pool(path, body, attempts, on_take)` posts to `FIRECRAWL_BASE_URL/<path>` with a pool key.
@@ -315,7 +362,8 @@ Tables:
   - Wait for a reply, from Firecrawl or a worker: the body's `timeout` plus `FIRECRAWL_TIMEOUT_MARGIN_SECONDS` (15).
     - No `timeout`: `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS`, Firecrawl's longest timeout plus the margin, 315s.
   - `self_hosted_skip_reason(operation, formats)` names what is in `SELF_HOSTED_UNSUPPORTED`.
-- `server.py` `_run` runs scrape, map, search, and crawl start the same way: self-hosted, pool, log, reply.
+- `services/call_runner.py` `run_request` runs scrape, map, search, and crawl start the same way: route, workers, self-hosted, pool, log, reply.
+  - `services/firecrawl_runner.py` maps pool outcomes and Firecrawl replies to our failures.
   - Pool outcomes: all keys out of credits 402, all rate limited past the wait 429 with `Retry-After`, no enabled key 503, Firecrawl unreachable 502.
   - Firecrawl replies: 400 or 422 to 400, 408 to 504, other 4xx and 5xx to 502.
   - Crawl start stores a `crawl_jobs` row with `served_by` and the pool key.
@@ -332,7 +380,7 @@ Tables:
   - The server lifespan calls `sync_firecrawl_keys_from_env` at start.
   - Adds new keys, enables listed ones, disables `from_env` keys no longer listed.
   - Keys added through the admin API stay as they are; a Postgres error at start only logs.
-- `utils/key_pool.py`: `call_with_key(request, attempts=None)` runs `request(key)` with the next free key.
+- `providers/firecrawl/key_pool.py`: `call_with_key(request, attempts=None)` runs `request(key)` with the next free key.
   - Appends a `KeyAttempt` per key taken to `attempts`, with its outcome.
   - Free: enabled, not sleeping, not spent.
   - Picks the key used longest ago, so keys rotate round robin.
@@ -359,5 +407,6 @@ Tables:
 - `test_dashboard.py` covers full key display and its login check.
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
-- `test_workers.py` covers Crawl4AI: worker-only routing, the reply mapping, no fallback, refusals, per-provider heartbeat.
+- `test_workers.py` covers Crawl4AI: worker-only runs, the reply mapping, no fallback, strict refusals, per-provider heartbeat.
+- `test_workers.py` covers routing keys: auto, preference, fallback on unsupported fields, `PROVIDER_ORDER`, `no_provider_available`, strict, bad keys.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.

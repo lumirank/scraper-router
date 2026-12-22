@@ -1,10 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from db import create_api_key, create_firecrawl_key, create_user
-from server import app
+from app import app
+from providers.firecrawl import client as firecrawl_client
+from repos import create_api_key, create_firecrawl_key, create_user
 from tests.fake_firecrawl import page_reply
-from utils import firecrawl_client, hash_password, hash_token
+from utils import hash_password, hash_token
 
 CLIENT_KEY = "sc_client_test_key"
 BODY = {"url": "https://example.com", "formats": ["markdown"]}

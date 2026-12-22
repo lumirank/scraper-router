@@ -7,6 +7,7 @@
 - `partials/<screen>.html`: 1 file per screen; shared blocks get their own file.
   - `call_details.html` needs `call` in scope and `closeCall()` on the page.
   - `count_chips.html` needs `counts` in scope.
+  - `request_page.html` needs `page` and `pageKey` in scope, inside `requestPage`.
 - `js/pages/<screen>.js`: 1 `Alpine.data` component per screen.
 - `js/components/`: logic that 2 or more screens use.
 - `js/api.js`: every call to the server's API.
@@ -23,6 +24,7 @@
   - `tables.css`: tables, row tints, details panels, tries, column widths.
   - `widgets.css`: key cells, worker cards, doc cards, pager.
   - `charts.css`: Metrics charts and bars.
+  - `request.css`: New request form, reply, and page views.
 - Split a file past 300 lines.
 
 ## Colour
@@ -70,6 +72,7 @@
 ## States
 
 - Every list has a loading, an empty, and an error state.
+- A block that shows a value a later action clears reads it through a 1-item `x-for`, not `x-if`.
   - Loading: "Loading..." until the first reply; the empty text waits for it.
 - Page load: the loading screen shows from the first paint until the session check answers.
 - Empty state: an icon and 1 short line that says what to do.

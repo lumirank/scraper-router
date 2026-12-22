@@ -1,6 +1,10 @@
-from db import FirecrawlKey, create_firecrawl_key
-from utils import key_pool
-from utils.key_pool import load_env_firecrawl_keys, sync_firecrawl_keys_from_env
+from db import FirecrawlKey
+from providers.firecrawl import key_pool
+from providers.firecrawl.key_pool import (
+    load_env_firecrawl_keys,
+    sync_firecrawl_keys_from_env,
+)
+from repos import create_firecrawl_key
 
 
 def rows(db_session) -> dict[str, FirecrawlKey]:

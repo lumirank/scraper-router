@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/tables.css" />
 <link rel="stylesheet" href="css/widgets.css" />
 <link rel="stylesheet" href="css/charts.css" />
+<link rel="stylesheet" href="css/request.css" />
 <script type="module" src="js/main.js"></script>
 <!-- Preloads: every module, partial, and Alpine start at once, not 1 import or partial level at a time -->
 <link rel="modulepreload" href="js/api.js" />
@@ -37,6 +38,7 @@
 <link rel="modulepreload" href="js/lib/format.js" />
 <link rel="modulepreload" href="js/lib/icons.js" />
 <link rel="modulepreload" href="js/lib/poll.js" />
+<link rel="modulepreload" href="js/lib/request_body.js" />
 <link rel="modulepreload" href="js/lib/status.js" />
 <link rel="modulepreload" href="js/lib/workers.js" />
 <link rel="modulepreload" href="js/pages/access_keys.js" />
@@ -44,6 +46,7 @@
 <link rel="modulepreload" href="js/pages/docs.js" />
 <link rel="modulepreload" href="js/pages/firecrawl_keys.js" />
 <link rel="modulepreload" href="js/pages/metrics.js" />
+<link rel="modulepreload" href="js/pages/request.js" />
 <link rel="modulepreload" href="js/pages/server_window.js" />
 <link rel="modulepreload" href="js/pages/servers.js" />
 <link rel="modulepreload" href="js/pages/sign_in.js" />
@@ -66,6 +69,9 @@
 <link rel="preload" href="partials/metrics_status.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/nav.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/queue_table.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/request.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/request_page.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/request_result.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/server_calls.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/server_counts.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/server_health.html" as="fetch" crossorigin="anonymous" />
@@ -91,6 +97,7 @@
       <div data-partial="partials/nav.html"></div>
       <main class="main">
         <div data-partial="partials/error_line.html"></div>
+        <div data-partial="partials/request.html"></div>
         <div data-partial="partials/servers.html"></div>
         <div data-partial="partials/metrics.html"></div>
         <div data-partial="partials/calls.html"></div>

@@ -370,6 +370,12 @@ class WorkerHub:
             return bool(self._workers)
         return any(provider in c.providers for c in self._workers.values())
 
+    def serves(self, provider: str) -> bool:
+        """A connected worker is enabled, healthy, and has this provider's API up."""
+        if self.loop is None:
+            return False
+        return any(c.serves(provider) for c in list(self._workers.values()))
+
     def run(
         self,
         operation: str,

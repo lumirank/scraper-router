@@ -13,7 +13,20 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["api_docs", "utils", "db", "server", "schemas", "tests"]
+known-first-party = [
+    "api_docs",
+    "app",
+    "controllers",
+    "core",
+    "db",
+    "providers",
+    "repos",
+    "routes",
+    "schemas",
+    "services",
+    "tests",
+    "utils",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

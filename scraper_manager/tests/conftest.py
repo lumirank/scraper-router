@@ -70,17 +70,17 @@ def db_session():
 @pytest.fixture(autouse=True)
 def no_real_firecrawl(monkeypatch):
     """A closed local port as the Firecrawl API, unless a test uses fake_firecrawl."""
-    import server
-    from utils import firecrawl_client
+    from providers.firecrawl import client as firecrawl_client
+    from services import credits
 
     monkeypatch.setattr(firecrawl_client, "FIRECRAWL_BASE_URL", "http://127.0.0.1:9/v2")
-    monkeypatch.setattr(server, "FIRECRAWL_CREDITS_CHECK_SECONDS", 0)
+    monkeypatch.setattr(credits, "FIRECRAWL_CREDITS_CHECK_SECONDS", 0)
 
 
 @pytest.fixture(autouse=True)
 def self_hosted_unsupported(monkeypatch):
     """The default SELF_HOSTED_UNSUPPORTED, whatever the local .env says."""
-    from utils import firecrawl_client
+    from providers.firecrawl import client as firecrawl_client
 
     default = {"json", "screenshot", "search"}
     monkeypatch.setattr(firecrawl_client, "SELF_HOSTED_UNSUPPORTED", default)
@@ -89,8 +89,8 @@ def self_hosted_unsupported(monkeypatch):
 @pytest.fixture
 def fake_firecrawl(monkeypatch):
     """A fake Firecrawl the pool's requests go to."""
+    from providers.firecrawl import client as firecrawl_client
     from tests.fake_firecrawl import FakeFirecrawl
-    from utils import firecrawl_client
 
     fake = FakeFirecrawl()
     monkeypatch.setattr(firecrawl_client, "FIRECRAWL_BASE_URL", fake.base_url)
@@ -101,8 +101,8 @@ def fake_firecrawl(monkeypatch):
 @pytest.fixture
 def fake_self_hosted(monkeypatch):
     """A fake self-hosted Firecrawl the proxy tries first."""
+    from providers.firecrawl import client as firecrawl_client
     from tests.fake_firecrawl import FakeFirecrawl
-    from utils import firecrawl_client
 
     fake = FakeFirecrawl()
     monkeypatch.setattr(firecrawl_client, "SELF_HOSTED_FIRECRAWL_URL", fake.base_url)

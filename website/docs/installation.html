@@ -283,6 +283,7 @@ docker compose up -d</code></pre>
             <tr><td><code>FIRECRAWL_BASE_URL</code></td><td><code>https://api.firecrawl.dev/v2</code></td><td>Firecrawl API root</td></tr>
             <tr><td><code>SELF_HOSTED_FIRECRAWL_URL</code></td><td>empty</td><td>Self-hosted Firecrawl tried before the pool</td></tr>
             <tr><td><code>SELF_HOSTED_FIRECRAWL_API_KEY</code></td><td>empty</td><td>Its bearer key, when its auth is on</td></tr>
+            <tr><td><code>PROVIDER_ORDER</code></td><td><code>firecrawl,crawl4ai</code></td><td>Auto routing and fallback order of providers</td></tr>
             <tr><td><code>SELF_HOSTED_UNSUPPORTED</code></td><td><code>json,screenshot,search</code></td><td>Operations and formats sent straight to the pool</td></tr>
             <tr><td><code>WORKER_MAX_FAILURES</code></td><td><code>3</code></td><td>Failed jobs in a row before a worker cools down</td></tr>
             <tr><td><code>WORKER_COOLDOWN_SECONDS</code></td><td><code>60</code></td><td>Cooldown length</td></tr>

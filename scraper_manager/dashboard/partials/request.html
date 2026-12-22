@@ -1,0 +1,175 @@
+<!-- New request page: operation tabs, a form or JSON body, then the reply -->
+<template x-if="$store.app.page === 'request'">
+  <section class="page" x-data="requestPage">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>New request</h1>
+      </div>
+      <p class="page-about">Send a scrape, map, search, or crawl request, as a client app would.</p>
+    </header>
+
+    <p class="note-warn" x-text="'Runs under your client key admin ' + $store.app.user + '. A request on the Firecrawl API spends credits.'"></p>
+
+    <div class="tabs" role="tablist" aria-label="Operation">
+      <template x-for="item in operations" :key="item.op">
+        <button type="button" class="tab" role="tab" :aria-selected="op === item.op" x-on:click="pickOp(item.op)" x-text="item.label"></button>
+      </template>
+    </div>
+
+    <form class="card card-pad request-form" x-on:submit.prevent="submit()">
+      <div class="section-head request-head">
+        <div>
+          <h2><span class="mono" x-text="'POST ' + info().path"></span></h2>
+          <p x-text="info().about"></p>
+        </div>
+        <div class="segmented" role="group" aria-label="Body editor">
+          <button type="button" :aria-pressed="mode === 'form'" x-on:click="setMode('form')">Form</button>
+          <button type="button" :aria-pressed="mode === 'json'" x-on:click="setMode('json')">JSON</button>
+        </div>
+      </div>
+
+      <template x-if="mode === 'form'">
+        <div class="request-fields">
+          <div class="form-row">
+            <label class="field field-grow-2" x-show="op !== 'search'">URL
+              <input class="input mono" type="url" x-model="form.url" placeholder="https://example.com" maxlength="2000" />
+            </label>
+            <label class="field field-grow-2" x-show="op === 'search'">Query
+              <input class="input" x-model="form.query" placeholder="web scraping tools" maxlength="500" />
+            </label>
+            <label class="field field-grow">Provider (routing key)
+              <select class="select" x-model="form.provider">
+                <template x-for="item in routingKeys" :key="item.value">
+                  <option :value="item.value" x-text="item.label"></option>
+                </template>
+              </select>
+            </label>
+          </div>
+          <p class="field-note" x-text="routingAbout()"></p>
+
+          <fieldset class="field-set" x-show="op === 'scrape' || op === 'crawl'">
+            <legend>Formats</legend>
+            <div class="check-row">
+              <template x-for="name in pageFormats" :key="name">
+                <label class="check"><input type="checkbox" :checked="form.formats.includes(name)" x-on:change="toggleIn('formats', name)" /><span class="mono" x-text="name"></span></label>
+              </template>
+            </div>
+          </fieldset>
+          <label class="field" x-show="(op === 'scrape' || op === 'crawl') && form.formats.includes('json')">JSON prompt: what to extract
+            <input class="input" x-model="form.jsonPrompt" placeholder="The product name and price" maxlength="10000" />
+          </label>
+
+          <div class="form-row" x-show="op === 'map'">
+            <label class="field field-grow">Order by relevance to
+              <input class="input" x-model="form.search" placeholder="pricing" />
+            </label>
+            <label class="field">Sitemap
+              <select class="select" x-model="form.mapSitemap">
+                <template x-for="name in mapSitemaps" :key="name"><option :value="name" x-text="name"></option></template>
+              </select>
+            </label>
+            <label class="check check-inline"><input type="checkbox" x-model="form.includeSubdomains" />Include subdomains</label>
+          </div>
+
+          <template x-if="op === 'search'">
+            <div class="request-fields">
+              <fieldset class="field-set">
+                <legend>Sources</legend>
+                <div class="check-row">
+                  <template x-for="name in searchSources" :key="name">
+                    <label class="check"><input type="checkbox" :checked="form.sources.includes(name)" x-on:change="toggleIn('sources', name)" /><span class="mono" x-text="name"></span></label>
+                  </template>
+                </div>
+              </fieldset>
+              <fieldset class="field-set">
+                <legend>Scrape each web and news result as</legend>
+                <div class="check-row">
+                  <template x-for="name in searchFormats" :key="name">
+                    <label class="check"><input type="checkbox" :checked="form.searchFormats.includes(name)" x-on:change="toggleIn('searchFormats', name)" /><span class="mono" x-text="name"></span></label>
+                  </template>
+                </div>
+              </fieldset>
+              <div class="form-row">
+                <label class="field">Time range
+                  <select class="select" x-model="form.timeRange">
+                    <template x-for="name in timeRanges" :key="name"><option :value="name" x-text="name || 'any'"></option></template>
+                  </select>
+                </label>
+                <label class="field">Country
+                  <input class="input input-short" x-model="form.country" placeholder="US" maxlength="2" />
+                </label>
+              </div>
+            </div>
+          </template>
+
+          <template x-if="op === 'crawl'">
+            <div class="request-fields">
+              <div class="form-row">
+                <label class="field field-grow">Only paths matching
+                  <input class="input mono" x-model="form.includePaths" placeholder="^/blog/.*" />
+                </label>
+                <label class="field field-grow">Skip paths matching
+                  <input class="input mono" x-model="form.excludePaths" placeholder="^/tag/.*" />
+                </label>
+                <label class="field">Max depth
+                  <input class="input input-short" type="number" min="0" x-model="form.maxDiscoveryDepth" />
+                </label>
+                <label class="field">Sitemap
+                  <select class="select" x-model="form.crawlSitemap">
+                    <template x-for="name in crawlSitemaps" :key="name"><option :value="name" x-text="name"></option></template>
+                  </select>
+                </label>
+              </div>
+              <div class="check-row">
+                <label class="check"><input type="checkbox" x-model="form.crawlEntireDomain" />Whole domain</label>
+                <label class="check"><input type="checkbox" x-model="form.allowSubdomains" />Subdomains</label>
+                <label class="check"><input type="checkbox" x-model="form.allowExternalLinks" />External links</label>
+              </div>
+            </div>
+          </template>
+
+          <details class="more">
+            <summary>More options</summary>
+            <div class="request-fields">
+              <div class="form-row">
+                <label class="field" x-show="op !== 'scrape'">Limit
+                  <input class="input input-short" type="number" min="1" x-model="form.limit" />
+                </label>
+                <label class="field">Timeout, ms
+                  <input class="input input-short" type="number" min="1000" max="300000" step="1000" x-model="form.timeoutMs" placeholder="none" />
+                </label>
+                <label class="field" x-show="op === 'scrape' || op === 'crawl'">Wait after load, ms
+                  <input class="input input-short" type="number" min="0" max="60000" step="500" x-model="form.waitForMs" placeholder="none" />
+                </label>
+                <label class="check check-inline" x-show="op !== 'map'"><input type="checkbox" x-model="form.onlyMainContent" />Main content only</label>
+              </div>
+              <div class="form-row" x-show="op === 'scrape' || op === 'crawl'">
+                <label class="field field-grow">Keep only tags
+                  <input class="input mono" x-model="form.includeTags" placeholder="main, .article" />
+                </label>
+                <label class="field field-grow">Remove tags
+                  <input class="input mono" x-model="form.excludeTags" placeholder="nav, .ads" />
+                </label>
+              </div>
+              <p class="field-note">Lists take commas. Use the JSON tab for fields the form lacks, such as json_schema or headers.</p>
+            </div>
+          </details>
+        </div>
+      </template>
+
+      <template x-if="mode === 'json'">
+        <label class="field">Request body
+          <textarea class="input code-input" rows="14" spellcheck="false" x-model="jsonText"></textarea>
+        </label>
+      </template>
+      <p class="note-bad" x-show="jsonError" x-text="jsonError"></p>
+
+      <div class="form-row request-actions">
+        <button type="submit" class="btn btn-primary" :disabled="!canSend()" x-text="sending ? 'Sending... ' + waited + 's' : 'Send request'"></button>
+        <button type="button" class="btn" x-on:click="$copy(curl())">Copy as cURL</button>
+      </div>
+    </form>
+
+    <div data-partial="partials/request_result.html"></div>
+  </section>
+</template>

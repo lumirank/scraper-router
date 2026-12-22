@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Scraper Router: one API for Firecrawl and Crawl4AI, self-hosted first</title>
-  <meta name="description" content="Open-source scraper router. Your apps call 1 API; each request runs on the provider it names, Firecrawl or Crawl4AI, on your own workers first.">
+  <meta name="description" content="Open-source scraper router. Your apps call 1 API; each request runs on an available provider, Firecrawl or Crawl4AI, on your own workers first.">
   <meta property="og:title" content="Scraper Router">
   <meta property="og:description" content="One API for Firecrawl and Crawl4AI. Self-hosted workers first, a Firecrawl API key pool as fallback.">
   <meta property="og:type" content="website">
@@ -54,7 +54,7 @@
     <div class="container hero__grid">
       <div>
         <span class="eyebrow"><span class="eyebrow__tag">Open source</span> MIT licensed scraper router</span>
-        <h1>One API for every scraper.<br><span class="grad">Your hardware first.</span></h1>
+        <h1>One API for every scraper.<br><span class="accent">Your hardware first.</span></h1>
         <p class="hero__lead">
           Scraper Router puts 1 API in front of Firecrawl and Crawl4AI. Name a provider in
           the request; it runs on your own workers, and Firecrawl falls back to the Firecrawl
@@ -108,7 +108,7 @@
       <div class="section__head">
         <span class="kicker">How it works</span>
         <h2>Every request takes the cheapest path that works</h2>
-        <p>Your apps send each request to 1 server. The server sends it to a worker that runs the provider it names. Firecrawl requests fall back to the Firecrawl API; Crawl4AI runs on workers only.</p>
+        <p>Your apps send each request to 1 server. The server sends it to a worker that runs an available provider, the one it prefers when it names one. Firecrawl requests fall back to the Firecrawl API; Crawl4AI runs on workers only.</p>
       </div>
 
       <figure class="arch">

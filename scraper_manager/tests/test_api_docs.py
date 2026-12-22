@@ -4,7 +4,7 @@ import re
 from fastapi.testclient import TestClient
 
 import api_docs
-from server import app
+from app import app
 
 REGENERATE = "run `python main.py --api-docs` and commit the result"
 

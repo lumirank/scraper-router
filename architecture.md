@@ -6,7 +6,10 @@ System view across all parts, plus the internals of each part.
 - Providers:
   - `firecrawl`: scrape, map, search, crawl; workers, a self-hosted Firecrawl, or the Firecrawl API key pool.
   - `crawl4ai`: scrape; workers only, image `unclecode/crawl4ai`.
-- The request body's `provider` picks it, `firecrawl` by default.
+- The request body's `provider` is a routing key:
+  - omitted: the first available provider in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default
+  - `firecrawl`, `crawl4ai`: a preference; not available, the next available provider
+  - `firecrawl:strict`, `crawl4ai:strict`: that provider only
 
 ## Deployment
 
@@ -35,7 +38,8 @@ System view across all parts, plus the internals of each part.
   - Authenticate with an API key.
 - **scraper_manager**
   - Accepts jobs, stores them, and returns results.
-  - Routes each request to the provider in its body.
+  - Routes each request to an available provider from its routing key; picks once, before it runs.
+  - Knows availability from worker hellos and heartbeats, the self-hosted URL, and the pool keys.
   - Holds a pool of Firecrawl API keys.
   - Accepts websocket connections from workers and sends each job to a worker that runs its provider.
   - Firecrawl: falls back to the FC key pool when no worker gives a reliable response.
@@ -77,6 +81,7 @@ System view across all parts, plus the internals of each part.
 1. Server scrapes through the FC key pool. Users, API keys, Postgres.
 2. Server accepts worker websocket connections and dispatches jobs, with the FC key pool as fallback.
 3. Providers: Crawl4AI joins Firecrawl; routes drop the `/firecrawl` prefix; `provider` in the body routes.
+4. Routing keys: `provider` becomes a preference or `<provider>:strict`; omitted, auto routing by availability.
 
 ## Repo Layout
 
@@ -99,6 +104,7 @@ System view across all parts, plus the internals of each part.
   - it uses no `deployment/` script and no `worker_shell/install.sh`
 - `.github/workflows/` holds CI; GitHub reads workflows only from the repo root.
 - Each part is a standalone uv project in its own folder.
+- `scraper_manager/` keeps its own `CLAUDE.md` and `architecture.md` for its internals; worker_shell internals live in this file.
 - Each part holds its own files:
   - `pyproject.toml`, `uv.lock`, `.venv`
   - `.env`, `.env.example`

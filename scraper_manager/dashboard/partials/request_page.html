@@ -1,0 +1,32 @@
+<!-- 1 scraped page: metadata, then 1 tab per format it holds; needs `page` and `pageKey` in scope -->
+<div class="request-page">
+  <dl class="fact-grid fact-box" x-show="page.metadata">
+    <div><dt>Title</dt><dd class="wrap" x-text="(page.metadata && page.metadata.title) || 'none'"></dd></div>
+    <div><dt>URL</dt><dd class="wrap"><span x-url.wrap="(page.metadata && page.metadata.url) || ''"></span></dd></div>
+    <div><dt>Page status</dt><dd x-text="(page.metadata && page.metadata.status_code) ?? 'none'"></dd></div>
+    <div><dt>Content type</dt><dd x-text="(page.metadata && page.metadata.content_type) || 'none'"></dd></div>
+  </dl>
+  <p class="muted" x-show="page.warning" x-text="page.warning"></p>
+  <p class="muted" x-show="formatsOf(page).length === 0">No format came back.</p>
+  <template x-if="formatsOf(page).length > 0">
+    <div class="block">
+      <div class="block-head">
+        <div class="tabs tabs-sm" role="tablist" aria-label="Format">
+          <template x-for="name in formatsOf(page)" :key="name">
+            <button type="button" class="tab" role="tab" :aria-selected="openFormat(pageKey, page) === name" x-on:click="formatTab[pageKey] = name" x-text="name"></button>
+          </template>
+        </div>
+        <button type="button" class="btn btn-sm" x-on:click="$copy(formatText(page, openFormat(pageKey, page)))">Copy</button>
+      </div>
+      <template x-if="openFormat(pageKey, page) === 'screenshot' && imageSrc(page.screenshot)">
+        <img class="request-shot" :src="imageSrc(page.screenshot)" alt="Page screenshot" />
+      </template>
+      <template x-if="openFormat(pageKey, page) === 'links'">
+        <ol class="link-list">
+          <template x-for="(link, i) in page.links" :key="i"><li><span x-url="typeof link === 'string' ? link : JSON.stringify(link)"></span></li></template>
+        </ol>
+      </template>
+      <pre class="code code-tall" x-show="!['screenshot', 'links'].includes(openFormat(pageKey, page))" x-text="formatText(page, openFormat(pageKey, page))"></pre>
+    </div>
+  </template>
+</div>

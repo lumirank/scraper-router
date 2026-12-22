@@ -73,7 +73,7 @@
     <article class="prose">
       <span class="breadcrumb">Getting started</span>
       <h1>Introduction</h1>
-      <p class="lead">Scraper Router is an open-source scraper router. Your apps call 1 API. The server runs each request on the provider it names: Firecrawl or Crawl4AI, on your own workers first. Firecrawl requests fall back to the Firecrawl API through a pool of keys.</p>
+      <p class="lead">Scraper Router is an open-source scraper router. Your apps call 1 API. The server runs each request on an available provider, Firecrawl or Crawl4AI, on your own workers first. Firecrawl requests fall back to the Firecrawl API through a pool of keys.</p>
 
       <div class="doc-cards">
         <a class="card" href="#quickstart">
@@ -148,7 +148,8 @@
           <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
           <tbody>
             <tr><td><strong>Operation</strong></td><td>Scrape, map, search, or crawl. Each has its own route: <code>/scrape</code>, <code>/map</code>, <code>/search</code>, <code>/crawl</code>.</td></tr>
-            <tr><td><strong>Provider</strong></td><td>The scraper a request runs on: <code>firecrawl</code> (default) or <code>crawl4ai</code>, from the body's <code>provider</code>. Crawl4AI runs scrape only.</td></tr>
+            <tr><td><strong>Provider</strong></td><td>The scraper a request runs on: <code>firecrawl</code> or <code>crawl4ai</code>. Crawl4AI runs scrape only.</td></tr>
+            <tr><td><strong>Routing key</strong></td><td>The body's <code>provider</code>: omitted for auto routing in <code>PROVIDER_ORDER</code>, a provider name as a preference with fallback, or <code>&lt;provider&gt;:strict</code> for that provider only.</td></tr>
             <tr><td><strong>Client key</strong></td><td>Lets an app call the API. Starts with <code>sc_</code>. Created in the dashboard.</td></tr>
             <tr><td><strong>Worker key</strong></td><td>Lets a worker connect. Starts with <code>sf_</code>. API routes refuse it.</td></tr>
             <tr><td><strong>Worker</strong></td><td>A machine running <code>worker_shell</code> with Firecrawl, Crawl4AI, or both, connected over a websocket.</td></tr>
@@ -164,13 +165,18 @@
       <h2 id="routing">How a request is routed</h2>
       <ol>
         <li>The server checks the client key. A missing, wrong, or disabled key gets <code>401</code>.</li>
-        <li>The server checks the body. A bad body gets <code>422</code>; a field the provider cannot run gets <code>400 provider_unsupported</code>.</li>
-        <li><code>crawl4ai</code>: a connected worker that runs Crawl4AI runs it. There is no fallback.
+        <li>The server checks the body. A bad body gets <code>422</code>.</li>
+        <li>The routing key picks the first available provider; a preference falls back to the next one.
           <ul>
-            <li>No such worker: <code>503 no_provider_worker</code>. Every such worker failed it: <code>502 provider_failed</code>.</li>
+            <li>None available: <code>503 no_provider_available</code>. A strict key that cannot run: <code>400 provider_unsupported</code> or <code>503 no_provider_worker</code>.</li>
           </ul>
         </li>
-        <li><code>firecrawl</code> scrape and map go to a connected worker that runs Firecrawl first.</li>
+        <li><code>crawl4ai</code>: a usable worker that runs Crawl4AI runs it. There is no fallback after it runs.
+          <ul>
+            <li>Every such worker failed it: <code>502 provider_failed</code>.</li>
+          </ul>
+        </li>
+        <li><code>firecrawl</code> scrape and map go to a usable worker that runs Firecrawl first.</li>
         <li>With no worker, the self-hosted Firecrawl runs it, when <code>SELF_HOSTED_FIRECRAWL_URL</code> is set.
           <ul>
             <li>Operations and formats in <code>SELF_HOSTED_UNSUPPORTED</code> skip self-hosted: <code>json,screenshot,search</code> by default.</li>

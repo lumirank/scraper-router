@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "7a04749f-ca60-53a4-9b4e-c2f7b19c3890",
     "name": "Scraper Router API",
-    "description": "Scraper providers through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key; `provider` picks the scraper: `firecrawl` (workers, a self-hosted Firecrawl, or the Firecrawl API) or `crawl4ai` (workers only, scrape only). The reply has the same shape either way. Admin routes manage access keys, the Firecrawl key pool, and the call log behind a dashboard login. Guide: docs/api-guide.md. Admin requests use the cookie Sign in sets; run Sign in first.",
+    "description": "Scraper providers through 1 API: scrape, map, search, and crawl. Clients send our own fields with a scraper_manager client key. Providers: `firecrawl` (workers, a self-hosted Firecrawl, or the Firecrawl API) and `crawl4ai` (workers only, scrape only). The body's `provider` is a routing key: omitted for auto routing in `PROVIDER_ORDER`, a provider name as a preference with fallback, or `<provider>:strict` for that provider only. The reply has the same shape whichever provider ran it. Admin routes manage access keys, the Firecrawl key pool, workers, and the call log behind a dashboard login. Guide: docs/api-guide.md. Admin requests use the cookie Sign in sets; run Sign in first.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

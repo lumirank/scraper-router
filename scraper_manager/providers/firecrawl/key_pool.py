@@ -6,9 +6,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TypeVar
 
-from db import (
-    FIRECRAWL_KEY_MAX_LENGTH,
-    SessionLocal,
+from db import FIRECRAWL_KEY_MAX_LENGTH, SessionLocal
+from repos import (
     firecrawl_pool_state,
     record_firecrawl_key_failure,
     sleep_firecrawl_key,

@@ -5,13 +5,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from db import (
+from app import app
+from repos import (
     create_auth_session,
     create_user,
     delete_expired_auth_sessions,
     get_auth_session_user,
 )
-from server import app
 from utils import hash_password
 
 

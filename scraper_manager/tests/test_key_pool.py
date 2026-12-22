@@ -2,14 +2,15 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from db import FirecrawlKey, create_firecrawl_key
-from utils.key_pool import (
+from db import FirecrawlKey
+from providers.firecrawl.key_pool import (
     KEY_POOL_SPENT_SLEEP_SECONDS,
     KeyPoolExhaustedError,
     KeyRateLimitError,
     KeySpentError,
     call_with_key,
 )
+from repos import create_firecrawl_key
 
 
 def add_keys(session, *names):
