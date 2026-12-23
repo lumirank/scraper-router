@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Scraper Router: one API for Firecrawl and Crawl4AI, self-hosted first</title>
-  <meta name="description" content="Open-source scraper router. Your apps call 1 API; each request runs on the providers it lists: self-hosted Firecrawl, Crawl4AI, or the Firecrawl API.">
+  <title>Scraper Router: one API for all your scraper providers, self-hosted first</title>
+  <meta name="description" content="Open-source scraper router. Your apps call 1 API; each request runs on the providers it lists, on your own machines first.">
   <meta property="og:title" content="Scraper Router">
-  <meta property="og:description" content="One API for Firecrawl and Crawl4AI. Self-hosted workers first, the Firecrawl API last.">
+  <meta property="og:description" content="One API for all your scraper providers. Self-hosted workers first, paid cloud APIs last.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -56,8 +56,8 @@
         <span class="eyebrow"><span class="eyebrow__tag">Open source</span> MIT licensed scraper router</span>
         <h1>One API for every scraper.<br><span class="accent">Your hardware first.</span></h1>
         <p class="hero__lead">
-          Scraper Router puts 1 API in front of Firecrawl and Crawl4AI. List the providers in
-          the request; it runs on your own workers first, and fails over to the Firecrawl API
+          Scraper Router puts 1 API in front of your scraper providers. List the providers in
+          the request; it runs on your own workers first, and fails over to a cloud provider
           through a managed pool of keys. The reply has the same shape either way.
         </p>
         <div class="hero__ctas">
@@ -109,7 +109,7 @@
       <div class="section__head">
         <span class="kicker">How it works</span>
         <h2>Every request takes the cheapest path that works</h2>
-        <p>Your apps send each request to 1 server. The server runs it on the first provider in its list that can take it: your workers, your self-hosted Firecrawl, or the Firecrawl API. A failure moves it to the next provider.</p>
+        <p>Your apps send each request to 1 server. The server runs it on the first provider in its list that can take it: your workers, your self-hosted servers, or a cloud API. A failure moves it to the next provider.</p>
       </div>
 
       <figure class="arch">
@@ -251,8 +251,8 @@
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M14 9l2 2"/></svg></div>
-          <h3>Firecrawl key pool</h3>
-          <p>Holds many Firecrawl API keys. A key out of credits rests; a rate limited key waits for <code>Retry-After</code>. Clients never see a pool key.</p>
+          <h3>API key pool</h3>
+          <p>Holds many cloud provider keys; Firecrawl today. A key out of credits rests; a rate limited key waits for <code>Retry-After</code>. Clients never see a pool key.</p>
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a7 7 0 0 1 14 0M8.5 15a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="18" r="1.2"/></svg></div>
@@ -316,9 +316,9 @@
         <div class="fit fit--yes">
           <h3>Good fit</h3>
           <ul>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You scrape at volume and want to cut Firecrawl API credit spend.</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You have spare machines, VMs, or home PCs to run Firecrawl or Crawl4AI on.</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You hold several Firecrawl API keys and want them pooled and rotated.</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You scrape at volume and want to cut cloud API spend.</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You have spare machines, VMs, or home PCs to run scrapers on.</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You hold several cloud API keys and want them pooled and rotated.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Many apps or teams share scraping and need their own keys and a call log.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>You want self-hosted cost with cloud reliability as a safety net.</li>
           </ul>
@@ -326,7 +326,7 @@
         <div class="fit fit--no">
           <h3>Look elsewhere</h3>
           <ul>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You make a few calls a day; the Firecrawl API on its own is simpler.</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You make a few calls a day; a cloud scraping API on its own is simpler.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You need to call from a browser; the API is for backend clients.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You need provider features beyond scrape, map, search, and crawl.</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg>You cannot run a Linux host with Docker for the server.</li>
@@ -347,7 +347,7 @@
       <div>
         <ol class="steps">
           <li><strong>Install the server</strong><span>Run the installer on a Linux host and pick <code>manager</code>.</span></li>
-          <li><strong>Sign in to the dashboard</strong><span>Check the Firecrawl key pool and create a <code>client</code> key.</span></li>
+          <li><strong>Sign in to the dashboard</strong><span>Check the key pool and create a <code>client</code> key.</span></li>
           <li><strong>Send a request</strong><span>Call <code>/scrape</code> with the key. The Calls tab shows it.</span></li>
           <li><strong>Add workers when you need them</strong><span>Create a <code>worker</code> key and run the installer on any Docker machine.</span></li>
         </ol>

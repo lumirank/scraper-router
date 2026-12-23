@@ -20,7 +20,7 @@ This file is the starting point for any AI assistant working in this repository.
 
 ## What This Repo Is
 
-- Scraper Router: an open-source scraper router for Firecrawl and Crawl4AI.
+- Scraper Router: an open-source router for scraper providers; Firecrawl and Crawl4AI today.
 - Clients send scrape jobs to `scraper_manager`.
 - `scraper_manager` routes each job to the provider in its body. Workers run both; Firecrawl also falls back to the Firecrawl API through a key pool.
 - See [`architecture.md`](./architecture.md) for the full picture.

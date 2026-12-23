@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>1 scraping API in front of Firecrawl and Crawl4AI, on your own machines first.</strong>
+  <strong>1 API for all your scraper providers, on your own machines first.</strong>
 </p>
 
 <p align="center">
@@ -29,11 +29,12 @@ Scraper Router is an open-source router for scraper providers.
 Your apps call 1 API with 1 client key and get 1 reply shape.
 The server picks a provider and a machine for each request.
 
-- **Your machines first**: workers on a VM or a home PC run [Firecrawl](https://github.com/firecrawl/firecrawl) and [Crawl4AI](https://github.com/unclecode/crawl4ai).
-- **Paid API last**: `firecrawl_cloud` runs requests on a pool of Firecrawl API keys, with credit tracking and rate limit handling.
+- **Your machines first**: workers on a VM or a home PC run self-hosted providers.
+- **Paid API last**: cloud providers run on a pool of API keys, with credit tracking and rate limit handling.
+- **Providers today**: [Firecrawl](https://github.com/firecrawl/firecrawl), self-hosted and cloud, and [Crawl4AI](https://github.com/unclecode/crawl4ai).
 - **Routing you control**: each request lists its providers in order; a failure moves it to the next one.
 - **No inbound ports**: workers connect out to the server, so a machine behind NAT works.
-- **Dashboard**: send test requests, manage client and worker keys and the Firecrawl key pool, watch live workers, the call log, and metrics.
+- **Dashboard**: send test requests, manage client keys, worker keys, and the provider key pool, watch live workers, the call log, and metrics.
 - **1-line install**: the server or a worker, with Docker or systemd.
 
 ## Contents

@@ -52,7 +52,7 @@
     <article class="prose">
       <span class="breadcrumb">Getting started</span>
       <h1>Introduction</h1>
-      <p class="lead">Scraper Router is an open-source scraper router. Your apps call 1 API. The server runs each request on the providers it lists: self-hosted Firecrawl, Crawl4AI, or the Firecrawl API, on your own workers first. Firecrawl requests fall back to the Firecrawl API through a pool of keys.</p>
+      <p class="lead">Scraper Router is an open-source scraper router. Your apps call 1 API. The server runs each request on the providers it lists, on your own machines first, and moves a failed request to the next provider. Providers today: Firecrawl, self-hosted and cloud, and Crawl4AI.</p>
 
       <div class="doc-cards">
         <a class="card" href="#quickstart">
@@ -69,15 +69,15 @@
         </a>
         <a class="card" href="installation.html#workers">
           <h3>Add a worker</h3>
-          <p>Run Firecrawl, Crawl4AI, or both on your own machines.</p>
+          <p>Run self-hosted providers on your own machines.</p>
         </a>
       </div>
 
       <h2 id="what">What it is</h2>
       <p>Scraper Router has 2 parts:</p>
       <ul>
-        <li><strong>scraper_manager</strong>: the server. It holds the HTTP API, client keys, the Firecrawl API key pool, the worker websocket, Postgres, and a web dashboard.</li>
-        <li><strong>worker_shell</strong>: the worker. It runs Firecrawl, Crawl4AI, or both on its machine, connects out to the server, and runs the jobs it receives.</li>
+        <li><strong>scraper_manager</strong>: the server. It holds the HTTP API, client keys, the provider key pool, the worker websocket, Postgres, and a web dashboard.</li>
+        <li><strong>worker_shell</strong>: the worker. It runs 1 or more self-hosted providers on its machine, connects out to the server, and runs the jobs it receives.</li>
       </ul>
       <p>Clients talk only to the server. Workers connect to the server, never the reverse, so a worker needs no open inbound port.</p>
 
@@ -100,22 +100,22 @@
       <h2 id="when">When to use it</h2>
       <h3>Use it when</h3>
       <ul>
-        <li>You scrape at volume and want to spend fewer Firecrawl API credits.</li>
-        <li>You have spare machines, VMs, or home PCs to run Firecrawl or Crawl4AI.</li>
-        <li>You hold several Firecrawl API keys and want them pooled, rotated, and tracked.</li>
+        <li>You scrape at volume and want to spend less on cloud APIs.</li>
+        <li>You have spare machines, VMs, or home PCs to run scrapers.</li>
+        <li>You hold several cloud API keys and want them pooled, rotated, and tracked.</li>
         <li>Many apps share scraping; each needs its own key, and you need a log of every call.</li>
-        <li>You want self-hosted cost with the Firecrawl API as a fallback for failures and unsupported features.</li>
+        <li>You want self-hosted cost with a cloud API as a fallback for failures and unsupported features.</li>
       </ul>
       <h3>Skip it when</h3>
       <ul>
-        <li>You make a few calls a day. Call the Firecrawl API directly.</li>
+        <li>You make a few calls a day. Call a cloud scraping API directly.</li>
         <li>You need to call from a browser. Client keys are secrets; call from a backend.</li>
         <li>You need provider operations beyond scrape, map, search, and crawl.</li>
       </ul>
 
       <h3>Why it helps</h3>
       <ul>
-        <li><strong>Lower cost.</strong> Self-hosted runs spend no Firecrawl credits.</li>
+        <li><strong>Lower cost.</strong> Self-hosted runs spend no cloud credits.</li>
         <li><strong>Fewer failures.</strong> A failed provider hands the request to the next one in its list; a pool key out of credits or rate limited hands off to the next key.</li>
         <li><strong>1 contract.</strong> The reply has the same shape whichever provider ran the request. Your code never branches on it.</li>
         <li><strong>Control.</strong> Issue, see, and disable keys per app. Open any call to see its request, reply, and the pool keys it tried.</li>
