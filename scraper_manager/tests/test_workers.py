@@ -33,7 +33,7 @@ def client(db_session):
         yield test_client
 
 
-def connect(client, key=WORKER_KEY, version="4"):
+def connect(client, key=WORKER_KEY, version="5"):
     return client.websocket_connect(
         "/ws/worker",
         headers={"Authorization": f"Bearer {key}", "X-Protocol-Version": version},
@@ -45,7 +45,7 @@ def hello(ws, name, concurrency=1, queued=0, providers=("firecrawl",)):
     ws.send_json(
         {
             "type": "hello",
-            "version": 4,
+            "version": 5,
             "worker_id": name,
             "queue_capacity": 10,
             "concurrency": concurrency,
@@ -92,7 +92,7 @@ def finish(thread, out) -> dict:
 def result(fetch, success=True, markdown="# From the worker", error=None):
     return {
         "type": "fetch_result",
-        "version": 4,
+        "version": 5,
         "job_id": fetch["job_id"],
         "success": success,
         "status_code": 200 if success else 500,
@@ -121,11 +121,11 @@ def active(client) -> list[dict]:
     return client.get("/admin/calls", params={"active": True}).json()["calls"]
 
 
-def test_handshake_needs_worker_key_and_version_4(client):
+def test_handshake_needs_worker_key_and_version_5(client):
     for key, version, status in (
-        (CLIENT_KEY, "4", 401),
-        ("sf_wrong", "4", 401),
-        (WORKER_KEY, "3", 400),
+        (CLIENT_KEY, "5", 401),
+        ("sf_wrong", "5", 401),
+        (WORKER_KEY, "4", 400),
     ):
         with pytest.raises(WebSocketDenialResponse) as denied:
             with connect(client, key, version):
@@ -164,7 +164,7 @@ def test_worker_serves_scrape_before_the_pool(client, fake_firecrawl):
             fetch["options"],
         ) == (
             "fetch",
-            4,
+            5,
             "firecrawl",
             "https://example.com",
             {"formats": ["markdown"], "onlyMainContent": True},
@@ -425,7 +425,7 @@ def status_reply(msg, api_up=True, crawl4ai_up=None):
         providers["crawl4ai"] = {"url": "http://localhost:11235", "api_up": crawl4ai_up}
     return {
         "type": "worker_status_result",
-        "version": 4,
+        "version": 5,
         "request_id": msg["request_id"],
         "success": True,
         "reason": None,
@@ -527,8 +527,7 @@ def test_job_sent_to_a_worker_waits_for_that_worker(client, fake_firecrawl):
     assert fake_firecrawl.requests == []
 
 
-C4_BODY = {"url": "https://example.com", "provider": "crawl4ai"}
-C4_STRICT = {**C4_BODY, "provider": "crawl4ai:strict"}
+C4_BODY = {"url": "https://example.com", "providers": "crawl4ai"}
 
 
 def crawl4ai_result(job, success=True):
@@ -552,11 +551,11 @@ def crawl4ai_result(job, success=True):
 
 
 def test_crawl4ai_scrape_runs_only_on_a_crawl4ai_worker(client, fake_firecrawl):
-    # A Firecrawl-only worker does not count for crawl4ai:strict
+    # A Firecrawl-only worker does not count for crawl4ai
     with connect(client) as ws:
         hello(ws, "fc-only")
-        none = finish(*scrape_async(client, C4_STRICT))
-    assert none["error"]["code"] == "no_provider_worker"
+        none = finish(*scrape_async(client, C4_BODY))
+    assert none["error"]["code"] == "no_provider_available"
 
     with connect(client) as ws:
         hello(ws, "c4-pc", providers=("crawl4ai",))
@@ -575,16 +574,17 @@ def test_crawl4ai_scrape_runs_only_on_a_crawl4ai_worker(client, fake_firecrawl):
         ws.send_json(crawl4ai_result(job))
         reply = finish(thread, out)
 
-        # A failed job gets no fallback: no other provider, no pool key
+        # Only crawl4ai is listed: a failed job has nowhere else to go
         thread, out = scrape_async(client, C4_BODY)
         ws.send_json(crawl4ai_result(ws.receive_json(), success=False))
         failed = finish(thread, out)
 
         # A Firecrawl job never goes to a Crawl4AI-only worker
         fake_firecrawl.replies["fc-a"] = page_reply("# From the API")
-        firecrawl = finish(*scrape_async(client))
+        cloud = finish(*scrape_async(client, {**BODY, "providers": "firecrawl_cloud"}))
 
     assert (reply["provider"], reply["served_by"]) == ("crawl4ai", "worker")
+    assert reply["served_by_instance_id"] == "c4-pc"
     data = reply["data"]
     assert (data["markdown"], data["links"], data["html"]) == (
         "# From Crawl4AI",
@@ -595,74 +595,109 @@ def test_crawl4ai_scrape_runs_only_on_a_crawl4ai_worker(client, fake_firecrawl):
     assert data["metadata"]["url"] == "https://example.com/"
     assert failed["error"]["code"] == "provider_failed"
     assert "Page.goto: Timeout" in failed["error"]["message"]
-    assert (firecrawl["provider"], firecrawl["served_by"]) == (
-        "firecrawl",
+    assert (cloud["provider"], cloud["served_by"]) == (
+        "firecrawl_cloud",
         "firecrawl_api",
     )
     assert len(fake_firecrawl.requests) == 1
     c4_calls = client.get("/admin/calls", params={"provider": "crawl4ai"}).json()
     # The 503 without a worker logs no call
     assert c4_calls["total"] == 2
-    assert {c["provider"] for c in c4_calls["calls"]} == {"crawl4ai"}
+    assert c4_calls["calls"][0]["served_by_instance_id"] in ("c4-pc", None)
     assert workers(client)["c4-pc"]["providers"] == ["crawl4ai"]
 
 
-def test_crawl4ai_strict_refuses_what_it_cannot_run(client):
+def test_provider_that_cannot_run_the_fields_is_skipped(client):
     for path, body in (
-        ("scrape", {**C4_STRICT, "headers": {"Cookie": "a=b"}}),
-        ("scrape", {**C4_STRICT, "formats": ["json"], "json_prompt": "price"}),
-        ("map", C4_STRICT),
-        ("search", {"query": "pricing", "provider": "crawl4ai:strict"}),
+        ("scrape", {**C4_BODY, "headers": {"Cookie": "a=b"}}),
+        ("scrape", {**C4_BODY, "formats": ["json"], "json_prompt": "price"}),
+        ("map", C4_BODY),
+        ("search", {"query": "pricing", "providers": "crawl4ai"}),
+        # SELF_HOSTED_UNSUPPORTED lists search and json
+        ("search", {"query": "pricing", "providers": "firecrawl"}),
+        (
+            "scrape",
+            {**BODY, "formats": ["json"], "json_prompt": "a", "providers": "firecrawl"},
+        ),
     ):
         reply = finish(*scrape_async(client, body, path))
         assert reply["error"]["code"] == "provider_unsupported", (path, body)
     assert calls(client) == []
 
 
-def test_routing_key_picks_the_provider(client, fake_firecrawl, monkeypatch):
+def test_providers_list_picks_and_fails_over(client, fake_firecrawl, monkeypatch):
     map_reply = (200, {}, {"success": True, "links": [{"url": "https://a.com"}]})
     fake_firecrawl.replies["fc-a"] = lambda method, path: (
         map_reply if path.endswith("/map") else page_reply("# From the API")
     )
+    pool_key_id = client.get("/admin/firecrawl-keys").json()[0]["id"]
     with connect(client) as ws:
         hello(ws, "c4-pc", providers=("crawl4ai",))
-        # No provider: PROVIDER_ORDER, firecrawl first; the pool key runs it
-        auto = finish(*scrape_async(client))
-        # crawl4ai preferred and available: it runs there
-        thread, out = scrape_async(client, C4_BODY)
-        ws.send_json(crawl4ai_result(ws.receive_json()))
-        preferred = finish(thread, out)
-        # crawl4ai preferred, but it takes no headers or map: Firecrawl runs it
-        headers = finish(*scrape_async(client, {**C4_BODY, "headers": {"A": "b"}}))
-        mapped = finish(*scrape_async(client, C4_BODY, "map"))
-        # crawl4ai first in PROVIDER_ORDER: a request without provider goes there
-        monkeypatch.setattr(routing, "PROVIDER_ORDER", ("crawl4ai", "firecrawl"))
+        # No providers: DEFAULT_PROVIDERS; firecrawl has no worker or self-hosted URL
         thread, out = scrape_async(client)
-        job = ws.receive_json()
-        ws.send_json(crawl4ai_result(job))
-        reordered = finish(thread, out)
+        default_job = ws.receive_json()
+        ws.send_json(crawl4ai_result(default_job))
+        default = finish(thread, out)
+        # The list order wins: firecrawl_cloud first
+        cloud_first = finish(
+            *scrape_async(client, {**BODY, "providers": "firecrawl_cloud,crawl4ai"})
+        )
+        # crawl4ai takes no headers and no map: the next listed provider runs it
+        listed = "crawl4ai,firecrawl_cloud"
+        headers = finish(
+            *scrape_async(client, {**BODY, "headers": {"A": "b"}, "providers": listed})
+        )
+        mapped = finish(
+            *scrape_async(client, {"url": BODY["url"], "providers": listed}, "map")
+        )
+        # A failure moves the request to the next listed provider
+        thread, out = scrape_async(client, {**BODY, "providers": listed})
+        ws.send_json(crawl4ai_result(ws.receive_json(), success=False))
+        failed_over = finish(thread, out)
+        # The request itself is bad: no other provider runs it
+        fake_firecrawl.replies["fc-a"] = (400, {}, {"success": False, "error": "bad"})
+        rejected = finish(
+            *scrape_async(client, {**BODY, "providers": "firecrawl_cloud,crawl4ai"})
+        )
+        assert pending("c4-pc") == 0
+        # DEFAULT_PROVIDERS sets the list of a request without providers
+        fake_firecrawl.replies["fc-a"] = page_reply("# From the API")
+        monkeypatch.setattr(routing, "DEFAULT_PROVIDERS", ("firecrawl_cloud",))
+        configured = finish(*scrape_async(client))
 
-    assert (auto["provider"], auto["served_by"]) == ("firecrawl", "firecrawl_api")
-    assert (preferred["provider"], preferred["served_by"]) == ("crawl4ai", "worker")
-    assert headers["provider"] == "firecrawl"
-    assert mapped["provider"] == "firecrawl"
-    assert job["provider"] == "crawl4ai"
-    assert reordered["provider"] == "crawl4ai"
+    assert (default["provider"], default["served_by"]) == ("crawl4ai", "worker")
+    assert default["served_by_instance_id"] == "c4-pc"
+    assert (cloud_first["provider"], cloud_first["served_by"]) == (
+        "firecrawl_cloud",
+        "firecrawl_api",
+    )
+    assert cloud_first["served_by_instance_id"] == pool_key_id
+    assert headers["provider"] == "firecrawl_cloud"
+    assert mapped["provider"] == "firecrawl_cloud"
+    assert failed_over["provider"] == "firecrawl_cloud"
+    assert rejected["error"]["code"] == "provider_rejected"
+    assert configured["provider"] == "firecrawl_cloud"
+    logged = client.get(f"/admin/calls/{failed_over['call_id']}").json()
+    assert (logged["provider"], logged["served_by"], logged["retries"]) == (
+        "firecrawl_cloud",
+        "firecrawl_api",
+        1,
+    )
+    assert [a["outcome"] for a in logged["worker_attempts"]] == ["failed"]
 
-    # firecrawl preferred, nothing runs it: no worker, no self-hosted, no pool key
-    keys = client.get("/admin/firecrawl-keys").json()
-    client.patch(f"/admin/firecrawl-keys/{keys[0]['id']}", json={"enabled": False})
-    monkeypatch.setattr(routing, "PROVIDER_ORDER", ("firecrawl", "crawl4ai"))
-    none = finish(*scrape_async(client, {**BODY, "provider": "firecrawl"}))
+    # Listed providers that run it, but none can take it now: no worker, no key
+    client.patch(f"/admin/firecrawl-keys/{pool_key_id}", json={"enabled": False})
+    none = finish(
+        *scrape_async(client, {**BODY, "providers": "firecrawl,firecrawl_cloud"})
+    )
     assert none["error"]["code"] == "no_provider_available"
     assert "firecrawl: no usable worker" in none["error"]["message"]
-    assert "crawl4ai: no usable worker runs crawl4ai" in none["error"]["message"]
-    # firecrawl:strict skips the check; its key pool answers
-    strict = finish(*scrape_async(client, {**BODY, "provider": "firecrawl:strict"}))
-    assert strict["error"]["code"] == "no_pool_key"
-    for bad in ("Firecrawl", "firecrawl:loose", "auto"):
-        reply = finish(*scrape_async(client, {**BODY, "provider": bad}))
-        assert reply["detail"][0]["type"] == "enum", bad
+    assert "firecrawl_cloud: no enabled pool key" in none["error"]["message"]
+    for bad in ("Firecrawl", "firecrawl,firecrawl", "firecrawl,", "auto"):
+        reply = finish(*scrape_async(client, {**BODY, "providers": bad}))
+        assert reply["detail"][0]["type"] == "value_error", bad
+    old_field = finish(*scrape_async(client, {**BODY, "provider": "firecrawl"}))
+    assert old_field["detail"][0]["type"] == "extra_forbidden"
 
 
 def test_heartbeat_tracks_each_provider_api(client, fake_firecrawl, monkeypatch):
@@ -678,11 +713,66 @@ def test_heartbeat_tracks_each_provider_api(client, fake_firecrawl, monkeypatch)
             "crawl4ai API is down",
         )
         # Crawl4AI is down here and nowhere else runs it
-        down = finish(*scrape_async(client, C4_STRICT))
+        down = finish(*scrape_async(client, C4_BODY))
         # Firecrawl still runs on it
         thread, out = scrape_async(client)
         ws.send_json(result(ws.receive_json()))
         up = finish(thread, out)
 
-    assert down["error"]["code"] == "no_provider_worker"
-    assert up["served_by"] == "worker"
+    assert down["error"]["code"] == "no_provider_available"
+    assert (up["provider"], up["served_by"], up["served_by_instance_id"]) == (
+        "firecrawl",
+        "worker",
+        "both",
+    )
+
+
+def test_crawl4ai_screenshot(client, fake_firecrawl):
+    png = "iVBORw0KGgoAAAANSUhEUg=="
+    body = {**C4_BODY, "formats": ["screenshot"]}
+    with connect(client) as ws:
+        hello(ws, "c4-pc", providers=("crawl4ai",))
+
+        def scrape(body, screenshot):
+            thread, out = scrape_async(client, body)
+            job = ws.receive_json()
+            message = crawl4ai_result(job)
+            message["data"]["screenshot"] = screenshot
+            ws.send_json(message)
+            return job["options"]["crawler_config"]["params"], finish(thread, out)
+
+        params, visible = scrape(body, png)
+        full_params, _ = scrape(
+            {**body, "screenshot_options": {"full_page": True}}, png
+        )
+        # Crawl4AI draws a capture error on a JPEG
+        _, failed = scrape(body, "/9j/4AAQSkZJRg==")
+
+    assert params["screenshot"] is True
+    assert "scan_full_page" not in params
+    assert full_params["scan_full_page"] is True
+    assert visible["data"]["screenshot"] == f"data:image/png;base64,{png}"
+    assert failed["success"] is False
+
+
+def test_crawl4ai_screenshot_quality(client, fake_firecrawl):
+    body = {**C4_BODY, "formats": ["screenshot"], "screenshot_options": {"quality": 60}}
+    with connect(client) as ws:
+        hello(ws, "c4-pc", providers=("crawl4ai",))
+        thread, out = scrape_async(client, body)
+        job = ws.receive_json()
+        message = crawl4ai_result(job)
+        message["data"]["screenshot"] = "/9j/4AAQSkZJRg=="
+        ws.send_json(message)
+        reply = finish(thread, out)
+
+    assert job["screenshot_quality"] == 60
+    assert "screenshot_quality" not in job["options"]
+    assert reply["data"]["screenshot"] == "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+
+
+def test_handshake_tells_the_message_limit(client):
+    with connect(client) as ws:
+        headers = dict(ws.extra_headers)
+    limit = str(hub_module.WORKER_MAX_MESSAGE_BYTES).encode()
+    assert headers[b"x-max-message-bytes"] == limit

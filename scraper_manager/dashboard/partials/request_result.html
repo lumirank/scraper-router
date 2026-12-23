@@ -8,6 +8,7 @@
         <span class="pill" x-badge="{ tone: res.ok ? 'green' : 'red', text: res.status ? 'HTTP ' + res.status : 'No reply' }"></span>
         <span class="tag" x-show="res.body && res.body.provider" x-badge="['provider', res.body && res.body.provider]"></span>
         <span class="pill" x-show="res.body && res.body.served_by" x-badge="['served', res.body && res.body.served_by, 'served by ' + $status.label('served', res.body && res.body.served_by)]"></span>
+        <span class="mono muted" x-show="res.body && res.body.served_by_instance_id" x-text="res.body && res.body.served_by_instance_id"></span>
         <span class="muted" x-text="$fmt.ms(res.ms)"></span>
       </div>
       <div class="segmented" role="group" aria-label="Reply view">

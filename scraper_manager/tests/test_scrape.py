@@ -181,3 +181,45 @@ def test_all_keys_rate_limited_gets_429(
     assert response.status_code == 429
     assert response.json()["error"]["code"] == "pool_rate_limited"
     assert 35 <= int(response.headers["Retry-After"]) <= 40
+
+
+@pytest.mark.parametrize(
+    ("options", "sent"),
+    [
+        (None, "screenshot"),
+        ({}, "screenshot"),
+        ({"full_page": True}, {"type": "screenshot", "fullPage": True}),
+        (
+            {"full_page": True, "quality": 80},
+            {"type": "screenshot", "fullPage": True, "quality": 80},
+        ),
+    ],
+)
+def test_firecrawl_cloud_screenshot(client, db_session, fake_firecrawl, options, sent):
+    create_firecrawl_key(db_session, "a", "fc-a")
+    status, headers, reply = page_reply()
+    reply["data"]["screenshot"] = "https://storage.example.com/shot.png"
+    fake_firecrawl.replies["fc-a"] = (status, headers, reply)
+
+    response = post(
+        client,
+        body={
+            "url": "https://example.com",
+            "providers": "firecrawl_cloud",
+            "formats": ["screenshot"],
+            "screenshot_options": options,
+        },
+    )
+
+    assert fake_firecrawl.requests[0][2]["formats"] == [sent]
+    data = response.json()["data"]
+    assert data["screenshot"] == "https://storage.example.com/shot.png"
+
+
+def test_bad_screenshot_options_refused(client, fake_firecrawl):
+    body = {"url": "https://example.com", "screenshot_options": {"full_page": True}}
+    assert post(client, body=body).status_code == 422
+    for options in ({"quality": 0}, {"quality": 101}, {"fullPage": True}):
+        body = {**body, "formats": ["screenshot"], "screenshot_options": options}
+        assert post(client, body=body).status_code == 422
+    assert not fake_firecrawl.requests

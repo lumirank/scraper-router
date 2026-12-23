@@ -16,6 +16,15 @@ from worker_shell.queue_service import EnqueueResult, QueueService
 
 log = logging.getLogger(__name__)
 
+# Message limit of a server that sends no X-Max-Message-Bytes.
+DEFAULT_MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+
+
+def max_message_bytes(ws: ClientConnection) -> int:
+    """The server's message limit, from its handshake reply."""
+    value = ws.response.headers.get("X-Max-Message-Bytes", "") if ws.response else ""
+    return int(value) if value.isdecimal() else DEFAULT_MAX_MESSAGE_BYTES
+
 
 class Outbox:
     """FIFO of outgoing messages; a message leaves only after a successful send."""
@@ -121,8 +130,12 @@ class ServerConnection:
             await asyncio.gather(sender, return_exceptions=True)
 
     async def _send_loop(self, ws: ClientConnection) -> None:
+        limit = max_message_bytes(ws)
         while True:
-            message = await self._outbox.peek()
+            queued = await self._outbox.peek()
+            message = protocol.fit_job_result(queued, limit)
+            if message is not queued:
+                log.warning("job result over the server limit of %d bytes; sent an error", limit)
             await ws.send(message)
             self._outbox.pop()
 

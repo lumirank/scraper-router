@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 580" width="1160" height="580" role="img" aria-labelledby="arch-title arch-desc">
 <title id="arch-title">Scraper Router architecture</title>
-<desc id="arch-desc">Client apps call scraper_manager over HTTPS with a client key. The provider in each request picks the scraper: Firecrawl or Crawl4AI. Workers connect out to the server over a websocket and run Firecrawl, Crawl4AI, or both. A job goes to a worker that runs its provider. Firecrawl requests then fall back to a self-hosted Firecrawl, then to the Firecrawl API through a pool of keys. Crawl4AI runs on workers only. Postgres stores calls, keys, and logs.</desc>
+<desc id="arch-desc">Client apps call scraper_manager over HTTPS with a client key. Each request lists its providers in order: firecrawl, crawl4ai, or firecrawl_cloud. Workers connect out to the server over a websocket and run Firecrawl, Crawl4AI, or both. Provider firecrawl runs on Firecrawl workers, then the self-hosted Firecrawl. Provider crawl4ai runs on Crawl4AI workers. Provider firecrawl_cloud runs on the Firecrawl API through a pool of keys. A failure moves the request to the next listed provider. Postgres stores calls, keys, and logs.</desc>
 <style>
 text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 .dg-bg { fill: #ffffff; }
@@ -50,7 +50,7 @@ text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica
 <path class="dg-line dg-flow" d="M212 290H316" marker-end="url(#dg-arrow)"/>
 <text class="dg-edge" x="264" y="278" text-anchor="middle">HTTPS</text>
 <text class="dg-sub" x="264" y="310" text-anchor="middle">client key</text>
-<text class="dg-sub" x="264" y="326" text-anchor="middle">+ provider</text>
+<text class="dg-sub" x="264" y="326" text-anchor="middle">+ providers</text>
 
 <!-- Server host -->
 <rect class="dg-group" x="320" y="30" width="440" height="540" rx="16"/>
@@ -66,7 +66,7 @@ text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica
 <text class="dg-sub" x="376" y="190">4 routes, client key</text>
 <rect class="dg-chip dg-chip--accent" x="545" y="144" width="175" height="62" rx="9"/>
 <text class="dg-chip-title" x="561" y="170">Provider router</text>
-<text class="dg-sub" x="561" y="190">firecrawl | crawl4ai</text>
+<text class="dg-sub" x="561" y="190">list order, failover</text>
 
 <rect class="dg-chip" x="360" y="214" width="175" height="62" rx="9"/>
 <text class="dg-chip-title" x="376" y="240">Worker hub</text>
@@ -131,5 +131,5 @@ text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica
 <path class="dg-line dg-flow" d="M762 516H876" marker-end="url(#dg-arrow)"/>
 <g class="dg-badge"><circle cx="820" cy="516" r="11"/><text x="820" y="520" text-anchor="middle">3</text></g>
 <text class="dg-edge" x="820" y="495" text-anchor="middle">HTTPS</text>
-<text class="dg-sub" x="820" y="547" text-anchor="middle">fallback</text>
+<text class="dg-sub" x="820" y="547" text-anchor="middle">firecrawl_cloud</text>
 </svg>

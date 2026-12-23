@@ -7,6 +7,18 @@ import httpx
 from worker_shell.providers.base import ScrapeOutcome, transport_error
 
 ERROR_MAX_LENGTH = 2000
+# Result fields the server reads, sent unchanged
+RESULT_FIELDS = (
+    "url",
+    "redirected_url",
+    "success",
+    "status_code",
+    "html",
+    "cleaned_html",
+    "screenshot",
+    "metadata",
+    "response_headers",
+)
 
 
 class Crawl4aiClient:
@@ -37,7 +49,7 @@ class Crawl4aiClient:
         return await self.scrape(url, options)
 
     async def scrape(self, url: str, options: dict[str, Any]) -> ScrapeOutcome:
-        """POST /crawl for 1 URL; `data` is the first entry of `results`."""
+        """POST /crawl for 1 URL; `data` is the first entry of `results`, trimmed."""
         # `options` passes through as the /crawl body; `urls` always holds `url` alone.
         body = {**options, "urls": [url]}
         try:
@@ -65,4 +77,22 @@ class Crawl4aiClient:
             return ScrapeOutcome(
                 False, resp.status_code, None, str(error or "crawl failed")[:ERROR_MAX_LENGTH]
             )
-        return ScrapeOutcome(True, resp.status_code, result, None)
+        return ScrapeOutcome(True, resp.status_code, trim_result(result), None)
+
+
+def trim_result(result: dict[str, Any]) -> dict[str, Any]:
+    """The fields the server reads; `media` alone can take 30 MB on a long page."""
+    trimmed = {name: result[name] for name in RESULT_FIELDS if name in result}
+    markdown = result.get("markdown")
+    if isinstance(markdown, dict):
+        markdown = {"raw_markdown": markdown.get("raw_markdown")}
+    trimmed["markdown"] = markdown
+    links = result.get("links")
+    if isinstance(links, dict):
+        links = {
+            group: [{"href": link.get("href")} for link in found if isinstance(link, dict)]
+            for group, found in links.items()
+            if isinstance(found, list)
+        }
+    trimmed["links"] = links
+    return trimmed

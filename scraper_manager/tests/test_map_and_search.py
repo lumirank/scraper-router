@@ -83,3 +83,16 @@ def test_search_skips_self_hosted_and_maps_results(
     assert (data["news"], data["images"]) == (None, None)
     result = data["web"][0]
     assert (result["title"], result["page"]["markdown"]) == ("Example", "# Example")
+
+
+def test_search_screenshot_options(client, fake_firecrawl):
+    fake_firecrawl.replies["fc-a"] = (200, {}, {"success": True, "data": {"web": []}})
+    body = {"query": "example", "screenshot_options": {"full_page": True}}
+
+    refused = client.post("/search", json=body, headers=HEADERS)
+    client.post("/search", json={**body, "formats": ["screenshot"]}, headers=HEADERS)
+
+    assert refused.status_code == 422
+    assert fake_firecrawl.requests[0][2]["scrapeOptions"]["formats"] == [
+        {"type": "screenshot", "fullPage": True}
+    ]

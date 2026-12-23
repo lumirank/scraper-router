@@ -33,12 +33,12 @@ router = APIRouter()
 def scrape(body: ScrapeRequest, db: DbSession, api_key: ClientKeyOrNone):
     """Scrape a page.
 
-    `provider` is the routing key; omitted, the first available provider in
-    `PROVIDER_ORDER` runs it. `firecrawl`: workers first, then the self-hosted
-    Firecrawl unless a format is in `SELF_HOSTED_UNSUPPORTED`, then the Firecrawl
-    API, where a pool key out of credits (402) or rate limited (429) moves the call
-    to the next key. `crawl4ai`: workers that run Crawl4AI only, with no fallback;
-    it takes no `headers` and no format `json`, so routing skips it for those."""
+    `providers` lists who may run it, in order; omitted: `DEFAULT_PROVIDERS`.
+    The first listed provider that runs the fields and can take it now runs it;
+    a failure moves it to the next one. `firecrawl`: its workers, then the
+    self-hosted Firecrawl. `crawl4ai`: its workers; no `headers`, no format `json`.
+    `firecrawl_cloud`: the Firecrawl API, where a pool key out of credits (402) or
+    rate limited (429) moves the call to the next key."""
     return scraper.scrape(db, api_key, body)
 
 
@@ -51,10 +51,9 @@ def scrape(body: ScrapeRequest, db: DbSession, api_key: ClientKeyOrNone):
 def map_site(body: MapRequest, db: DbSession, api_key: ClientKeyOrNone):
     """List a site's URLs.
 
-    Reads the sitemap and links of a site without scraping each page. Only
-    `firecrawl` runs it: `crawl4ai` routes to Firecrawl, and `crawl4ai:strict`
-    gets 400 `provider_unsupported`. Runs on workers and the self-hosted
-    Firecrawl first, with the same fallback as scrape."""
+    Reads the sitemap and links of a site without scraping each page. Runs on
+    `firecrawl` (its workers, then the self-hosted Firecrawl) or `firecrawl_cloud`,
+    in the order `providers` lists them; `crawl4ai` does not run it."""
     return scraper.map_site(db, api_key, body)
 
 
@@ -68,9 +67,8 @@ def search(body: SearchRequest, db: DbSession, api_key: ClientKeyOrNone):
     """Search the web.
 
     Returns web, news, or image results, and with `formats` scrapes each web and
-    news result. Only `firecrawl` runs it: `crawl4ai` routes to Firecrawl, and
-    `crawl4ai:strict` gets 400 `provider_unsupported`. Runs on the Firecrawl API
-    while `search` is in `SELF_HOSTED_UNSUPPORTED`, as it is by default."""
+    news result. Runs on `firecrawl_cloud`; on `firecrawl` only once `search`
+    leaves `SELF_HOSTED_UNSUPPORTED`. `crawl4ai` does not run it."""
     return scraper.search(db, api_key, body)
 
 
@@ -84,10 +82,9 @@ def crawl(body: CrawlRequest, db: DbSession, api_key: ClientKeyOrNone):
     """Start a crawl.
 
     Starts a crawl of up to `limit` pages and returns its job id at once. Poll
-    `GET /crawl/{job_id}` for progress and pages. Only `firecrawl` runs it:
-    `crawl4ai` routes to Firecrawl, and `crawl4ai:strict` gets 400
-    `provider_unsupported`. The self-hosted Firecrawl runs it first, with the same
-    fallback as scrape; every poll goes to whichever Firecrawl started it."""
+    `GET /crawl/{job_id}` for progress and pages. Runs on `firecrawl` (the
+    self-hosted Firecrawl, not workers) or `firecrawl_cloud`, in the order
+    `providers` lists them; every poll goes to the Firecrawl that started it."""
     return scraper.crawl(db, api_key, body)
 
 

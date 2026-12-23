@@ -91,7 +91,7 @@ def self_hosted_skip_reason(operation: str, formats: list[str]) -> str | None:
     ]
     if not unsupported:
         return None
-    return f"Skipped: self-hosted Firecrawl does not run {', '.join(unsupported)}"
+    return f"SELF_HOSTED_UNSUPPORTED lists {', '.join(unsupported)}"
 
 
 def post_self_hosted(

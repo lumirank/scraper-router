@@ -1,10 +1,10 @@
-"""Websocket protocol v4 messages. Spec: docs/websocket_protocol.md."""
+"""Websocket protocol v5 messages. Spec: docs/websocket_protocol.md."""
 
 import json
 from dataclasses import dataclass, field
 from typing import Any
 
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 
 # Server to worker; both run in the job queue.
 FETCH = "fetch"
@@ -69,6 +69,8 @@ class Job:
     options: dict[str, Any] = field(default_factory=dict)
     type: str = FETCH
     provider: str = "firecrawl"
+    # JPEG quality for the screenshot; None keeps the provider's PNG.
+    screenshot_quality: int | None = None
 
 
 @dataclass(frozen=True)
@@ -116,7 +118,18 @@ def parse_job(msg: dict[str, Any]) -> Job:
     provider = msg.get("provider")
     if not isinstance(provider, str) or not provider:
         raise ProtocolError("'provider' must be a non-empty string")
-    return Job(job_id=job_id, url=url, options=options, type=msg["type"], provider=provider)
+    quality = msg.get("screenshot_quality")
+    # `type` check: True is an int too.
+    if quality is not None and (type(quality) is not int or not 1 <= quality <= 100):
+        raise ProtocolError("'screenshot_quality' must be an integer from 1 to 100")
+    return Job(
+        job_id=job_id,
+        url=url,
+        options=options,
+        type=msg["type"],
+        provider=provider,
+        screenshot_quality=quality,
+    )
 
 
 def request_id_of(msg: dict[str, Any]) -> str | None:
@@ -235,6 +248,19 @@ def job_result(
         error=error,
         duration_ms=duration_ms,
     )
+
+
+def fit_job_result(message: str, max_bytes: int) -> str:
+    """`message`, or a failed result in its place when a job result is over `max_bytes`."""
+    # `_envelope` writes ASCII, so characters are bytes.
+    if len(message) <= max_bytes:
+        return message
+    msg = json.loads(message)
+    if msg["type"] not in {f"{job_type}_result" for job_type in JOB_TYPES}:
+        return message
+    size_mb, max_mb = len(message) / 1024**2, max_bytes / 1024**2
+    error = f"result is {size_mb:.1f} MB; the server takes {max_mb:.1f} MB"
+    return json.dumps({**msg, "success": False, "data": None, "error": error})
 
 
 def control_result(

@@ -13,13 +13,15 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 # Websocket protocol version; spec in docs/websocket_protocol.md
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 # Failed jobs in a row that put a worker in cooldown
 WORKER_MAX_FAILURES = int(os.getenv("WORKER_MAX_FAILURES") or 3)
 # Seconds a worker sits out after WORKER_MAX_FAILURES failed jobs
 WORKER_COOLDOWN_SECONDS = int(os.getenv("WORKER_COOLDOWN_SECONDS") or 60)
 # Seconds between worker_status heartbeats to each worker; 0 turns them off
 WORKER_HEARTBEAT_SECONDS = float(os.getenv("WORKER_HEARTBEAT_SECONDS") or 15)
+# Largest websocket message a worker may send
+WORKER_MAX_MESSAGE_BYTES = int(os.getenv("WORKER_MAX_MESSAGE_MB") or 64) * 1024 * 1024
 # Seconds a worker has to answer a heartbeat before it counts as unhealthy;
 # defaults to the full interval, so the reply may take until the next heartbeat
 WORKER_HEARTBEAT_TIMEOUT_SECONDS = float(
@@ -270,8 +272,11 @@ def map_message(body: dict) -> dict:
 
 def crawl4ai_scrape_message(body: dict) -> dict:
     """A Crawl4AI /crawl body as a protocol fetch message; `urls` holds 1 URL."""
-    options = {k: v for k, v in body.items() if k != "urls"}
-    return _job_message("fetch", "crawl4ai", body["urls"][0], options)
+    options = {k: v for k, v in body.items() if k not in ("urls", "screenshot_quality")}
+    message = _job_message("fetch", "crawl4ai", body["urls"][0], options)
+    if "screenshot_quality" in body:
+        message["screenshot_quality"] = body["screenshot_quality"]
+    return message
 
 
 class WorkerHub:

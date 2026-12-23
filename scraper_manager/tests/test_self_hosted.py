@@ -76,9 +76,14 @@ def test_unsupported_format_skips_self_hosted(
     fake_firecrawl.replies["fc-a"] = page_reply()
     body = {"url": "https://example.com", "formats": ["json"], "json_prompt": "price"}
 
-    assert post(client, body).json()["served_by"] == "firecrawl_api"
+    reply = post(client, body).json()
+    # SELF_HOSTED_UNSUPPORTED lists json: routing skips firecrawl for firecrawl_cloud
+    assert (reply["provider"], reply["served_by"]) == (
+        "firecrawl_cloud",
+        "firecrawl_api",
+    )
     assert fake_self_hosted.requests == []
-    assert last_call(client, db_session)["self_hosted_error"].startswith("Skipped")
+    assert last_call(client, db_session)["self_hosted_error"] is None
 
 
 def test_self_hosted_unreachable_falls_back(

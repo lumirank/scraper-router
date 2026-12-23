@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from dataclasses import replace
 
 from worker_shell import protocol, service
 from worker_shell.config import STATUS_FILE, Settings
@@ -11,6 +12,7 @@ from worker_shell.control import ControlHandler
 from worker_shell.protocol import Job
 from worker_shell.providers import Crawl4aiClient, FirecrawlClient, ProviderClient
 from worker_shell.queue_service import QueueService
+from worker_shell.screenshots import to_jpeg
 from worker_shell.status import StatusFile
 
 log = logging.getLogger(__name__)
@@ -22,9 +24,18 @@ RESTART_DRAIN_SECONDS = 10.0
 def make_job_handler(
     clients: dict[str, ProviderClient], outbox: Outbox, status: StatusFile | None = None
 ):
+    # 1 conversion at a time; a long page takes about 200 MB of memory.
+    converting = asyncio.Lock()
+
     async def handle(job: Job) -> None:
         started = time.monotonic()
         outcome = await clients[job.provider].run(job.type, job.url, job.options)
+        if job.screenshot_quality and outcome.success and "screenshot" in outcome.data:
+            async with converting:
+                jpeg = await asyncio.to_thread(
+                    to_jpeg, outcome.data["screenshot"], job.screenshot_quality
+                )
+            outcome = replace(outcome, data={**outcome.data, "screenshot": jpeg})
         duration_ms = int((time.monotonic() - started) * 1000)
         log.info(
             "%s job %s on %s done success=%s in %dms",

@@ -1337,6 +1337,20 @@ td:first-child code {
   font-weight: 550;
 }
 
+/* Tick and cross marks in capability tables */
+.yes,
+.no {
+  font-weight: 700;
+}
+
+.yes {
+  color: var(--ok);
+}
+
+.no {
+  color: var(--err);
+}
+
 .req {
   color: var(--err);
   font-size: 11.5px;

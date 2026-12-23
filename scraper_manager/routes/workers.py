@@ -99,6 +99,7 @@ def admin_send_worker_job_to_worker(
 def admin_send_worker_job_to_cloud(worker_job_id: str, user: CurrentUser):
     """Send a queued job to the cloud.
 
-    A Firecrawl job leaves the queue and runs on the Firecrawl API key pool now.
-    A Crawl4AI job has no cloud; it fails with 503 `no_provider_worker`."""
+    The job leaves the worker queue now. A `firecrawl` job goes on to the
+    self-hosted Firecrawl when it is set; then, as on a failure, the call moves to
+    the next listed provider, such as `firecrawl_cloud`."""
     workers.send_job_to_cloud(worker_job_id)

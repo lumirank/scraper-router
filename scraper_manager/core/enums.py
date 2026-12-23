@@ -6,43 +6,31 @@ from enum import StrEnum
 
 
 class Provider(StrEnum):
-    """A scraper provider.
+    """A scraper provider; the request's `providers` list names them.
 
-    - `firecrawl`: Firecrawl. Runs `scrape`, `map`, `search`, and `crawl`, on workers, the self-hosted Firecrawl, or the Firecrawl API key pool.
-    - `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers only."""
-
-    FIRECRAWL = "firecrawl"
-    CRAWL4AI = "crawl4ai"
-
-
-# Separator of a strict routing key: <provider>:strict
-STRICT_SUFFIX = ":strict"
-
-
-class RoutingKey(StrEnum):
-    """The request's `provider` field: which provider runs the request.
-
-    - omitted or `null`: auto. The first available provider in `PROVIDER_ORDER` runs it.
-    - `firecrawl`: prefer Firecrawl. Not available: the next available provider in `PROVIDER_ORDER`.
-    - `crawl4ai`: prefer Crawl4AI. Not available: the next available provider in `PROVIDER_ORDER`.
-    - `firecrawl:strict`: Firecrawl only. Not available: an error, no other provider.
-    - `crawl4ai:strict`: Crawl4AI only. Not available: an error, no other provider.
-
-    Available: the provider runs the operation and every field, and can take the request now.
-    The choice happens once, before the request runs. A provider that runs it and fails returns its error."""
+    - `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.
+    - `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers that run Crawl4AI.
+    - `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits."""
 
     FIRECRAWL = "firecrawl"
     CRAWL4AI = "crawl4ai"
-    FIRECRAWL_STRICT = "firecrawl:strict"
-    CRAWL4AI_STRICT = "crawl4ai:strict"
+    FIRECRAWL_CLOUD = "firecrawl_cloud"
 
-    @property
-    def provider(self) -> Provider:
-        return Provider(self.value.removesuffix(STRICT_SUFFIX))
 
-    @property
-    def strict(self) -> bool:
-        return self.value.endswith(STRICT_SUFFIX)
+def parse_providers(text: str) -> list[Provider]:
+    """A comma-separated provider list, in order; raises ValueError on a bad list."""
+    names = [name.strip() for name in text.split(",")]
+    if not names or any(not name for name in names):
+        raise ValueError("providers: a comma-separated list of provider names")
+    known = [p.value for p in Provider]
+    unknown = [name for name in names if name not in known]
+    if unknown:
+        raise ValueError(
+            f"providers: unknown {', '.join(unknown)}; use {', '.join(known)}"
+        )
+    if len(set(names)) != len(names):
+        raise ValueError("providers: each provider at most once")
+    return [Provider(name) for name in names]
 
 
 class Operation(StrEnum):
@@ -104,7 +92,7 @@ class PageFormat(StrEnum):
     - `html`: cleaned HTML.
     - `raw_html`: HTML as the page served it.
     - `links`: the links found on the page.
-    - `screenshot`: a screenshot: a URL on Firecrawl, a `data:image/png;base64,` URL on Crawl4AI.
+    - `screenshot`: a screenshot: a URL on Firecrawl, a `data:image/` URL on Crawl4AI.
     - `json`: structured data from `json_schema` or `json_prompt`; Firecrawl only."""
 
     MARKDOWN = "markdown"

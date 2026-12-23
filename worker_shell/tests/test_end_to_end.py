@@ -2,11 +2,14 @@ import asyncio
 import json
 
 import httpx
+import pytest
 from websockets.asyncio.server import serve
 
+from worker_shell import protocol
 from worker_shell.app import make_job_handler
 from worker_shell.connection import Outbox, ServerConnection
 from worker_shell.providers import Crawl4aiClient, FirecrawlClient
+from worker_shell.providers.crawl4ai import trim_result
 from worker_shell.queue_service import QueueService
 
 FC = {"provider": "firecrawl"}
@@ -34,10 +37,10 @@ async def test_fetch_round_trip():
         received.append(json.loads(await ws.recv()))
         for job_id, url in [("ok", "https://a.io"), ("bad", "https://fail.io"), ("ok", "x")]:
             await ws.send(
-                json.dumps({"type": "fetch", "version": 4, **FC, "job_id": job_id, "url": url})
+                json.dumps({"type": "fetch", "version": 5, **FC, "job_id": job_id, "url": url})
             )
         await ws.send("garbage")
-        await ws.send(json.dumps({"type": "fetch", "version": 4, **FC, "job_id": "z"}))
+        await ws.send(json.dumps({"type": "fetch", "version": 5, **FC, "job_id": "z"}))
         while len(received) < 5:
             received.append(json.loads(await ws.recv()))
         done.set()
@@ -80,7 +83,7 @@ async def test_worker_restart_sends_reply_then_exits(monkeypatch, tmp_path):
 
     async def server(ws):
         received.append(json.loads(await ws.recv()))
-        await ws.send(json.dumps({"type": "worker_restart", "version": 4, "request_id": "r1"}))
+        await ws.send(json.dumps({"type": "worker_restart", "version": 5, "request_id": "r1"}))
         received.append(json.loads(await ws.recv()))
         await ws.wait_closed()
 
@@ -122,7 +125,7 @@ async def test_map_jobs_share_the_fetch_queue():
             {"type": "map", "job_id": "bad"},
         ]
         for job in jobs:
-            await ws.send(json.dumps({"version": 4, **FC, **job}))
+            await ws.send(json.dumps({"version": 5, **FC, **job}))
         while len(received) < 6:
             received.append(json.loads(await ws.recv()))
             if sum(m["type"] == "map_rejected" for m in received) == 2:
@@ -202,7 +205,7 @@ async def test_crawl4ai_jobs_and_provider_checks():
             {"type": "fetch", "job_id": "f2", "url": "https://a.io"},
         ]
         for job in jobs:
-            await ws.send(json.dumps({"version": 4, **job}))
+            await ws.send(json.dumps({"version": 5, **job}))
         while len(received) < 7:
             received.append(json.loads(await ws.recv()))
         done.set()
@@ -238,3 +241,55 @@ async def test_crawl4ai_jobs_and_provider_checks():
     assert "'provider'" in by_key[("fetch_rejected", "f2")]["detail"]
     # `options` pass through as the /crawl body; `urls` holds the job URL alone.
     assert bodies[0] == {"crawler_config": {}, "urls": ["https://a.io"]}
+
+
+def test_crawl4ai_result_keeps_only_what_the_server_reads():
+    trimmed = trim_result(
+        {
+            "url": "https://a.io",
+            "success": True,
+            "screenshot": "iVBORw0KGgo",
+            "media": {"images": [{"src": "x"}]},
+            "markdown": {"raw_markdown": "# A", "references_markdown": "refs"},
+            "links": {"internal": [{"href": "https://a.io/b", "text": "B"}], "external": []},
+        }
+    )
+    assert trimmed == {
+        "url": "https://a.io",
+        "success": True,
+        "screenshot": "iVBORw0KGgo",
+        "markdown": {"raw_markdown": "# A"},
+        "links": {"internal": [{"href": "https://a.io/b"}], "external": []},
+    }
+
+
+@pytest.mark.parametrize(("limit", "fits"), [("1000", False), ("100000", True), (None, True)])
+async def test_result_over_the_server_limit_becomes_an_error(limit, fits):
+    received: list[dict] = []
+    done = asyncio.Event()
+
+    async def server(ws):
+        await ws.recv()
+        for _ in range(2):
+            received.append(json.loads(await ws.recv()))
+        done.set()
+
+    def add_limit(connection, request, response):
+        if limit:
+            response.headers["X-Max-Message-Bytes"] = limit
+
+    outbox = Outbox()
+    for job_id, size in (("big", 5000), ("small", 5)):
+        outbox.put(protocol.job_result("fetch", job_id, True, 200, {"html": "x" * size}, None, 1))
+    queue = QueueService(make_job_handler({}, outbox), capacity=1, concurrency=1)
+    async with serve(server, "127.0.0.1", 0, process_response=add_limit) as srv:
+        port = srv.sockets[0].getsockname()[1]
+        conn = ServerConnection(f"ws://127.0.0.1:{port}", "k", "w1", queue, outbox, 0.1, 1)
+        task = asyncio.create_task(conn.run_forever())
+        await asyncio.wait_for(done.wait(), 5)
+        task.cancel()
+
+    big, small = received
+    assert (big["job_id"], big["success"], big["data"] is not None) == ("big", fits, fits)
+    assert fits or "the server takes" in big["error"]
+    assert small["success"] is True

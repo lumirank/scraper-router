@@ -62,7 +62,7 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 
 `POST /scrape`
 
-`provider` is the routing key; omitted, the first available provider in `PROVIDER_ORDER` runs it. `firecrawl`: workers first, then the self-hosted Firecrawl unless a format is in `SELF_HOSTED_UNSUPPORTED`, then the Firecrawl API, where a pool key out of credits (402) or rate limited (429) moves the call to the next key. `crawl4ai`: workers that run Crawl4AI only, with no fallback; it takes no `headers` and no format `json`, so routing skips it for those.
+`providers` lists who may run it, in order; omitted: `DEFAULT_PROVIDERS`. The first listed provider that runs the fields and can take it now runs it; a failure moves it to the next one. `firecrawl`: its workers, then the self-hosted Firecrawl. `crawl4ai`: its workers; no `headers`, no format `json`. `firecrawl_cloud`: the Firecrawl API, where a pool key out of credits (402) or rate limited (429) moves the call to the next key.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -70,21 +70,22 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`, and runs on Firecrawl only. |
+| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
 | `json_prompt` | string or null | no |  | What to extract into the `json` result. |
+| `screenshot_options` | [ScreenshotOptions](#screenshotoptions) or null | no |  | How to capture the screenshot; needs format `screenshot`. Null captures the visible part as a PNG. |
 | `only_main_content` | boolean | no | `true` | Drop headers, navigation, and footers. |
 | `include_tags` | array of string or null | no |  | Keep only these HTML tags, classes, or ids. |
 | `exclude_tags` | array of string or null | no |  | Remove these HTML tags, classes, or ids. |
 | `wait_for_ms` | integer or null | no |  | Wait this long after a page loads, before reading it. |
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
-| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; Firecrawl only. |
+| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
 
 ```json
 {
-  "provider": "firecrawl",
+  "providers": "firecrawl,firecrawl_cloud",
   "url": "https://example.com",
   "formats": [
     "markdown"
@@ -97,13 +98,13 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 | Status | Body | Description |
 |---|---|---|
 | `200` | [ScrapeResult](#scraperesult) | Success. |
-| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
 | `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
 | `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ## Map
@@ -114,7 +115,7 @@ List the URLs of a site without scraping them.
 
 `POST /map`
 
-Reads the sitemap and links of a site without scraping each page. Only `firecrawl` runs it: `crawl4ai` routes to Firecrawl, and `crawl4ai:strict` gets 400 `provider_unsupported`. Runs on workers and the self-hosted Firecrawl first, with the same fallback as scrape.
+Reads the sitemap and links of a site without scraping each page. Runs on `firecrawl` (its workers, then the self-hosted Firecrawl) or `firecrawl_cloud`, in the order `providers` lists them; `crawl4ai` does not run it.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -122,7 +123,7 @@ Reads the sitemap and links of a site without scraping each page. Only `firecraw
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. |
 | `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
@@ -133,7 +134,7 @@ Reads the sitemap and links of a site without scraping each page. Only `firecraw
 
 ```json
 {
-  "provider": "firecrawl",
+  "providers": "firecrawl,firecrawl_cloud",
   "url": "https://example.com"
 }
 ```
@@ -143,13 +144,13 @@ Reads the sitemap and links of a site without scraping each page. Only `firecraw
 | Status | Body | Description |
 |---|---|---|
 | `200` | [MapResult](#mapresult) | Success. |
-| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
 | `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
 | `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ## Search
@@ -160,7 +161,7 @@ Search the web, and scrape the results when asked.
 
 `POST /search`
 
-Returns web, news, or image results, and with `formats` scrapes each web and news result. Only `firecrawl` runs it: `crawl4ai` routes to Firecrawl, and `crawl4ai:strict` gets 400 `provider_unsupported`. Runs on the Firecrawl API while `search` is in `SELF_HOSTED_UNSUPPORTED`, as it is by default.
+Returns web, news, or image results, and with `formats` scrapes each web and news result. Runs on `firecrawl_cloud`; on `firecrawl` only once `search` leaves `SELF_HOSTED_UNSUPPORTED`. `crawl4ai` does not run it.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -168,7 +169,7 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of [SearchSource](#searchsource) | no | `["web"]` | Which results; every value is in `SearchSource`. |
@@ -179,11 +180,12 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 | `exclude_domains` | array of string or null | no |  | No results from these domains; not with `include_domains`. |
 | `formats` | array of [SearchFormat](#searchformat) or null | no |  | Scrape each web and news result into these formats; every value is in `SearchFormat`. Null scrapes nothing. |
 | `only_main_content` | boolean | no | `true` | With `formats`, drop headers, navigation, and footers. |
+| `screenshot_options` | [ScreenshotOptions](#screenshotoptions) or null | no |  | How to capture each result's screenshot; needs format `screenshot`. |
 | `timeout_ms` | integer or null | no |  | Give up after this long. |
 
 ```json
 {
-  "provider": "firecrawl",
+  "providers": "firecrawl,firecrawl_cloud",
   "query": "firecrawl self hosting"
 }
 ```
@@ -193,13 +195,13 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 | Status | Body | Description |
 |---|---|---|
 | `200` | [SearchResult](#searchresult) | Success. |
-| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
 | `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
 | `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ## Crawl
@@ -210,7 +212,7 @@ Crawl a site in the background: start it, poll it, cancel it.
 
 `POST /crawl`
 
-Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET /crawl/{job_id}` for progress and pages. Only `firecrawl` runs it: `crawl4ai` routes to Firecrawl, and `crawl4ai:strict` gets 400 `provider_unsupported`. The self-hosted Firecrawl runs it first, with the same fallback as scrape; every poll goes to whichever Firecrawl started it.
+Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET /crawl/{job_id}` for progress and pages. Runs on `firecrawl` (the self-hosted Firecrawl, not workers) or `firecrawl_cloud`, in the order `providers` lists them; every poll goes to the Firecrawl that started it.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -218,17 +220,18 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`, and runs on Firecrawl only. |
+| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
 | `json_prompt` | string or null | no |  | What to extract into the `json` result. |
+| `screenshot_options` | [ScreenshotOptions](#screenshotoptions) or null | no |  | How to capture the screenshot; needs format `screenshot`. Null captures the visible part as a PNG. |
 | `only_main_content` | boolean | no | `true` | Drop headers, navigation, and footers. |
 | `include_tags` | array of string or null | no |  | Keep only these HTML tags, classes, or ids. |
 | `exclude_tags` | array of string or null | no |  | Remove these HTML tags, classes, or ids. |
 | `wait_for_ms` | integer or null | no |  | Wait this long after a page loads, before reading it. |
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
-| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; Firecrawl only. |
+| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
 | `limit` | integer | no | `100` | Most pages to crawl. |
 | `include_paths` | array of string or null | no |  | Only URL paths matching these regular expressions. |
 | `exclude_paths` | array of string or null | no |  | Skip URL paths matching these regular expressions. |
@@ -241,7 +244,7 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 
 ```json
 {
-  "provider": "firecrawl",
+  "providers": "firecrawl,firecrawl_cloud",
   "url": "https://example.com",
   "formats": [
     "markdown"
@@ -254,13 +257,13 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 | Status | Body | Description |
 |---|---|---|
 | `200` | [CrawlStarted](#crawlstarted) | Success. |
-| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: a strict routing key names a provider that does not run this operation or field. |
+| `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
 | `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
 | `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: no provider can run the request now. `no_provider_worker`: no usable worker runs the strict provider. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
 | `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
 
 ### Get a crawl's status
@@ -865,7 +868,7 @@ The job runs on this worker at its next free slot. If the worker goes offline, d
 
 `POST /admin/worker-jobs/{worker_job_id}/send-to-cloud`
 
-A Firecrawl job leaves the queue and runs on the Firecrawl API key pool now. A Crawl4AI job has no cloud; it fails with 503 `no_provider_worker`.
+The job leaves the worker queue now. A `firecrawl` job goes on to the self-hosted Firecrawl when it is set; then, as on a failure, the call moves to the next listed provider, such as `firecrawl_cloud`.
 
 **Auth:** `Session`
 
@@ -990,7 +993,7 @@ Calls by status, per client key, per server, and per pool key.
 | `status` | [CallStatus](#callstatus) | yes |  | Where the call is; every value is in `CallStatus`. |
 | `stage` | [ServedBy](#servedby) or null | yes |  | Where it runs now or ran last; values as in `ServedBy`. |
 | `operation` | [Operation](#operation) | yes |  | What it does; every value is in `Operation`. |
-| `provider` | [Provider](#provider) | yes |  | The provider routing picked; every value is in `Provider`. |
+| `provider` | [Provider](#provider) | yes |  | The provider that served it, or the last one tried; every value is in `Provider`. |
 | `client` | string | yes |  | Name of the client access key that sent it. |
 | `client_key` | string | yes |  | First 10 characters of that key. |
 | `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
@@ -998,6 +1001,7 @@ Calls by status, per client key, per server, and per pool key.
 | `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
 | `attempts` | integer | yes |  | Pool keys tried. |
 | `served_by` | [ServedBy](#servedby) or null | yes |  | Who replied; null when none replied. |
+| `served_by_instance_id` | string or null | yes |  | Worker name, self-hosted host name, or pool key id of who replied; null when none replied. |
 | `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
 | `worker_error` | string or null | yes |  | Errors of the workers that failed it, in order; null when none failed. |
 | `worker_attempts` | array of [WorkerAttemptOut](#workerattemptout) | yes |  | Every worker tried, in order; empty for calls logged before it was stored. |
@@ -1026,7 +1030,7 @@ Calls by status, per client key, per server, and per pool key.
 | `status` | [CallStatus](#callstatus) | yes |  | Where the call is; every value is in `CallStatus`. |
 | `stage` | [ServedBy](#servedby) or null | yes |  | Where it runs now or ran last; values as in `ServedBy`. |
 | `operation` | [Operation](#operation) | yes |  | What it does; every value is in `Operation`. |
-| `provider` | [Provider](#provider) | yes |  | The provider routing picked; every value is in `Provider`. |
+| `provider` | [Provider](#provider) | yes |  | The provider that served it, or the last one tried; every value is in `Provider`. |
 | `client` | string | yes |  | Name of the client access key that sent it. |
 | `client_key` | string | yes |  | First 10 characters of that key. |
 | `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
@@ -1034,6 +1038,7 @@ Calls by status, per client key, per server, and per pool key.
 | `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
 | `attempts` | integer | yes |  | Pool keys tried. |
 | `served_by` | [ServedBy](#servedby) or null | yes |  | Who replied; null when none replied. |
+| `served_by_instance_id` | string or null | yes |  | Worker name, self-hosted host name, or pool key id of who replied; null when none replied. |
 | `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
 | `worker_error` | string or null | yes |  | Errors of the workers that failed it, in order; null when none failed. |
 | `worker_attempts` | array of [WorkerAttemptOut](#workerattemptout) | yes |  | Every worker tried, in order; empty for calls logged before it was stored. |
@@ -1111,8 +1116,9 @@ A cancelled crawl.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
-| `provider` | [Provider](#provider) | yes |  | Always `firecrawl`: only Firecrawl runs this route. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `firecrawl_api`, whichever ran the crawl. |
+| `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. Same as the crawl start. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `firecrawl_api`: same as the crawl start. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
 | `data` | [CrawlJob](#crawljob) | yes |  | The job, with status `cancelled`. |
 
 ### CrawlJob
@@ -1126,21 +1132,22 @@ A crawl job and its state.
 
 ### CrawlRequest
 
-A site to crawl and what to read from each page. Firecrawl only.
+A site to crawl and what to read from each page. `firecrawl` (the self-hosted URL, not workers) or `firecrawl_cloud`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`, and runs on Firecrawl only. |
+| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
 | `json_prompt` | string or null | no |  | What to extract into the `json` result. |
+| `screenshot_options` | [ScreenshotOptions](#screenshotoptions) or null | no |  | How to capture the screenshot; needs format `screenshot`. Null captures the visible part as a PNG. |
 | `only_main_content` | boolean | no | `true` | Drop headers, navigation, and footers. |
 | `include_tags` | array of string or null | no |  | Keep only these HTML tags, classes, or ids. |
 | `exclude_tags` | array of string or null | no |  | Remove these HTML tags, classes, or ids. |
 | `wait_for_ms` | integer or null | no |  | Wait this long after a page loads, before reading it. |
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
-| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; Firecrawl only. |
+| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
 | `limit` | integer | no | `100` | Most pages to crawl. |
 | `include_paths` | array of string or null | no |  | Only URL paths matching these regular expressions. |
 | `exclude_paths` | array of string or null | no |  | Skip URL paths matching these regular expressions. |
@@ -1168,8 +1175,9 @@ A crawl that started; poll its job id.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | Always `firecrawl`: only Firecrawl runs this route. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: the self-hosted Firecrawl runs the crawl. `firecrawl_api`: the Firecrawl API runs it. Every poll and cancel goes to the same one. |
+| `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`. Never `worker`. Every poll and cancel goes to the same one. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
 | `data` | [CrawlJob](#crawljob) | yes |  | The job to poll. |
 
 ### CrawlState
@@ -1205,8 +1213,9 @@ A crawl's status.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
-| `provider` | [Provider](#provider) | yes |  | Always `firecrawl`: only Firecrawl runs this route. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `firecrawl_api`, whichever runs the crawl. |
+| `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. Same as the crawl start. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `firecrawl_api`: same as the crawl start. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
 | `data` | [CrawlStatus](#crawlstatus) | yes |  | Progress and pages. |
 
 ### ErrorCode
@@ -1214,7 +1223,7 @@ A crawl's status.
 A scraper route error code, with the HTTP status it comes with.
 
 - `provider_rejected` (400): the provider refused a value in the request.
-- `provider_unsupported` (400): a strict provider does not run this operation or field.
+- `provider_unsupported` (400): no provider in the list runs this operation or these fields.
 - `invalid_key` (401): missing, wrong, or disabled client key.
 - `pool_out_of_credits` (402): every pool key is out of credits.
 - `job_not_found` (404): no crawl with this id for this client key.
@@ -1224,11 +1233,10 @@ A scraper route error code, with the HTTP status it comes with.
 - `job_key_gone` (502): the pool key that started the crawl is gone.
 - `no_pool_key` (503): no enabled pool key.
 - `job_cancelled` (503): an admin cancelled the request while it waited for a worker.
-- `no_provider_worker` (503): no usable worker runs the strict provider.
-- `no_provider_available` (503): no provider can run the request now.
+- `no_provider_available` (503): a listed provider runs the request, but none can take it now.
 - `provider_timeout` (504): the provider took longer than `timeout_ms`.
 
-One of: `provider_rejected`, `provider_unsupported`, `invalid_key`, `pool_out_of_credits`, `job_not_found`, `pool_rate_limited`, `provider_unreachable`, `provider_failed`, `job_key_gone`, `no_pool_key`, `job_cancelled`, `no_provider_worker`, `no_provider_available`, `provider_timeout`.
+One of: `provider_rejected`, `provider_unsupported`, `invalid_key`, `pool_out_of_credits`, `job_not_found`, `pool_rate_limited`, `provider_unreachable`, `provider_failed`, `job_key_gone`, `no_pool_key`, `job_cancelled`, `no_provider_available`, `provider_timeout`.
 
 ### ErrorDetail
 
@@ -1384,11 +1392,11 @@ The URLs found.
 
 ### MapRequest
 
-A site whose URLs to list; unknown fields get 422. Firecrawl only.
+A site whose URLs to list; unknown fields get 422. `firecrawl` or `firecrawl_cloud`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. |
 | `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
@@ -1405,8 +1413,9 @@ A finished map.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | Always `firecrawl`: only Firecrawl runs this route. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a connected worker ran it. `self_hosted`: the self-hosted Firecrawl. `firecrawl_api`: the Firecrawl API, with a pool key. |
+| `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a Firecrawl worker ran it; with `firecrawl`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. |
+| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. |
 | `data` | [MapData](#mapdata) | yes |  |  |
 
 ### MapSitemap
@@ -1454,8 +1463,8 @@ One of: `scrape`, `search`, `map`, `crawl`.
 | `html` | string or null | yes |  | Cleaned HTML; null unless `formats` has `html`. |
 | `raw_html` | string or null | yes |  | HTML as the page served it; null unless `formats` has `raw_html`. |
 | `links` | array of any or null | yes |  | Links found on the page; null unless `formats` has `links`. |
-| `screenshot` | string or null | yes |  | A screenshot: a URL on Firecrawl, a `data:image/png;base64,` URL on Crawl4AI; null unless `formats` has `screenshot`. |
-| `json` | any | yes |  | The extracted JSON, shaped by `json_schema` or `json_prompt`; null unless `formats` has `json`. Firecrawl only. |
+| `screenshot` | string or null | yes |  | A screenshot: a URL on Firecrawl, a `data:image/` URL on Crawl4AI, PNG or JPEG; null unless `formats` has `screenshot`. |
+| `json` | any | yes |  | The extracted JSON, shaped by `json_schema` or `json_prompt`; null unless `formats` has `json`. |
 | `warning` | string or null | yes |  | A note from the scraper, such as a partial result; null when all went well. |
 | `metadata` | [PageMetadata](#pagemetadata) | yes |  | Facts about the page; always present. |
 
@@ -1467,7 +1476,7 @@ What to return per page.
 - `html`: cleaned HTML.
 - `raw_html`: HTML as the page served it.
 - `links`: the links found on the page.
-- `screenshot`: a screenshot: a URL on Firecrawl, a `data:image/png;base64,` URL on Crawl4AI.
+- `screenshot`: a screenshot: a URL on Firecrawl, a `data:image/` URL on Crawl4AI.
 - `json`: structured data from `json_schema` or `json_prompt`; Firecrawl only.
 
 One of: `markdown`, `html`, `raw_html`, `links`, `screenshot`, `json`.
@@ -1488,46 +1497,34 @@ Facts about a scraped page.
 
 ### Provider
 
-A scraper provider.
+A scraper provider; the request's `providers` list names them.
 
-- `firecrawl`: Firecrawl. Runs `scrape`, `map`, `search`, and `crawl`, on workers, the self-hosted Firecrawl, or the Firecrawl API key pool.
-- `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers only.
+- `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.
+- `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers that run Crawl4AI.
+- `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits.
 
-One of: `firecrawl`, `crawl4ai`.
-
-### RoutingKey
-
-The request's `provider` field: which provider runs the request.
-
-- omitted or `null`: auto. The first available provider in `PROVIDER_ORDER` runs it.
-- `firecrawl`: prefer Firecrawl. Not available: the next available provider in `PROVIDER_ORDER`.
-- `crawl4ai`: prefer Crawl4AI. Not available: the next available provider in `PROVIDER_ORDER`.
-- `firecrawl:strict`: Firecrawl only. Not available: an error, no other provider.
-- `crawl4ai:strict`: Crawl4AI only. Not available: an error, no other provider.
-
-Available: the provider runs the operation and every field, and can take the request now. The choice happens once, before the request runs. A provider that runs it and fails returns its error.
-
-One of: `firecrawl`, `crawl4ai`, `firecrawl:strict`, `crawl4ai:strict`.
+One of: `firecrawl`, `crawl4ai`, `firecrawl_cloud`.
 
 ### ScrapeRequest
 
 A page to scrape and what to return.
 
-`firecrawl` takes every field. `crawl4ai` takes every field except `headers` and format `json`; with either, routing skips it.
+`crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips a request with an operation or format in `SELF_HOSTED_UNSUPPORTED`. `firecrawl_cloud` takes every field.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`, and runs on Firecrawl only. |
+| `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
 | `json_prompt` | string or null | no |  | What to extract into the `json` result. |
+| `screenshot_options` | [ScreenshotOptions](#screenshotoptions) or null | no |  | How to capture the screenshot; needs format `screenshot`. Null captures the visible part as a PNG. |
 | `only_main_content` | boolean | no | `true` | Drop headers, navigation, and footers. |
 | `include_tags` | array of string or null | no |  | Keep only these HTML tags, classes, or ids. |
 | `exclude_tags` | array of string or null | no |  | Remove these HTML tags, classes, or ids. |
 | `wait_for_ms` | integer or null | no |  | Wait this long after a page loads, before reading it. |
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
-| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; Firecrawl only. |
+| `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
 
 ### ScrapeResult
 
@@ -1537,9 +1534,19 @@ A finished scrape.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | `firecrawl`: Firecrawl ran it. `crawl4ai`: a Crawl4AI worker ran it. Can differ from a non-strict routing key. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a connected worker ran it; always the case for `crawl4ai`. `self_hosted`: the self-hosted Firecrawl. `firecrawl_api`: the Firecrawl API, with a pool key. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. |
+| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. |
 | `data` | [Page](#page) | yes |  | The scraped page. |
+
+### ScreenshotOptions
+
+How to capture the `screenshot` format; unknown fields get 422.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `full_page` | boolean | no | `false` | Capture the full page height, not only the visible part. |
+| `quality` | integer or null | no |  | JPEG quality; a lower value gives a smaller image. Null gives a PNG. |
 
 ### SearchData
 
@@ -1562,11 +1569,11 @@ One of: `markdown`, `html`, `raw_html`, `links`, `screenshot`.
 
 ### SearchRequest
 
-A web search, with optional scraping of each result; unknown fields get 422. Firecrawl only.
+A web search, with optional scraping of each result; unknown fields get 422. `firecrawl_cloud`, or `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `provider` | [RoutingKey](#routingkey) or null | no |  | Which provider runs the request; every value is in `RoutingKey`. Omitted or null: the first available provider in `PROVIDER_ORDER`. `firecrawl` or `crawl4ai`: that provider first, then the next available one. `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of [SearchSource](#searchsource) | no | `["web"]` | Which results; every value is in `SearchSource`. |
@@ -1577,6 +1584,7 @@ A web search, with optional scraping of each result; unknown fields get 422. Fir
 | `exclude_domains` | array of string or null | no |  | No results from these domains; not with `include_domains`. |
 | `formats` | array of [SearchFormat](#searchformat) or null | no |  | Scrape each web and news result into these formats; every value is in `SearchFormat`. Null scrapes nothing. |
 | `only_main_content` | boolean | no | `true` | With `formats`, drop headers, navigation, and footers. |
+| `screenshot_options` | [ScreenshotOptions](#screenshotoptions) or null | no |  | How to capture each result's screenshot; needs format `screenshot`. |
 | `timeout_ms` | integer or null | no |  | Give up after this long. |
 
 ### SearchResult
@@ -1587,8 +1595,9 @@ A finished search.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | Always `firecrawl`: only Firecrawl runs this route. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: the self-hosted Firecrawl. `firecrawl_api`: the Firecrawl API, with a pool key. Never `worker`. |
+| `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`. Never `worker`: workers do not run search. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
 | `data` | [SearchData](#searchdata) | yes |  | The results. |
 
 ### SearchSource

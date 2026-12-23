@@ -106,8 +106,10 @@ Run from `worker_shell/`:
 - Each job names its `provider`; `options` pass through as that provider's request body.
 - A job for a provider not in `PROVIDERS`, or a `map` for `crawl4ai`, gets `<type>_rejected` with reason `invalid`.
 - `crawl4ai`: the worker sets `urls` to the job URL and sends `CRAWL4AI_API_TOKEN` as Bearer.
-  - Result `data`: the first entry of the `/crawl` reply `results`.
+  - Result `data`: the first entry of the `/crawl` reply `results`, with only the fields the server reads.
   - A result with `success: false` fails the job with its `error_message`.
+- A `crawl4ai` job with `screenshot_quality` gets its PNG screenshot turned into a JPEG.
+- A job result over the server's message limit goes out as a failed result with the size in `error`.
 - Every job type shares 1 queue, `QUEUE_CAPACITY`, and `QUEUE_CONCURRENCY`.
 - `FIRECRAWL_SCRAPE_PATH` and `FIRECRAWL_MAP_PATH` set the Firecrawl endpoints.
 - Job counts in `status` and `worker_status` cover every type.

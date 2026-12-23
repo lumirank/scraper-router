@@ -8,7 +8,7 @@
       <p class="page-about">Send a scrape, map, search, or crawl request, as a client app would.</p>
     </header>
 
-    <p class="note-warn" x-text="'Runs under your client key admin ' + $store.app.user + '. A request on the Firecrawl API spends credits.'"></p>
+    <p class="note-warn" x-text="'Runs under your client key admin ' + $store.app.user + '. firecrawl_cloud spends Firecrawl credits.'"></p>
 
     <div class="tabs" role="tablist" aria-label="Operation">
       <template x-for="item in operations" :key="item.op">
@@ -37,15 +37,20 @@
             <label class="field field-grow-2" x-show="op === 'search'">Query
               <input class="input" x-model="form.query" placeholder="web scraping tools" maxlength="500" />
             </label>
-            <label class="field field-grow">Provider (routing key)
-              <select class="select" x-model="form.provider">
-                <template x-for="item in routingKeys" :key="item.value">
-                  <option :value="item.value" x-text="item.label"></option>
-                </template>
-              </select>
-            </label>
           </div>
-          <p class="field-note" x-text="routingAbout()"></p>
+          <fieldset class="field-set">
+            <legend>Providers, in the order clicked</legend>
+            <div class="check-row">
+              <template x-for="item in providerChoices" :key="item.value">
+                <label class="check" :title="item.about">
+                  <input type="checkbox" :checked="form.providers.includes(item.value)" x-on:change="toggleProvider(item.value)" />
+                  <span class="order-badge" x-show="providerOrder(item.value)" x-text="providerOrder(item.value)"></span>
+                  <span class="mono" x-text="item.label"></span>
+                </label>
+              </template>
+            </div>
+          </fieldset>
+          <p class="field-note" x-text="'Runs on: ' + providersText() + '. Only listed providers run it; a failure moves it to the next one.'"></p>
 
           <fieldset class="field-set" x-show="op === 'scrape' || op === 'crawl'">
             <legend>Formats</legend>
@@ -142,6 +147,10 @@
                   <input class="input input-short" type="number" min="0" max="60000" step="500" x-model="form.waitForMs" placeholder="none" />
                 </label>
                 <label class="check check-inline" x-show="op !== 'map'"><input type="checkbox" x-model="form.onlyMainContent" />Main content only</label>
+                <label class="check check-inline" x-show="op !== 'map' && (op === 'search' ? form.searchFormats : form.formats).includes('screenshot')"><input type="checkbox" x-model="form.screenshotFullPage" />Full-page screenshot</label>
+                <label class="field" x-show="op !== 'map' && (op === 'search' ? form.searchFormats : form.formats).includes('screenshot')">Screenshot quality, 1 to 100
+                  <input class="input input-short" type="number" min="1" max="100" x-model="form.screenshotQuality" placeholder="PNG" />
+                </label>
               </div>
               <div class="form-row" x-show="op === 'scrape' || op === 'crawl'">
                 <label class="field field-grow">Keep only tags

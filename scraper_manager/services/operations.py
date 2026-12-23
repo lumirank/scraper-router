@@ -25,12 +25,6 @@ class ProviderOperation:
     # Our data from a worker result's data, given our fields and the provider body
     read_worker: Callable[[dict, dict, dict], dict | None] | None = None
 
-    def formats(self, fields: dict) -> list[str]:
-        """The formats SELF_HOSTED_UNSUPPORTED checks; Firecrawl only."""
-        if self.provider != Provider.FIRECRAWL or self.operation == Operation.MAP:
-            return []
-        return fields.get("formats") or []
-
 
 def _firecrawl_worker_read(wrap: Callable[[dict], dict], read: Callable):
     """A Firecrawl worker result read like a Firecrawl reply."""
@@ -77,6 +71,30 @@ OPERATIONS = {
         firecrawl_fields.crawl_body,
         firecrawl_fields.read_crawl_started,
     ),
+    # firecrawl_cloud: the same bodies and readers on the Firecrawl API, no workers
+    **{
+        (Provider.FIRECRAWL_CLOUD, op): ProviderOperation(
+            op, Provider.FIRECRAWL_CLOUD, build, read
+        )
+        for op, build, read in (
+            (
+                Operation.SCRAPE,
+                firecrawl_fields.scrape_body,
+                firecrawl_fields.read_scrape,
+            ),
+            (Operation.MAP, firecrawl_fields.map_body, firecrawl_fields.read_map),
+            (
+                Operation.SEARCH,
+                firecrawl_fields.search_body,
+                firecrawl_fields.read_search,
+            ),
+            (
+                Operation.CRAWL,
+                firecrawl_fields.crawl_body,
+                firecrawl_fields.read_crawl_started,
+            ),
+        )
+    },
     # Crawl4AI runs on workers only; a result's data is 1 Crawl4AI result
     (Provider.CRAWL4AI, Operation.SCRAPE): ProviderOperation(
         Operation.SCRAPE,
@@ -84,6 +102,6 @@ OPERATIONS = {
         crawl4ai_fields.scrape_body,
         lambda data: data,
         crawl4ai_scrape_message,
-        lambda data, fields, body: crawl4ai_fields.read_scrape(data, fields["formats"]),
+        lambda data, fields, body: crawl4ai_fields.read_scrape(data, fields),
     ),
 }

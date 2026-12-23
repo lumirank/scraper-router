@@ -9,7 +9,7 @@ def test_parse_map_job():
     job = protocol.parse_job(
         {
             "type": "map",
-            "version": 4,
+            "version": 5,
             "provider": "firecrawl",
             "job_id": "m",
             "url": "https://x.io",
@@ -25,7 +25,7 @@ def test_parse_map_job():
 def test_parse_job_valid():
     msg = protocol.decode(
         json.dumps(
-            {"type": "fetch", "version": 4, "provider": "crawl4ai", "job_id": "a", "url": "x"}
+            {"type": "fetch", "version": 5, "provider": "crawl4ai", "job_id": "a", "url": "x"}
         )
     )
     job = protocol.parse_job(msg)
@@ -37,20 +37,20 @@ def test_parse_job_valid():
     "msg",
     [
         {"type": "fetch", "version": 3, "provider": "firecrawl", "job_id": "a", "url": "u"},
-        {"type": "fetch", "version": 4, "job_id": "a", "url": "u"},
-        {"type": "fetch", "version": 4, "provider": "", "job_id": "a", "url": "u"},
-        {"type": "fetch", "version": 4, "provider": "firecrawl", "url": "u"},
-        {"type": "fetch", "version": 4, "provider": "firecrawl", "job_id": "a"},
+        {"type": "fetch", "version": 5, "job_id": "a", "url": "u"},
+        {"type": "fetch", "version": 5, "provider": "", "job_id": "a", "url": "u"},
+        {"type": "fetch", "version": 5, "provider": "firecrawl", "url": "u"},
+        {"type": "fetch", "version": 5, "provider": "firecrawl", "job_id": "a"},
         {
             "type": "fetch",
-            "version": 4,
+            "version": 5,
             "provider": "firecrawl",
             "job_id": "a",
             "url": "u",
             "options": [],
         },
-        {"type": "map", "version": 4, "provider": "firecrawl", "url": "u"},
-        {"type": "worker_status", "version": 4, "job_id": "a", "url": "u"},
+        {"type": "map", "version": 5, "provider": "firecrawl", "url": "u"},
+        {"type": "worker_status", "version": 5, "job_id": "a", "url": "u"},
     ],
 )
 def test_parse_job_invalid(msg):
@@ -65,10 +65,10 @@ def test_decode_invalid(raw):
 
 
 def test_parse_control_defaults_and_fields():
-    req = protocol.parse_control({"type": "docker_up", "version": 4, "request_id": "r1"})
+    req = protocol.parse_control({"type": "docker_up", "version": 5, "request_id": "r1"})
     assert (req.request_id, req.pull, req.wait, req.timeout_seconds) == ("r1", False, True, 120)
     req = protocol.parse_control(
-        {"type": "docker_logs", "version": 4, "request_id": "r2", "service": "redis", "tail": 5}
+        {"type": "docker_logs", "version": 5, "request_id": "r2", "service": "redis", "tail": 5}
     )
     assert (req.service, req.tail) == ("redis", 5)
 
@@ -77,18 +77,18 @@ def test_parse_control_defaults_and_fields():
     "msg",
     [
         {"type": "docker_up", "version": 3, "request_id": "r"},
-        {"type": "docker_up", "version": 4},
-        {"type": "docker_up", "version": 4, "request_id": ""},
-        {"type": "docker_up", "version": 4, "request_id": "r", "pull": "yes"},
-        {"type": "docker_up", "version": 4, "request_id": "r", "timeout_seconds": 0},
-        {"type": "docker_up", "version": 4, "request_id": "r", "timeout_seconds": True},
-        {"type": "docker_logs", "version": 4, "request_id": "r", "tail": 0},
-        {"type": "fetch", "version": 4, "request_id": "r"},
-        {"type": "config_set", "version": 4, "request_id": "r"},
-        {"type": "config_set", "version": 4, "request_id": "r", "settings": {}},
-        {"type": "config_set", "version": 4, "request_id": "r", "settings": {"a": [1]}},
-        {"type": "config_set", "version": 4, "request_id": "r", "settings": {"a": "x\ny"}},
-        {"type": "worker_status", "version": 4, "request_id": "r", "scrape_url": "ftp://x"},
+        {"type": "docker_up", "version": 5},
+        {"type": "docker_up", "version": 5, "request_id": ""},
+        {"type": "docker_up", "version": 5, "request_id": "r", "pull": "yes"},
+        {"type": "docker_up", "version": 5, "request_id": "r", "timeout_seconds": 0},
+        {"type": "docker_up", "version": 5, "request_id": "r", "timeout_seconds": True},
+        {"type": "docker_logs", "version": 5, "request_id": "r", "tail": 0},
+        {"type": "fetch", "version": 5, "request_id": "r"},
+        {"type": "config_set", "version": 5, "request_id": "r"},
+        {"type": "config_set", "version": 5, "request_id": "r", "settings": {}},
+        {"type": "config_set", "version": 5, "request_id": "r", "settings": {"a": [1]}},
+        {"type": "config_set", "version": 5, "request_id": "r", "settings": {"a": "x\ny"}},
+        {"type": "worker_status", "version": 5, "request_id": "r", "scrape_url": "ftp://x"},
     ],
 )
 def test_parse_control_invalid(msg):
@@ -100,7 +100,7 @@ def test_control_result_envelope():
     msg = json.loads(protocol.control_result("docker_down", "r1", success=True, duration_ms=5, x=1))
     assert msg == {
         "type": "docker_down_result",
-        "version": 4,
+        "version": 5,
         "request_id": "r1",
         "success": True,
         "reason": None,
@@ -114,7 +114,7 @@ def test_parse_config_set_converts_values():
     req = protocol.parse_control(
         {
             "type": "config_set",
-            "version": 4,
+            "version": 5,
             "request_id": "r",
             "settings": {"concurrency": 8, "flag": True, "name": "pc"},
             "restart": True,

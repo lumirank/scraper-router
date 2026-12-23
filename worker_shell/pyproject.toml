@@ -5,6 +5,7 @@ description = "Self-hosted scraper worker for scraper_manager: Firecrawl and Cra
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.27",
+    "pillow>=11.0",
     "pydantic-settings>=2.4",
     "websockets>=14.0",
 ]

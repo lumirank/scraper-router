@@ -73,7 +73,7 @@
     <article class="prose">
       <span class="breadcrumb">Getting started</span>
       <h1>Introduction</h1>
-      <p class="lead">Scraper Router is an open-source scraper router. Your apps call 1 API. The server runs each request on an available provider, Firecrawl or Crawl4AI, on your own workers first. Firecrawl requests fall back to the Firecrawl API through a pool of keys.</p>
+      <p class="lead">Scraper Router is an open-source scraper router. Your apps call 1 API. The server runs each request on the providers it lists: self-hosted Firecrawl, Crawl4AI, or the Firecrawl API, on your own workers first. Firecrawl requests fall back to the Firecrawl API through a pool of keys.</p>
 
       <div class="doc-cards">
         <a class="card" href="#quickstart">
@@ -115,7 +115,7 @@
                                      |
                                      | HTTPS, fallback
                                      v
-                             Firecrawl API (pool keys, Firecrawl only)</code></pre>
+                             Firecrawl API (pool keys, provider firecrawl_cloud)</code></pre>
       </div>
 
       <h2 id="when">When to use it</h2>
@@ -137,7 +137,7 @@
       <h3>Why it helps</h3>
       <ul>
         <li><strong>Lower cost.</strong> Self-hosted runs spend no Firecrawl credits.</li>
-        <li><strong>Fewer failures.</strong> A failed self-hosted try falls back to the pool; a key out of credits or rate limited hands off to the next key.</li>
+        <li><strong>Fewer failures.</strong> A failed provider hands the request to the next one in its list; a pool key out of credits or rate limited hands off to the next key.</li>
         <li><strong>1 contract.</strong> The reply has the same shape whichever provider ran the request. Your code never branches on it.</li>
         <li><strong>Control.</strong> Issue, see, and disable keys per app. Open any call to see its request, reply, and the pool keys it tried.</li>
       </ul>
@@ -148,8 +148,8 @@
           <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
           <tbody>
             <tr><td><strong>Operation</strong></td><td>Scrape, map, search, or crawl. Each has its own route: <code>/scrape</code>, <code>/map</code>, <code>/search</code>, <code>/crawl</code>.</td></tr>
-            <tr><td><strong>Provider</strong></td><td>The scraper a request runs on: <code>firecrawl</code> or <code>crawl4ai</code>. Crawl4AI runs scrape only.</td></tr>
-            <tr><td><strong>Routing key</strong></td><td>The body's <code>provider</code>: omitted for auto routing in <code>PROVIDER_ORDER</code>, a provider name as a preference with fallback, or <code>&lt;provider&gt;:strict</code> for that provider only.</td></tr>
+            <tr><td><strong>Provider</strong></td><td>Who runs a request: <code>firecrawl</code> (self-hosted: workers, then your Firecrawl server), <code>crawl4ai</code> (workers, scrape only), or <code>firecrawl_cloud</code> (the Firecrawl API, spends credits).</td></tr>
+            <tr><td><strong>Provider list</strong></td><td>The body's <code>providers</code>: provider names, comma separated, in order. Omitted: <code>DEFAULT_PROVIDERS</code>, <code>firecrawl,crawl4ai,firecrawl_cloud</code> by default. Only listed providers run it.</td></tr>
             <tr><td><strong>Client key</strong></td><td>Lets an app call the API. Starts with <code>sc_</code>. Created in the dashboard.</td></tr>
             <tr><td><strong>Worker key</strong></td><td>Lets a worker connect. Starts with <code>sf_</code>. API routes refuse it.</td></tr>
             <tr><td><strong>Worker</strong></td><td>A machine running <code>worker_shell</code> with Firecrawl, Crawl4AI, or both, connected over a websocket.</td></tr>
@@ -157,7 +157,7 @@
             <tr><td><strong>Pool key</strong></td><td>A Firecrawl API key the server holds. Clients never see it.</td></tr>
             <tr><td><strong>Call</strong></td><td>1 request, logged with its request, reply, and the pool keys tried. Its id is <code>call_id</code>.</td></tr>
             <tr><td><strong>Job</strong></td><td>1 crawl. It runs in the background on the Firecrawl that started it.</td></tr>
-            <tr><td><strong><code>served_by</code></strong></td><td>Which path answered: <code>worker</code>, <code>self_hosted</code>, or <code>firecrawl_api</code>.</td></tr>
+            <tr><td><strong><code>served_by</code></strong></td><td>Where it ran: <code>worker</code>, <code>self_hosted</code>, or <code>firecrawl_api</code>. <code>served_by_instance_id</code> names the worker, host, or pool key id.</td></tr>
           </tbody>
         </table>
       </div>
@@ -165,29 +165,16 @@
       <h2 id="routing">How a request is routed</h2>
       <ol>
         <li>The server checks the client key. A missing, wrong, or disabled key gets <code>401</code>.</li>
-        <li>The server checks the body. A bad body gets <code>422</code>.</li>
-        <li>The routing key picks the first available provider; a preference falls back to the next one.
+        <li>The server checks the body. A bad body or an unknown provider name gets <code>422</code>.</li>
+        <li>It drops each listed provider that does not support the request. None left: <code>400 provider_unsupported</code>.</li>
+        <li>The first remaining provider that can take it now runs it. None: <code>503 no_provider_available</code>.
           <ul>
-            <li>None available: <code>503 no_provider_available</code>. A strict key that cannot run: <code>400 provider_unsupported</code> or <code>503 no_provider_worker</code>.</li>
+            <li><code>firecrawl</code>: Firecrawl workers for scrape and map, then the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code>.</li>
+            <li><code>crawl4ai</code>: Crawl4AI workers.</li>
+            <li><code>firecrawl_cloud</code>: the Firecrawl API; the pool key used longest ago goes first; a key out of credits or rate limited hands off to the next key.</li>
           </ul>
         </li>
-        <li><code>crawl4ai</code>: a usable worker that runs Crawl4AI runs it. There is no fallback after it runs.
-          <ul>
-            <li>Every such worker failed it: <code>502 provider_failed</code>.</li>
-          </ul>
-        </li>
-        <li><code>firecrawl</code> scrape and map go to a usable worker that runs Firecrawl first.</li>
-        <li>With no worker, the self-hosted Firecrawl runs it, when <code>SELF_HOSTED_FIRECRAWL_URL</code> is set.
-          <ul>
-            <li>Operations and formats in <code>SELF_HOSTED_UNSUPPORTED</code> skip self-hosted: <code>json,screenshot,search</code> by default.</li>
-          </ul>
-        </li>
-        <li>On any failure, the Firecrawl API key pool runs a Firecrawl request. The key used longest ago goes first.
-          <ul>
-            <li><code>402</code> out of credits: the key rests; the next key runs.</li>
-            <li><code>429</code> rate limited: the key waits for <code>Retry-After</code>; the next key runs.</li>
-          </ul>
-        </li>
+        <li>A failure moves the request to the next listed provider that can take it. <code>400 provider_rejected</code> ends it.</li>
         <li>The call log stores the provider, the request, the reply, every worker tried, and every pool key tried.</li>
       </ol>
       <div class="callout">
@@ -230,11 +217,11 @@ curl -s -X POST $BASE/scrape \
   -H "content-type: application/json" \
   -d '{"url": "https://example.com", "formats": ["markdown"]}'
 
-# Scrape it on Crawl4AI
+# Scrape it on Crawl4AI only
 curl -s -X POST $BASE/scrape \
   -H "Authorization: Bearer $KEY" \
   -H "content-type: application/json" \
-  -d '{"url": "https://example.com", "provider": "crawl4ai"}'</code></pre>
+  -d '{"url": "https://example.com", "providers": "crawl4ai"}'</code></pre>
 <pre data-tab="python" data-lang="python" hidden><code>import os
 
 import requests

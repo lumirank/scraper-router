@@ -4,12 +4,12 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from core.enums import CrawlState, Provider
+from core.enums import CrawlState, Provider, ServedBy
 from core.errors import INVALID_KEY, ErrorCode, Failure
 from db import ApiKey, Crawl
 from providers.firecrawl.fields import read_crawl_status
 from repos import create_crawl_job, get_client_crawl_job, set_crawl_job_status
-from services.call_runner import Finish
+from services.call_runner import Finish, self_hosted_instance
 from services.firecrawl_runner import call_job
 
 
@@ -67,9 +67,16 @@ def _client_job(
 
 
 def _reply(job: Crawl, data: dict) -> dict:
+    """A poll or cancel reply: the provider and instance that run the crawl."""
+    if job.served_by == ServedBy.SELF_HOSTED:
+        provider, instance = Provider.FIRECRAWL, self_hosted_instance()
+    else:
+        provider = Provider.FIRECRAWL_CLOUD
+        instance = str(job.firecrawl_key_id) if job.firecrawl_key_id else None
     return {
         "success": True,
-        "provider": Provider.FIRECRAWL.value,
+        "provider": provider.value,
         "served_by": job.served_by,
+        "served_by_instance_id": instance,
         "data": data,
     }

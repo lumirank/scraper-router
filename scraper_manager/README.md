@@ -1,10 +1,11 @@
 # scraper_manager server
 
-Takes scrape requests from clients on its own API and routes each to an available provider.
+Takes scrape requests from clients on its own API and runs each on the providers it lists.
 
-- `firecrawl`: workers, then a self-hosted Firecrawl, then a pool of Firecrawl API keys.
-- `crawl4ai`: workers that run Crawl4AI only; scrape only.
-- The body's `provider` is a routing key: omitted (auto), a preference, or `<provider>:strict`.
+- `firecrawl`: self-hosted; Firecrawl workers, then the self-hosted Firecrawl.
+- `crawl4ai`: Crawl4AI workers; scrape only.
+- `firecrawl_cloud`: the Firecrawl API with a pool of keys; spends credits.
+- The body's `providers` lists who may run it, in order; a failure moves it to the next one.
 - The reply has the same shape whichever provider ran it.
 
 - See [`architecture.md`](./architecture.md) for the design.
@@ -118,8 +119,8 @@ make server-create-user USERNAME=admin
 - New request tab: send a scrape, map, search, or crawl request from the browser.
   - Runs under the client key `admin <username>`, created on first use; disabling it blocks these requests.
   - A tab per operation; a form with the main fields, or a JSON tab to edit the whole body.
-  - Provider select: Auto, `firecrawl`, `crawl4ai`, `firecrawl:strict`, `crawl4ai:strict`.
-  - The reply: HTTP status, time, provider, served by, and the error code and message on a failure.
+  - Providers: tick them in the order to try; none ticked: `DEFAULT_PROVIDERS`.
+  - The reply: HTTP status, time, provider, served by, instance, and the error code and message on a failure.
   - Data view: page facts and 1 tab per returned format; Raw JSON view: the reply as sent.
   - Show call log opens the call's tries, request, and reply, as on the Calls tab.
   - A crawl polls every 3s until it ends, with progress, pages, Load more pages, and Cancel crawl.
@@ -233,57 +234,57 @@ make server-create-user USERNAME=admin
   - Each bucket also has average queue time and process time.
 - Each worker lists its providers in hello: `firecrawl`, `crawl4ai`, or both.
 - A job goes only to a worker that runs its provider, with that provider's API up at the last heartbeat.
-- Firecrawl scrapes and maps go to workers first, round robin; search and crawl skip workers.
+- Workers run `firecrawl` scrape and map, and `crawl4ai` scrape, round robin; search and crawl skip workers.
   - A worker takes up to `concurrency` jobs at once; extra jobs wait in a queue.
   - A failed, timed out, refused, or lost job moves to the next worker.
-  - Firecrawl: the key pool gets it once every connected worker failed it, or when none is connected.
-  - Crawl4AI: no fallback; every worker failed it gives `502 provider_failed`.
+  - Every worker failed it: `firecrawl` goes on to the self-hosted Firecrawl when set; then the next listed provider runs it.
   - `WORKER_MAX_FAILURES` failed jobs in a row put a worker in cooldown for `WORKER_COOLDOWN_SECONDS`.
+  - A job result over `WORKER_MAX_MESSAGE_MB` fails the job; full-page Crawl4AI screenshots are the largest.
 - The server sends each worker a `worker_status` heartbeat on connect and every `WORKER_HEARTBEAT_SECONDS`.
   - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, or every provider API down, marks it `unhealthy`; it takes no new jobs.
   - 1 provider API down: the worker takes no new jobs for it; `providers_down` names it.
-  - With every connected worker unhealthy, jobs go to the key pool.
+  - With every connected worker unhealthy, the provider is not available; the next listed provider runs the job.
 - The call log shows the worker that served each call, and each failed worker's error.
 
 ## Scraper API
 
-| Route | What it does | Providers |
+| Route | What it does | Providers that support it |
 |---|---|---|
-| `POST /scrape` | Scrape 1 page. | `firecrawl`, `crawl4ai` |
-| `POST /map` | List a site's URLs. | `firecrawl` |
-| `POST /search` | Search the web; scrape the results with `formats`. | `firecrawl` |
-| `POST /crawl` | Start a crawl; returns a `job_id` at once. | `firecrawl` |
-| `GET /crawl/{job_id}` | Crawl progress and pages; `?skip=` for more pages. | `firecrawl` |
-| `DELETE /crawl/{job_id}` | Cancel a crawl. | `firecrawl` |
+| `POST /scrape` | Scrape 1 page. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
+| `POST /map` | List a site's URLs. | `firecrawl`, `firecrawl_cloud` |
+| `POST /search` | Search the web; scrape the results with `formats`. | `firecrawl_cloud`; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED` |
+| `POST /crawl` | Start a crawl; returns a `job_id` at once. | `firecrawl` (self-hosted server), `firecrawl_cloud` |
+| `GET /crawl/{job_id}` | Crawl progress and pages; `?skip=` for more pages. | The provider that started it |
+| `DELETE /crawl/{job_id}` | Cancel a crawl. | The provider that started it |
 
 - Every route takes a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - Bodies use our own snake_case fields; unknown fields get 422.
-  - `provider`: the routing key:
-    - omitted or null: the first available provider in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default.
-    - `firecrawl` or `crawl4ai`: that provider first; not available, the next available one.
-    - `firecrawl:strict` or `crawl4ai:strict`: that provider only; else `400 provider_unsupported` or `503`.
-    - Available: it runs the operation and fields, and a worker, the self-hosted URL, or a pool key can take it now.
-    - Routing picks once; a provider that runs the request and fails returns its error.
-  - `crawl4ai` takes every scrape field except `headers` and format `json`; a preference skips it for those.
-  - `providers/crawl4ai/fields.py` maps the fields to a Crawl4AI `/crawl` body and its result back to our page.
-  - Scrape and crawl share page fields: `formats` (`markdown`, `html`, `raw_html`, `links`, `screenshot`, `json`), `json_schema`, `json_prompt`, `only_main_content`, `include_tags`, `exclude_tags`, `wait_for_ms`, `timeout_ms`, `headers`.
-  - A crawl visits 100 pages unless `limit` says otherwise.
-  - Field lists per route: `docs/api-guide.md` and `/docs`.
+- `providers`: provider names, comma separated, in order, such as `"crawl4ai,firecrawl_cloud"`.
+  - Omitted or null: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default.
+  - Only listed providers run the request; each name at most once; an unknown name gets 422.
+  - Listed providers that do not support the operation or fields are dropped; none left: `400 provider_unsupported`.
+  - The first remaining provider that can take it now runs it; none: `503 no_provider_available`.
+  - A failure moves it to the next one that can take it; `400 provider_rejected` and `503 job_cancelled` end it.
+- Does not support:
+  - `firecrawl`: what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default.
+  - `crawl4ai`: map, search, crawl, `headers`, format `json`.
+  - `firecrawl_cloud`: nothing.
 - Every reply has the same envelope, whoever served it:
-  - Success: `{"success": true, "call_id": 42, "provider": "firecrawl", "served_by": "self_hosted", "data": {...}}`.
-  - `provider`: the provider that ran it.
+  - Success: `{"success": true, "call_id": 42, "provider": "firecrawl", "served_by": "worker", "served_by_instance_id": "home-pc", "data": {...}}`.
+  - `provider`: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`.
+  - `served_by`: `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`.
+  - `served_by_instance_id`: the worker's name, the self-hosted host name, or the pool key id.
   - Error: `{"success": false, "call_id": 42, "error": {"code": "...", "message": "..."}}`; branch on `code`.
-- A request on a real Firecrawl key spends Firecrawl credits.
-- With `SELF_HOSTED_FIRECRAWL_URL` set, the self-hosted Firecrawl gets each request first.
-  - An operation or format in `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default, skips it and goes to the key pool.
-  - A connect error, timeout, 4xx, 5xx, non-JSON reply, `"success": false`, no data, or a missing requested format falls back to the key pool.
-  - A crawl's polls and cancel go to whichever Firecrawl started it, with the same pool key.
-  - The call log shows `served_by` and `self_hosted_error`; a skip starts with `Skipped:`.
+- Only `firecrawl_cloud` spends Firecrawl credits.
+- The self-hosted Firecrawl: a connect error, timeout, 4xx, 5xx, non-JSON reply, `"success": false`, no data, or a missing requested format fails it; the next listed provider runs it.
+- A crawl's polls and cancel go to whichever Firecrawl started it, with the same pool key.
+- `providers/crawl4ai/fields.py` maps the fields to a Crawl4AI `/crawl` body and its result back to our page.
+- Field lists per route: `docs/api-guide.md` and `/docs`.
 
 | Status | `code` | Meaning |
 |---|---|---|
-| 400 | `provider_rejected` | The provider refused a value in the request. |
-| 400 | `provider_unsupported` | A strict provider does not run this route, format, or field. |
+| 400 | `provider_rejected` | The provider refused a value in the request; no other provider runs it. |
+| 400 | `provider_unsupported` | No listed provider supports this operation or these fields. |
 | 401 | `invalid_key` | Missing, wrong, or disabled client key. |
 | 402 | `pool_out_of_credits` | Every pool key is out of credits. |
 | 404 | `job_not_found` | No crawl with this id for this client key. |
@@ -294,9 +295,10 @@ make server-create-user USERNAME=admin
 | 502 | `job_key_gone` | The pool key that started the crawl is gone. |
 | 503 | `no_pool_key` | No enabled pool key. |
 | 503 | `job_cancelled` | An admin cancelled the request while it waited for a worker. |
-| 503 | `no_provider_worker` | No usable worker runs the strict provider. |
-| 503 | `no_provider_available` | No provider can run the request now. |
+| 503 | `no_provider_available` | A listed provider supports the request, but none can take it now. |
 | 504 | `provider_timeout` | The provider took longer than `timeout_ms`. |
+
+- After a failover, the error is the last provider's.
 
 - `GET /admin/calls` lists 1 page of calls: type, URL or query, served by, status, time, and the keys used.
   - `limit` and `offset` pick the page; `total` counts every match.

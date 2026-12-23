@@ -109,7 +109,9 @@ def test_dashboard_session_starts_polls_and_cancels_a_crawl(
         f"/crawl/{job_id}", headers={"Authorization": f"Bearer {OTHER_CLIENT_KEY}"}
     )
 
-    assert (started["success"], started["provider"]) == (True, "firecrawl")
+    assert (started["success"], started["provider"]) == (True, "firecrawl_cloud")
+    # The pool key id names the instance, on the start and on every poll
+    assert started["served_by_instance_id"] == status["served_by_instance_id"]
     assert (status["data"]["completed"], status["data"]["next_skip"]) == (1, 1)
     assert cancelled["data"]["status"] == "cancelled"
     assert other.json()["error"]["code"] == "job_not_found"

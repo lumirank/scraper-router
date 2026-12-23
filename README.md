@@ -30,8 +30,8 @@ Your apps call 1 API with 1 client key and get 1 reply shape.
 The server picks a provider and a machine for each request.
 
 - **Your machines first**: workers on a VM or a home PC run [Firecrawl](https://github.com/firecrawl/firecrawl) and [Crawl4AI](https://github.com/unclecode/crawl4ai).
-- **Paid API last**: Firecrawl requests fall back to a pool of Firecrawl API keys, with credit tracking and rate limit handling.
-- **Routing you control**: auto routing, a preferred provider with fallback, or a strict provider.
+- **Paid API last**: `firecrawl_cloud` runs requests on a pool of Firecrawl API keys, with credit tracking and rate limit handling.
+- **Routing you control**: each request lists its providers in order; a failure moves it to the next one.
 - **No inbound ports**: workers connect out to the server, so a machine behind NAT works.
 - **Dashboard**: send test requests, manage client and worker keys and the Firecrawl key pool, watch live workers, the call log, and metrics.
 - **1-line install**: the server or a worker, with Docker or systemd.
@@ -51,17 +51,17 @@ The server picks a provider and a machine for each request.
 
 ## How It Works
 
-![Scraper Router architecture: client apps call scraper_manager; workers run Firecrawl, Crawl4AI, or both; Firecrawl falls back to a self-hosted Firecrawl, then the Firecrawl API key pool](./docs/architecture.svg)
+![Scraper Router architecture: client apps call scraper_manager; workers run Firecrawl, Crawl4AI, or both; a request fails over from firecrawl and crawl4ai to firecrawl_cloud, the Firecrawl API key pool](./docs/architecture.svg)
 
-1. **Route**: the server picks the first available provider from the request's routing key.
-2. **Workers**: connected workers run the job on that provider: Firecrawl, Crawl4AI, or both per machine.
-3. **Self-hosted Firecrawl**: runs a Firecrawl request when no worker took it.
-4. **Firecrawl API key pool**: runs a Firecrawl request on any failure, or for features self-hosted lacks.
+1. **Route**: the server takes the request's `providers` list, or `DEFAULT_PROVIDERS`, and keeps the providers that support it.
+2. **Run**: the first of them that can take it now runs it.
+3. **Fail over**: a failure moves the request to the next one.
 
-| Provider | Operations | Runs on |
-| -------- | ---------- | ------- |
-| `firecrawl` | scrape, map, search, crawl | Workers, a self-hosted Firecrawl, then the Firecrawl API key pool |
-| `crawl4ai` | scrape | Workers only |
+| Provider | Operations | Runs on | Spends Firecrawl credits |
+| -------- | ---------- | ------- | ------------------------ |
+| `firecrawl` | scrape, map, crawl | Firecrawl workers, then your self-hosted Firecrawl | ❌ |
+| `crawl4ai` | scrape | Crawl4AI workers | ❌ |
+| `firecrawl_cloud` | scrape, map, search, crawl | The Firecrawl API, with a pool key | ✅ |
 
 - Every field and format each provider takes: [Providers](./scraper_manager/docs/api-guide.md#providers).
 
@@ -90,8 +90,9 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 {
   "success": true,
   "call_id": 1,
-  "provider": "firecrawl",
+  "provider": "firecrawl_cloud",
   "served_by": "firecrawl_api",
+  "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "data": {"markdown": "# Example Domain ...", "metadata": {"status_code": 200}}
 }
 ```
@@ -104,12 +105,12 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 
 | Route | What it does | Providers |
 | ----- | ------------ | --------- |
-| `POST /scrape` | Scrape 1 page | `firecrawl`, `crawl4ai` |
-| `POST /map` | List the URLs of a site | `firecrawl` |
-| `POST /search` | Search the web; optionally scrape results | `firecrawl` |
-| `POST /crawl` | Start a crawl; returns a `job_id` | `firecrawl` |
-| `GET /crawl/{job_id}` | Crawl progress and pages | `firecrawl` |
-| `DELETE /crawl/{job_id}` | Cancel a crawl | `firecrawl` |
+| `POST /scrape` | Scrape 1 page | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
+| `POST /map` | List the URLs of a site | `firecrawl`, `firecrawl_cloud` |
+| `POST /search` | Search the web; optionally scrape results | `firecrawl_cloud` |
+| `POST /crawl` | Start a crawl; returns a `job_id` | `firecrawl`, `firecrawl_cloud` |
+| `GET /crawl/{job_id}` | Crawl progress and pages | The provider that started it |
+| `DELETE /crawl/{job_id}` | Cancel a crawl | The provider that started it |
 | `GET /client/me` | Check a client key | |
 | `GET /health` | 200 when the database answers | |
 
@@ -117,20 +118,21 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 - Fields are snake_case; an unknown field or enum value gets `422`.
 - Every reply has the same shape, whichever provider ran it.
 
-### Routing Key
+### Providers List
 
-`provider` in the request body picks who runs it:
+`providers` in the request body lists who may run it, comma separated, in order:
 
-| `provider` | Behavior |
-| ---------- | -------- |
-| omitted | The first available provider in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default |
-| `firecrawl`, `crawl4ai` | That provider first; not available, the next available one |
-| `firecrawl:strict`, `crawl4ai:strict` | That provider only; not available, an error |
+| `providers` | Tried, in order |
+| ----------- | --------------- |
+| omitted | `DEFAULT_PROVIDERS`: `firecrawl,crawl4ai,firecrawl_cloud` by default |
+| `"crawl4ai,firecrawl_cloud"` | `crawl4ai`, then `firecrawl_cloud` |
+| `"crawl4ai"` | `crawl4ai` only |
 
-- Available: the provider runs the operation and fields, and a worker, the self-hosted URL, or a pool key can take it now.
-- `crawl4ai` takes no `headers` and no format `json`; a `crawl4ai` preference sends those to Firecrawl.
-- The reply's `provider` names the provider that ran it.
-- No provider available: `503 no_provider_available`.
+- Only listed providers run the request.
+- A listed provider that does not support the request is skipped; none left: `400 provider_unsupported`.
+- None can take it now: `503 no_provider_available`.
+- A failure moves it to the next listed provider; `400 provider_rejected` ends it.
+- The reply names who ran it: `provider`, `served_by`, and `served_by_instance_id` (worker name, self-hosted host, or pool key id).
 
 ### Examples
 
@@ -139,13 +141,13 @@ BASE=http://127.0.0.1:8060
 KEY=sc_your_client_key
 H=(-H "Authorization: Bearer $KEY" -H 'content-type: application/json')
 
-# Scrape: prefer Crawl4AI, fall back to Firecrawl
+# Scrape: Crawl4AI first, then the Firecrawl API
 curl -s -X POST $BASE/scrape "${H[@]}" \
-  -d '{"url": "https://example.com", "provider": "crawl4ai", "formats": ["markdown", "links"]}'
+  -d '{"url": "https://example.com", "providers": "crawl4ai,firecrawl_cloud", "formats": ["markdown", "links"]}'
 
 # Scrape: Crawl4AI only
 curl -s -X POST $BASE/scrape "${H[@]}" \
-  -d '{"url": "https://example.com", "provider": "crawl4ai:strict"}'
+  -d '{"url": "https://example.com", "providers": "crawl4ai"}'
 
 # Map, search, crawl
 curl -s -X POST $BASE/map "${H[@]}" -d '{"url": "https://example.com", "limit": 100}'
@@ -375,15 +377,16 @@ docker compose up -d
 | `DB_URL` | local Postgres container | Postgres connection URL |
 | `AUTH_SESSION_TTL_HOURS` | `168` | Hours a dashboard login lasts |
 | `AUTH_COOKIE_SECURE` | `false` | `true` behind HTTPS |
-| `PROVIDER_ORDER` | `firecrawl,crawl4ai` | Auto routing and fallback order of providers |
-| `FIRECRAWL_API_KEYS` | empty | Pool keys, comma separated |
+| `DEFAULT_PROVIDERS` | `firecrawl,crawl4ai,firecrawl_cloud` | Provider list of a request without `providers` |
+| `FIRECRAWL_API_KEYS` | empty | Pool keys of `firecrawl_cloud`, comma separated |
 | `FIRECRAWL_BASE_URL` | `https://api.firecrawl.dev/v2` | Firecrawl API root |
-| `SELF_HOSTED_FIRECRAWL_URL` | empty | Self-hosted Firecrawl tried first |
+| `SELF_HOSTED_FIRECRAWL_URL` | empty | Self-hosted Firecrawl of provider `firecrawl`, after its workers |
 | `SELF_HOSTED_FIRECRAWL_API_KEY` | empty | Its bearer key, when its auth is on |
-| `SELF_HOSTED_UNSUPPORTED` | `json,screenshot,search` | Firecrawl operations and formats sent to the pool |
+| `SELF_HOSTED_UNSUPPORTED` | `json,screenshot,search` | Operations and formats provider `firecrawl` does not support |
 | `WORKER_MAX_FAILURES` | `3` | Failed jobs in a row before a worker cools down |
 | `WORKER_COOLDOWN_SECONDS` | `60` | Cooldown length |
 | `WORKER_HEARTBEAT_SECONDS` | `15` | Seconds between worker health checks; `0` turns off |
+| `WORKER_MAX_MESSAGE_MB` | `64` | Largest message a worker may send, in MB; a larger job result fails the job |
 | `RESPONSE_RETENTION_DAYS` | `0` | Days call payloads stay; `0` keeps them |
 | `FIRECRAWL_CREDITS_CHECK_SECONDS` | `900` | Seconds between pool credit checks; `0` turns off |
 | `PROXY_KEY_WAIT_SECONDS` | `30` | Wait for a rate limited key before `429` |

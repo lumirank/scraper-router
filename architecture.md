@@ -4,12 +4,12 @@ System view across all parts, plus the internals of each part.
 
 - Scraper Router routes each client request to a scraper provider.
 - Providers:
-  - `firecrawl`: scrape, map, search, crawl; workers, a self-hosted Firecrawl, or the Firecrawl API key pool.
-  - `crawl4ai`: scrape; workers only, image `unclecode/crawl4ai`.
-- The request body's `provider` is a routing key:
-  - omitted: the first available provider in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default
-  - `firecrawl`, `crawl4ai`: a preference; not available, the next available provider
-  - `firecrawl:strict`, `crawl4ai:strict`: that provider only
+  - `firecrawl`: self-hosted Firecrawl; Firecrawl workers, then the self-hosted Firecrawl server.
+  - `crawl4ai`: scrape; Crawl4AI workers, image `unclecode/crawl4ai`.
+  - `firecrawl_cloud`: the Firecrawl API, with the server's key pool; spends credits.
+- The request body's `providers` lists who may run it, comma separated, in order:
+  - omitted: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default
+  - only listed providers run it; a failure moves it to the next listed one
 
 ## Deployment
 
@@ -38,12 +38,10 @@ System view across all parts, plus the internals of each part.
   - Authenticate with an API key.
 - **scraper_manager**
   - Accepts jobs, stores them, and returns results.
-  - Routes each request to an available provider from its routing key; picks once, before it runs.
+  - Runs each request on the first listed provider that supports it and can take it now; a failure moves it to the next.
   - Knows availability from worker hellos and heartbeats, the self-hosted URL, and the pool keys.
-  - Holds a pool of Firecrawl API keys.
+  - Holds a pool of Firecrawl API keys for `firecrawl_cloud`.
   - Accepts websocket connections from workers and sends each job to a worker that runs its provider.
-  - Firecrawl: falls back to the FC key pool when no worker gives a reliable response.
-  - Crawl4AI: workers only; no fallback.
   - Serves a dashboard behind username and password login.
   - Runs as a systemd service, or in a Docker container: `scraper_manager/docs/docker-guide.md`.
 - **worker_shell**
@@ -74,14 +72,14 @@ System view across all parts, plus the internals of each part.
 - Data directory is a host bind mount, so data survives container removal.
 - Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
 - Tables: `users`, `auth_sessions`, `api_keys`, `firecrawl_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`.
-- 1 Alembic migration creates the whole schema.
+- Alembic migrations: 1 creates the schema; 1 adds `firecrawl_cloud` and `served_by_instance_id`.
 
 ## Phases
 
 1. Server scrapes through the FC key pool. Users, API keys, Postgres.
 2. Server accepts worker websocket connections and dispatches jobs, with the FC key pool as fallback.
 3. Providers: Crawl4AI joins Firecrawl; routes drop the `/firecrawl` prefix; `provider` in the body routes.
-4. Routing keys: `provider` becomes a preference or `<provider>:strict`; omitted, auto routing by availability.
+4. Provider lists: `firecrawl_cloud` splits from `firecrawl`; `providers` lists who may run a request; failover to the next.
 
 ## Repo Layout
 
@@ -141,11 +139,15 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `Settings` reads env vars and `worker_shell/.env`.
   - `SERVER_WS_URL` defaults to `ws://127.0.0.1:8060/ws/worker` when empty or unset.
 - `protocol.py`
-  - Protocol v4 message names, builders, and the job and control request parsers.
-  - `Job`: `job_id`, `url`, `options`, `type` (`fetch` or `map`), `provider`.
+  - Protocol v5 message names, builders, and the job and control request parsers.
+  - `Job`: `job_id`, `url`, `options`, `type` (`fetch` or `map`), `provider`, `screenshot_quality`.
   - `hello` carries `providers`.
   - `job_result` and `job_rejected` build `<type>_result` and `<type>_rejected`.
+  - `fit_job_result` swaps a job result over the server's message limit for a failed one.
   - `ControlRequest`: `type`, `request_id`, and request fields with defaults.
+- `screenshots.py`
+  - `to_jpeg`: turns a base64 PNG into a JPEG with Pillow, for a job with `screenshot_quality`.
+  - The job handler runs it in a thread, 1 at a time.
 - `queue_service.py`
   - `QueueService`: in-memory `asyncio.Queue` with `QUEUE_CAPACITY` slots.
   - `QUEUE_CONCURRENCY` consumer tasks call the job handler.
@@ -162,7 +164,8 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
     - `map` POSTs the same body to `FIRECRAWL_URL` + `FIRECRAWL_MAP_PATH`; result data is `{"links": [...]}`.
   - `crawl4ai.py`: `Crawl4aiClient`
     - `scrape` POSTs `{**options, "urls": [url]}` to `CRAWL4AI_URL/crawl`, with `CRAWL4AI_API_TOKEN` as Bearer.
-    - Result data is `results[0]`; a result with `success: false` fails with its `error_message`; a 4xx with `detail`.
+    - Result data is `results[0]`, trimmed by `trim_result` to the fields the server reads.
+    - A result with `success: false` fails with its `error_message`; a 4xx with `detail`.
     - Health: `GET /health`, no token.
   - Every client has `run(job_type, url, options)`, `base_url`, `health_url`; never raises on HTTP or transport errors.
 - `connection.py`
@@ -173,6 +176,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - Each control request goes to `ControlHandler.dispatch`.
   - An unknown `type` gets an `unsupported` reply.
   - `Outbox`: FIFO of outgoing messages; a message leaves only after a successful send.
+  - The message limit comes from `X-Max-Message-Bytes` in the handshake reply; 16 MiB without it.
 - `control.py`
   - `ControlHandler`: runs each control request in its own task and puts `<type>_result` on the outbox.
   - Docker calls run in a thread; the websocket and jobs keep running.

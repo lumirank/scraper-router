@@ -204,7 +204,8 @@ class Call(Base):
     api_key_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("api_keys.id"), index=True)
     # scrape, search, map, or crawl
     operation: Mapped[str] = mapped_column(String(16), server_default="scrape")
-    # firecrawl or crawl4ai, from the request body
+    # The provider that served it, or the last one tried: firecrawl, crawl4ai,
+    # or firecrawl_cloud
     provider: Mapped[str] = mapped_column(
         String(16), server_default="firecrawl", index=True
     )
@@ -222,6 +223,8 @@ class Call(Base):
     )
     # worker, self_hosted, or firecrawl_api; None when none gave a reply
     served_by: Mapped[str | None] = mapped_column(String(16))
+    # Worker name, self-hosted host name, or pool key id of who replied
+    served_by_instance_id: Mapped[str | None] = mapped_column(String(200))
     # Last worker the call went to
     worker_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("workers.id", ondelete="SET NULL")

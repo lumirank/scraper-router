@@ -10,21 +10,28 @@ Messages between `scraper_manager` and `worker_shell`.
 
 ## Version
 
-- Current: `4`.
+- Current: `5`.
 - v2 adds control requests and the `unsupported` reply.
 - v3 adds `map` jobs, with `map_rejected` and `map_result`.
 - v4 adds providers:
   - `provider` on every job; `providers` in `hello`
   - `providers` replaces `firecrawl` in control replies
   - 1 `<provider>_api` check per provider replaces `firecrawl_api`
+- v5 adds screenshot quality and trims results:
+  - optional `screenshot_quality` on every job
+  - `X-Max-Message-Bytes` in the handshake reply
+  - `crawl4ai` result data holds only the fields the server reads
 
 ## Connection
 
 - The worker opens the websocket to the server; the server never dials the worker.
 - Handshake headers:
   - `Authorization: Bearer <worker API key>`
-  - `X-Protocol-Version: 4`
+  - `X-Protocol-Version: 5`
 - The server refuses a bad key with HTTP 401 on the handshake.
+- Handshake reply header `X-Max-Message-Bytes`: the largest message the server takes.
+  - Set by `WORKER_MAX_MESSAGE_MB` on the server; without the header the worker uses 16 MiB.
+  - A larger job result goes out as `success: false`, `data: null`, with the size in `error`.
 - Frames are UTF-8 JSON text.
 - Keepalive uses websocket ping and pong frames, not JSON messages.
 - The worker reconnects with exponential backoff and jitter.
@@ -36,7 +43,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - First message after each connect.
 
 ```json
-{"type": "hello", "version": 4, "worker_id": "home-pc", "queue_capacity": 4, "concurrency": 4, "queued": 0, "providers": ["firecrawl", "crawl4ai"]}
+{"type": "hello", "version": 5, "worker_id": "home-pc", "queue_capacity": 4, "concurrency": 4, "queued": 0, "providers": ["firecrawl", "crawl4ai"]}
 ```
 
 - `queue_capacity`: max jobs waiting in the worker queue.
@@ -65,11 +72,11 @@ Messages between `scraper_manager` and `worker_shell`.
 - Asks the worker to scrape 1 URL.
 
 ```json
-{"type": "fetch", "version": 4, "provider": "firecrawl", "job_id": "a1b2", "url": "https://example.com", "options": {"formats": ["markdown"]}}
+{"type": "fetch", "version": 5, "provider": "firecrawl", "job_id": "a1b2", "url": "https://example.com", "options": {"formats": ["markdown"]}}
 ```
 
 ```json
-{"type": "fetch", "version": 4, "provider": "crawl4ai", "job_id": "a1b3", "url": "https://example.com", "options": {"crawler_config": {"type": "CrawlerRunConfig", "params": {"cache_mode": "bypass"}}}}
+{"type": "fetch", "version": 5, "provider": "crawl4ai", "job_id": "a1b3", "url": "https://example.com", "options": {"crawler_config": {"type": "CrawlerRunConfig", "params": {"cache_mode": "bypass"}}}}
 ```
 
 - `job_id`: non-empty string, unique per job.
@@ -77,13 +84,17 @@ Messages between `scraper_manager` and `worker_shell`.
 - `options`: optional object; the worker sends it as the provider request body.
   - `firecrawl`: the `/v2/scrape` body; the worker overwrites `options.url` with `url`.
   - `crawl4ai`: the `POST /crawl` body; the worker sets `options.urls` to `[url]`.
+- `screenshot_quality`: optional integer, 1 to 100; the server sends it for `crawl4ai` only.
+  - The worker turns the PNG screenshot into a JPEG of this quality.
+  - An image over 65535 pixels on a side, or one that fails to convert, stays PNG.
+  - A screenshot that is not a PNG becomes `null`: Crawl4AI draws a capture error on a JPEG.
 
 ### `fetch_rejected` (worker to server)
 
 - The worker does not queue the job.
 
 ```json
-{"type": "fetch_rejected", "version": 4, "job_id": "a1b2", "reason": "queue_full", "detail": ""}
+{"type": "fetch_rejected", "version": 5, "job_id": "a1b2", "reason": "queue_full", "detail": ""}
 ```
 
 - `reason` values:
@@ -98,12 +109,16 @@ Messages between `scraper_manager` and `worker_shell`.
 - Sent once per accepted job.
 
 ```json
-{"type": "fetch_result", "version": 4, "job_id": "a1b2", "success": true, "status_code": 200, "data": {"markdown": "..."}, "error": null, "duration_ms": 1830}
+{"type": "fetch_result", "version": 5, "job_id": "a1b2", "success": true, "status_code": 200, "data": {"markdown": "..."}, "error": null, "duration_ms": 1830}
 ```
 
 - `data`: `null` on failure; on success:
   - `firecrawl`: the `data` field of the Firecrawl response
-  - `crawl4ai`: the first entry of `results` from `POST /crawl`, unchanged
+  - `crawl4ai`: the first entry of `results` from `POST /crawl`, with these fields only:
+    - `url`, `redirected_url`, `success`, `status_code`, `metadata`, `response_headers`
+    - `html`, `cleaned_html`, `markdown.raw_markdown`
+    - `links`: `href` of each link, per group
+    - `screenshot`: base64 PNG, or JPEG with `screenshot_quality`
 - `status_code`: provider API HTTP status; `null` when the API was unreachable.
 - `error`: `null` on success; else the provider error text or the transport error.
   - `crawl4ai`: a result with `success: false` gives its `error_message`; a 4xx gives `detail`.
@@ -116,7 +131,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - `provider` is always `firecrawl`; Crawl4AI has no map.
 
 ```json
-{"type": "map", "version": 4, "provider": "firecrawl", "job_id": "c3d4", "url": "https://example.com", "options": {"search": "pricing", "limit": 100, "sitemap": "include", "includeSubdomains": false}}
+{"type": "map", "version": 5, "provider": "firecrawl", "job_id": "c3d4", "url": "https://example.com", "options": {"search": "pricing", "limit": 100, "sitemap": "include", "includeSubdomains": false}}
 ```
 
 - `job_id`: non-empty string, unique per job.
@@ -129,7 +144,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - The worker does not queue the job; fields and `reason` values match `fetch_rejected`.
 
 ```json
-{"type": "map_rejected", "version": 4, "job_id": "c3d4", "reason": "duplicate", "detail": ""}
+{"type": "map_rejected", "version": 5, "job_id": "c3d4", "reason": "duplicate", "detail": ""}
 ```
 
 ### `map_result` (worker to server)
@@ -137,7 +152,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Sent once per accepted `map` job.
 
 ```json
-{"type": "map_result", "version": 4, "job_id": "c3d4", "success": true, "status_code": 200, "data": {"links": [{"url": "https://example.com/pricing", "title": "Pricing", "description": "Plans and prices"}]}, "error": null, "duration_ms": 2410}
+{"type": "map_result", "version": 5, "job_id": "c3d4", "success": true, "status_code": 200, "data": {"links": [{"url": "https://example.com/pricing", "title": "Pricing", "description": "Plans and prices"}]}, "error": null, "duration_ms": 2410}
 ```
 
 - `data.links`: the `links` field of the Firecrawl response; each link has `url` and optional `title` and `description`.
@@ -157,7 +172,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Every `<type>_result` carries these fields:
 
 ```json
-{"type": "docker_up_result", "version": 4, "request_id": "r1", "success": true, "reason": null, "error": null, "duration_ms": 41200}
+{"type": "docker_up_result", "version": 5, "request_id": "r1", "success": true, "reason": null, "error": null, "duration_ms": 41200}
 ```
 
 - `success`: `true` when the request finished.
@@ -199,7 +214,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Runs every health check and returns the full worker state.
 
 ```json
-{"type": "worker_status", "version": 4, "request_id": "r1", "scrape_test": false, "scrape_url": "https://example.com"}
+{"type": "worker_status", "version": 5, "request_id": "r1", "scrape_test": false, "scrape_url": "https://example.com"}
 ```
 
 - `scrape_test`: optional; `true` scrapes `scrape_url` on every enabled provider. Default `false`.
@@ -252,7 +267,7 @@ Messages between `scraper_manager` and `worker_shell`.
 ### `docker_status` (server to worker)
 
 ```json
-{"type": "docker_status", "version": 4, "request_id": "r2"}
+{"type": "docker_status", "version": 5, "request_id": "r2"}
 ```
 
 - Reply `docker_status_result` adds `docker` and `providers`.
@@ -262,7 +277,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Runs `docker compose up -d` with 1 `--profile` per enabled provider.
 
 ```json
-{"type": "docker_up", "version": 4, "request_id": "r3", "pull": false, "wait": true, "timeout_seconds": 120}
+{"type": "docker_up", "version": 5, "request_id": "r3", "pull": false, "wait": true, "timeout_seconds": 120}
 ```
 
 - `pull`: optional; `true` runs `docker compose pull` first. Default `false`.
@@ -275,7 +290,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Runs `docker compose down` with every provider profile, enabled or not.
 
 ```json
-{"type": "docker_down", "version": 4, "request_id": "r4"}
+{"type": "docker_down", "version": 5, "request_id": "r4"}
 ```
 
 - Reply `docker_down_result` adds `docker` and `providers`.
@@ -287,7 +302,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Runs `docker compose down`, then `docker compose up -d`.
 
 ```json
-{"type": "docker_restart", "version": 4, "request_id": "r5", "wait": true, "timeout_seconds": 120}
+{"type": "docker_restart", "version": 5, "request_id": "r5", "wait": true, "timeout_seconds": 120}
 ```
 
 - `wait`, `timeout_seconds`: as in `docker_up`.
@@ -298,7 +313,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Reads the last log lines of 1 compose service.
 
 ```json
-{"type": "docker_logs", "version": 4, "request_id": "r6", "service": "api", "tail": 100}
+{"type": "docker_logs", "version": 5, "request_id": "r6", "service": "api", "tail": 100}
 ```
 
 - `service`: optional; a compose service name of an enabled provider. Default `api`.
@@ -317,7 +332,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Reads `worker_shell/.env`, with env vars on top for its keys and the `.env.example` keys.
 
 ```json
-{"type": "config_get", "version": 4, "request_id": "r7"}
+{"type": "config_get", "version": 5, "request_id": "r7"}
 ```
 
 - Reply `config_get_result` adds:
@@ -335,7 +350,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Writes settings to `worker_shell/.env`.
 
 ```json
-{"type": "config_set", "version": 4, "request_id": "r8", "settings": {"concurrency": 8, "firecrawl_tag": "2.11.895"}, "restart": true}
+{"type": "config_set", "version": 5, "request_id": "r8", "settings": {"concurrency": 8, "firecrawl_tag": "2.11.895"}, "restart": true}
 ```
 
 - `settings`: required, non-empty object.
@@ -361,7 +376,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Restarts the worker process.
 
 ```json
-{"type": "worker_restart", "version": 4, "request_id": "r9"}
+{"type": "worker_restart", "version": 5, "request_id": "r9"}
 ```
 
 - Reply `worker_restart_result` adds `{"restarting": true}`.
@@ -384,7 +399,7 @@ Messages between `scraper_manager` and `worker_shell`.
 - Reply to a message with an unknown `type`.
 
 ```json
-{"type": "unsupported", "version": 4, "message_type": "reboot", "request_id": "r10"}
+{"type": "unsupported", "version": 5, "message_type": "reboot", "request_id": "r10"}
 ```
 
 - `request_id`: copied from the message; `null` when it had none.

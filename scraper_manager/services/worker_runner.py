@@ -45,7 +45,7 @@ def worker_failure(provider: str, results: list[WorkerResult]) -> Failure:
     """The failure for a workers-only provider once every worker failed the job."""
     if not results:
         return Failure(
-            503, ErrorCode.NO_PROVIDER_WORKER, f"No worker took the {provider} job"
+            503, ErrorCode.NO_PROVIDER_AVAILABLE, f"No worker took the {provider} job"
         )
     last = results[-1]
     if last.outcome == WorkerOutcome.TIMEOUT:

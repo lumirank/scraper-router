@@ -4,6 +4,10 @@
 CRAWL4AI_FORMATS = ("markdown", "html", "raw_html", "links", "screenshot")
 # Tags only_main_content drops: headers, navigation, footers, sidebars
 MAIN_CONTENT_EXCLUDED_TAGS = ["header", "nav", "footer", "aside"]
+# First base64 characters of every PNG
+PNG_BASE64_PREFIX = "iVBORw0KGgo"
+# First base64 characters of every JPEG
+JPEG_BASE64_PREFIX = "/9j/"
 
 
 def unsupported_reason(fields: dict) -> str | None:
@@ -18,10 +22,16 @@ def unsupported_reason(fields: dict) -> str | None:
 
 
 def scrape_body(fields: dict) -> dict:
-    """Our scrape fields as the Crawl4AI POST /crawl body."""
+    """Our scrape fields as the Crawl4AI POST /crawl body.
+
+    `screenshot_quality` rides along for the worker, which makes the JPEG."""
+    screenshot = fields.get("screenshot_options") or {}
     params: dict = {"cache_mode": "bypass"}
     if "screenshot" in fields["formats"]:
         params["screenshot"] = True
+        if screenshot.get("full_page"):
+            # Scrolls the page, then captures its full height
+            params["scan_full_page"] = True
     if fields.get("include_tags"):
         params["css_selector"] = ", ".join(fields["include_tags"])
     if fields.get("exclude_tags"):
@@ -32,20 +42,25 @@ def scrape_body(fields: dict) -> dict:
         params["delay_before_return_html"] = fields["wait_for_ms"] / 1000
     if fields.get("timeout_ms"):
         params["page_timeout"] = fields["timeout_ms"]
-    return {
+    body = {
         "urls": [fields["url"]],
         "crawler_config": {"type": "CrawlerRunConfig", "params": params},
     }
+    if screenshot.get("quality") is not None:
+        body["screenshot_quality"] = screenshot["quality"]
+    return body
 
 
-def read_scrape(result: dict, formats: list[str]) -> dict | None:
+def read_scrape(result: dict, fields: dict) -> dict | None:
     """Our page from 1 Crawl4AI result; None when a requested format is missing."""
+    formats = fields["formats"]
+    quality = (fields.get("screenshot_options") or {}).get("quality")
     content = {
         "markdown": _markdown(result.get("markdown")),
         "html": result.get("cleaned_html"),
         "raw_html": result.get("html"),
         "links": _links(result.get("links")),
-        "screenshot": _screenshot(result.get("screenshot")),
+        "screenshot": _screenshot(result.get("screenshot"), quality is not None),
     }
     if any(content[name] is None for name in formats):
         return None
@@ -88,8 +103,13 @@ def _links(value) -> list[str] | None:
     return hrefs
 
 
-def _screenshot(value) -> str | None:
-    """Crawl4AI sends a base64 PNG; ours is a data URL."""
-    if not value or not isinstance(value, str):
+def _screenshot(value, jpeg_asked: bool) -> str | None:
+    """A base64 image as a data URL; None when the capture failed."""
+    if not isinstance(value, str):
         return None
-    return value if value.startswith("data:") else f"data:image/png;base64,{value}"
+    if value.startswith(PNG_BASE64_PREFIX):
+        return f"data:image/png;base64,{value}"
+    # Without a quality, a JPEG is Crawl4AI's drawing of a capture error
+    if jpeg_asked and value.startswith(JPEG_BASE64_PREFIX):
+        return f"data:image/jpeg;base64,{value}"
+    return None

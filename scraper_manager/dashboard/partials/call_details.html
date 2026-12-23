@@ -19,6 +19,7 @@
     <div><dt>Client</dt><dd class="wrap"><span x-text="call.client"></span> <span class="mono muted" x-text="call.client_key + '...'"></span></dd></div>
     <div><dt>Status code</dt><dd x-text="call.status_code === null ? 'none yet' : call.status_code"></dd></div>
     <div><dt x-text="$call.isActive(call) ? 'Running on' : 'Served by'"></dt><dd class="wrap" x-text="$call.whereText(call)"></dd></div>
+    <div><dt>Instance</dt><dd class="wrap mono" x-text="call.served_by_instance_id || 'none'"></dd></div>
     <div><dt>Started</dt><dd x-text="$fmt.when(call.started_at)"></dd></div>
     <div><dt>Finished</dt><dd x-text="$fmt.when(call.finished_at) || 'not yet'"></dd></div>
     <div><dt x-text="$call.isActive(call) ? 'Elapsed' : 'Duration'"></dt><dd x-text="$call.timeText(call)"></dd></div>

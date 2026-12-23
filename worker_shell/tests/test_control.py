@@ -89,7 +89,7 @@ def handler(monkeypatch, tmp_path):
 
 async def replies(ctl: ControlHandler, outbox: Outbox, *msgs: dict) -> list[dict]:
     for msg in msgs:
-        ctl.dispatch({"version": 4, **msg})
+        ctl.dispatch({"version": 5, **msg})
     await asyncio.gather(*ctl._tasks)
     out = []
     while len(outbox):
@@ -339,8 +339,8 @@ async def test_control_over_websocket(handler):
 
     async def server(ws):
         received.append(json.loads(await ws.recv()))
-        await ws.send(json.dumps({"type": "docker_status", "version": 4, "request_id": "s1"}))
-        await ws.send(json.dumps({"type": "reboot", "version": 4, "request_id": "s2"}))
+        await ws.send(json.dumps({"type": "docker_status", "version": 5, "request_id": "s1"}))
+        await ws.send(json.dumps({"type": "reboot", "version": 5, "request_id": "s2"}))
         while len(received) < 3:
             received.append(json.loads(await ws.recv()))
         done.set()
@@ -356,12 +356,12 @@ async def test_control_over_websocket(handler):
         await asyncio.wait_for(done.wait(), 5)
         task.cancel()
 
-    assert received[0]["type"] == "hello" and received[0]["version"] == 4
+    assert received[0]["type"] == "hello" and received[0]["version"] == 5
     by_type = {m["type"]: m for m in received[1:]}
     assert by_type["docker_status_result"]["request_id"] == "s1"
     assert by_type["unsupported"] == {
         "type": "unsupported",
-        "version": 4,
+        "version": 5,
         "message_type": "reboot",
         "request_id": "s2",
     }

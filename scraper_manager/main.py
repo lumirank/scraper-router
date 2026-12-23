@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from db import USERNAME_MAX_LENGTH, SessionLocal
 from repos import create_user
+from services.worker_hub import WORKER_MAX_MESSAGE_BYTES
 from utils import PASSWORD_MAX_BYTES, get_logger, hash_password
 
 logger = get_logger(__name__)
@@ -85,7 +86,12 @@ def main():
             raise SystemExit(1)
     elif args.serve:
         logger.info(f"Starting server on {SERVER_HOST}:{SERVER_PORT}")
-        uvicorn.run("app:app", host=SERVER_HOST, port=SERVER_PORT)
+        uvicorn.run(
+            "app:app",
+            host=SERVER_HOST,
+            port=SERVER_PORT,
+            ws_max_size=WORKER_MAX_MESSAGE_BYTES,
+        )
     else:
         parser.print_help()
 

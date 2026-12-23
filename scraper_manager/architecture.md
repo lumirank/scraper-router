@@ -5,10 +5,11 @@ Draft. Each section firms up as its code lands.
 ## Responsibilities
 
 - Take scrape requests from clients over HTTP: scrape, map, search, and crawl, in our own snake_case shapes.
-- Route each request to a provider from the body's `provider` routing key: auto, a preference, or strict.
+- Run each request on the providers its `providers` list names, in order; a failure moves it to the next one.
 - Map each request to the provider body: `providers/firecrawl/fields.py`, `providers/crawl4ai/fields.py`.
-- `firecrawl`: run on workers, a self-hosted Firecrawl, then the Firecrawl API key pool.
-- `crawl4ai`: run on workers that run Crawl4AI; scrape only; no fallback.
+- `firecrawl`: self-hosted; Firecrawl workers, then the self-hosted Firecrawl.
+- `crawl4ai`: Crawl4AI workers; scrape only.
+- `firecrawl_cloud`: the Firecrawl API with the key pool.
 - Map the provider reply back to our own reply shape; the server does no page parsing.
 - Log each call and per key stats in Postgres.
 - Authenticate dashboard users and API key holders.
@@ -21,8 +22,8 @@ Draft. Each section firms up as its code lands.
   - `responses.py`: documented error replies per route.
 - `controllers/`: HTTP to service and back: response models, `HTTPException`, `JSONResponse`.
 - `services/`: logic without FastAPI.
-  - `routing.py`: picks the provider from the routing key and availability.
-  - `call_runner.py`: runs 1 scraper request: workers, self-hosted, pool; writes the call row.
+  - `routing.py`: parses `providers`, keeps the providers that support the request, checks availability.
+  - `call_runner.py`: runs 1 scraper request on each provider in turn; writes the call row.
   - `operations.py`: per provider and operation: body builder, reply reader, worker message.
   - `firecrawl_runner.py`, `worker_runner.py`, `crawl_jobs.py`, `call_log.py`.
   - `auth.py`, `credits.py`, `background.py`, `stats.py`, `worker_sessions.py`.
@@ -37,55 +38,76 @@ Draft. Each section firms up as its code lands.
 
 ## Request Routing
 
-- Providers, the `Provider` enum: `firecrawl` and `crawl4ai`.
-  - `firecrawl`: `scrape`, `map`, `search`, `crawl`; no field limits.
-  - `crawl4ai`: `scrape` only; refuses `headers` and format `json`; workers only.
-- Routing key, the `RoutingKey` enum, the body's `provider`:
-  - omitted or null: auto; providers in `PROVIDER_ORDER`, `firecrawl,crawl4ai` by default.
-  - `firecrawl`, `crawl4ai`: a preference; that provider first, then the rest of `PROVIDER_ORDER`.
-  - `firecrawl:strict`, `crawl4ai:strict`: that provider only.
-- `services/routing.py` `choose` runs once, before the call row exists:
-  - Each candidate in order: supports the operation and fields, then can take the request now.
-  - Firecrawl can take it: a usable Firecrawl worker for scrape and map, the self-hosted URL, or 1 enabled pool key not out of credits.
-    - `SELF_HOSTED_UNSUPPORTED` makes workers and the self-hosted URL not count.
-  - Crawl4AI can take it: a usable worker that runs it: enabled, healthy, its API up at the last heartbeat.
-  - The first that passes runs the request; its failure is the reply, with no second provider.
-  - No candidate passes: `503 no_provider_available`, each skip reason in the message; no call row.
-  - Strict, unsupported: `400 provider_unsupported`; strict `crawl4ai` with no usable worker: `503 no_provider_worker`; no call row.
-  - Strict `firecrawl` skips the availability check; its chain answers, such as `503 no_pool_key`.
-- `PROVIDER_ORDER`: unknown names are skipped with a warning; unlisted providers follow in enum order.
-- `crawl4ai` jobs skip `SELF_HOSTED_UNSUPPORTED`, the self-hosted URL, and the key pool.
-  - Every worker failed a `crawl4ai` job: `502 provider_failed`; the last try a timeout: `504 provider_timeout`.
-- Phase 1, `firecrawl`:
-  - `SELF_HOSTED_FIRECRAWL_URL` set: each request goes there first.
-  - An operation or format in `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default, skips it.
-    - Its default stack has no screenshots (Fire-engine), no `json` (needs an LLM provider), and no reliable search.
-  - Its connect error, timeout, 4xx, 5xx, non-JSON reply, `success: false`, no `data`, or a missing requested format sends the same body to the key pool.
-  - Unset: every request runs on the key pool.
-  - A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.
-- Phase 2, worker pool, scrape and map:
+- Providers, the `Provider` enum; `providers/__init__.py` `PROVIDER_SPECS` holds what each runs:
+
+| Provider | Operations | Runs on, in order | Does not support |
+|---|---|---|---|
+| `firecrawl` | all 4 | Firecrawl workers (scrape, map), then `SELF_HOSTED_FIRECRAWL_URL` | what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default |
+| `crawl4ai` | scrape | Crawl4AI workers | `headers`, format `json` |
+| `firecrawl_cloud` | all 4 | The Firecrawl API, with a pool key | nothing |
+
+- The request's `providers`: a comma-separated list of provider names, in order.
+  - `core/enums.py` `parse_providers` checks it: known names, each at most once, at least 1; else `422`.
+  - Omitted or null: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default; an invalid value logs a warning and uses that default.
+  - Only listed providers run the request.
+- `services/routing.py`, before the call row exists:
+  - `supported`: the listed providers that support the operation and fields, in order.
+    - None: `400 provider_unsupported`, each reason in the message; no call row.
+  - `next_available`: the first of them that can take the request now.
+    - None: `503 no_provider_available`, each reason in the message; no call row.
+- Available:
+  - `firecrawl`: a usable Firecrawl worker for scrape and map, or `SELF_HOSTED_FIRECRAWL_URL` set.
+  - `crawl4ai`: a usable Crawl4AI worker.
+  - `firecrawl_cloud`: 1 enabled pool key not out of credits.
+  - A usable worker: connected, enabled, healthy, that provider's API up at the last heartbeat; busy and cooldown count.
+- `services/call_runner.py` runs the provider:
+  - `firecrawl`: its workers for scrape and map; every worker failed, or no worker: the self-hosted URL when set.
+  - `crawl4ai`: its workers.
+  - `firecrawl_cloud`: the key pool.
+- A failure moves the request to the next listed provider that is available now.
+  - `400 provider_rejected` and `503 job_cancelled` end it: the next provider would get the same answer.
+  - No provider left: the reply is the last provider's error.
+  - The call row's `provider` follows each move; at the end it names the provider that served it, or the last one tried.
+  - `retries` counts every try after the first, over workers, the self-hosted URL, and pool keys of every provider.
+- Reply: `provider`, `served_by`, and `served_by_instance_id`:
+
+| `provider` | `served_by` | `served_by_instance_id` |
+|---|---|---|
+| `firecrawl` | `worker` | the worker's `worker_id` from hello |
+| `firecrawl` | `self_hosted` | the host name of `SELF_HOSTED_FIRECRAWL_URL` |
+| `crawl4ai` | `worker` | the worker's `worker_id` from hello |
+| `firecrawl_cloud` | `firecrawl_api` | the pool key's id |
+
+- Self-hosted Firecrawl:
+  - A connect error, timeout, 4xx, 5xx, non-JSON reply, `success: false`, no `data`, or a missing requested format is `502 provider_failed`; the next provider runs.
+  - Its default stack has no screenshots (Fire-engine), no `json` (needs an LLM provider), and no reliable search.
+- A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.
+  - Their reply names `firecrawl` for a self-hosted crawl, `firecrawl_cloud` for a pool crawl.
+- Worker pool, for `firecrawl` and `crawl4ai`:
   - A job goes only to a worker whose hello lists its provider, and whose last heartbeat found that provider API up.
-  - A Firecrawl scrape or map goes to a connected worker first; `SELF_HOSTED_UNSUPPORTED` skips workers too.
-  - Search and crawl skip workers.
   - Workers take jobs round robin.
   - A worker takes at most `concurrency` jobs from its hello; jobs still running from an earlier connection or a timeout count too.
   - With every worker busy or in cooldown, the job waits in a FIFO queue; no wait cap.
   - A worker error, timeout, `fetch_rejected` or `map_rejected`, or disconnect moves the job to the next worker it has not tried.
-  - The key pool gets the job once every connected worker failed it, or when no worker is connected.
-  - Queued jobs go to the key pool when the last worker disconnects.
+  - Every worker failed it, or the last worker left: the provider goes on to the self-hosted URL (`firecrawl`) or fails.
   - `WORKER_MAX_FAILURES` (3) failed jobs in a row put a worker in cooldown for `WORKER_COOLDOWN_SECONDS` (60).
   - Heartbeat: the server sends `worker_status` on connect and every `WORKER_HEARTBEAT_SECONDS` (15).
     - No reply in `WORKER_HEARTBEAT_TIMEOUT_SECONDS`, the full interval by default, a failed reply, or every `providers.<name>.api_up` false marks the worker unhealthy.
     - Some providers down: the worker stays healthy; `providers_down` lists them; they take no new jobs on it.
     - An unhealthy worker takes no new jobs; a healthy heartbeat brings it back.
-    - Jobs with no untried healthy worker left go to the key pool; a cooldown still waits.
+  - `WORKER_MAX_MESSAGE_MB` (64) caps 1 worker message; the handshake reply sends it as `X-Max-Message-Bytes`.
+    - `main.py` passes it to uvicorn as `ws_max_size`.
+    - A larger job result arrives as a failed job, so the job moves on.
   - A disabled worker takes no new jobs, like an unhealthy one; running jobs finish.
   - A job an admin sends to a worker waits for that worker's next free slot.
     - Normal routing resumes if that worker goes offline, disabled, or unhealthy.
     - A worker that answers `unsupported` stays healthy.
-  - The self-hosted URL path runs only when no worker took the job.
+  - The call id is the job id on every worker try, over every provider.
 
 ## Data Model
+
+- Migrations: `6746747afb6e` creates the schema; `b3f1c2d4e5a6` adds `firecrawl_cloud` and `served_by_instance_id`.
+  - `b3f1c2d4e5a6` moves `firecrawl` calls the pool served or last ran on to `firecrawl_cloud`.
 
 Tables:
 
@@ -109,7 +131,8 @@ Tables:
     - `credits_checked_at` and `credits_error`; a failed check keeps the last numbers.
     - Checked when a key is added, at start, then every `FIRECRAWL_CREDITS_CHECK_SECONDS` (900 by default; 0 turns it off).
 - `calls`: 1 row per request a client sent.
-  - `provider`: `firecrawl` or `crawl4ai`, checked by a constraint; indexed.
+  - `provider`: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`, checked by a constraint; indexed.
+    - The provider that served it, or the last one tried.
   - Written when the request comes in, on each change while it runs, and when it ends.
   - `status`: `queued`, `running`, `completed` (status below 400), or `failed`; checked by a constraint; indexed.
   - `stage`: where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`.
@@ -121,6 +144,7 @@ Tables:
   - `key_attempts`: JSONB list of each pool key tried, in order: key id, name, last 4 characters, outcome.
     - `call_with_key` fills it; outcome is `replied`, `out_of_credits`, `rate_limited`, or `error`.
   - `served_by`: `worker`, `self_hosted`, or `firecrawl_api`, checked by a constraint; null when none replied.
+  - `served_by_instance_id`: the worker name, self-hosted host name, or pool key id of who replied.
   - `worker_id`: last worker tried (`ON DELETE SET NULL`); `worker_error`: errors of the workers that failed it.
   - `self_hosted_error`: why the self-hosted try failed, or `Skipped: ...` when `SELF_HOSTED_UNSUPPORTED` skipped it.
   - Attempts (pool keys tried), status code sent to the client, duration in ms, error; null until it ends.
@@ -157,9 +181,9 @@ Tables:
   - `GET /crawl/{job_id}?skip=`: `CrawlStatusResult`; `next_skip` pages the results.
   - `DELETE /crawl/{job_id}`: `CrawlCancelled`.
   - Success: `{"success": true, "call_id", "provider", "served_by", "data"}`; crawl polls and cancels have no `call_id`.
-  - `provider` in a reply is the provider routing picked; it can differ from a non-strict routing key.
+  - `provider`: the provider that ran it; `served_by_instance_id`: the worker, host, or pool key id.
   - Error: `ErrorReply`, `{"success": false, "call_id", "error": {"code", "message"}}`.
-  - Codes: `provider_rejected` and `provider_unsupported` 400, `invalid_key` 401, `pool_out_of_credits` 402, `job_not_found` 404, `pool_rate_limited` 429, `provider_unreachable`, `provider_failed`, and `job_key_gone` 502, `no_pool_key`, `job_cancelled`, `no_provider_worker`, and `no_provider_available` 503, `provider_timeout` 504.
+  - Codes: `provider_rejected` and `provider_unsupported` 400, `invalid_key` 401, `pool_out_of_credits` 402, `job_not_found` 404, `pool_rate_limited` 429, `provider_unreachable`, `provider_failed`, and `job_key_gone` 502, `no_pool_key`, `job_cancelled`, and `no_provider_available` 503, `provider_timeout` 504.
   - Every code is in `core/errors.py` `ErrorCode`, documented there.
   - A body that fails validation gets FastAPI's 422.
 - Client, same key:
@@ -210,7 +234,7 @@ Tables:
     - Each job: try number, failed worker names, start time on its worker, queue wait.
   - `POST /admin/worker-jobs/{id}/cancel`: the client gets 503 `job_cancelled`; 404 unless queued.
   - `POST /admin/worker-jobs/{id}/send-to-cloud`: the job runs on the key pool now; 404 unless queued.
-    - A Crawl4AI job has no cloud: the client gets `503 no_provider_worker`.
+    - The job leaves the worker queue; the call goes on as after a failure: self-hosted URL (`firecrawl`), then the next listed provider.
   - `POST /admin/worker-jobs/{id}/send-to-worker`: the job runs on `worker_id` next; 404 unless queued and the worker can take it.
 - Dashboard: `/dashboard/`, static files from `dashboard/`; `/` redirects there.
   - Alpine.js 3.14.1 from `alpine.min.js`; plain HTML, CSS, and ES modules; no build step.
@@ -282,8 +306,8 @@ Tables:
   - Its server URL is `PUBLIC_URL` from `.env`; unset: `http://127.0.0.1:8060`.
   - `python main.py --api-docs` writes `docs/openapi.json`, `docs/api-reference.md`, and a Postman collection.
     - They hold `PUBLIC_URL` of the machine that wrote them; the docs test renders with that URL.
-- Worker: `WS /ws/worker`, protocol v4 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
-  - Handshake: `X-Protocol-Version: 4`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
+- Worker: `WS /ws/worker`, protocol v5 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
+  - Handshake: `X-Protocol-Version: 5`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
   - The first message must be a valid `hello` within 10s, else close 1008.
   - A newer connection of the same worker replaces the old one, which closes with 4000.
   - `services/worker_hub.py` parses hello, holds the open connections and the queue, and picks workers.
@@ -341,14 +365,18 @@ Tables:
 
 - `providers/crawl4ai/fields.py` maps our scrape fields to a Crawl4AI `POST /crawl` body, and 1 result back to our page.
   - `unsupported_reason`: format `json` or `headers`; the Crawl4AI server refuses request headers.
-  - `scrape_body`: `CrawlerRunConfig` params: `cache_mode` `bypass`, `screenshot`, `css_selector` from `include_tags`, `excluded_selector` from `exclude_tags`, `excluded_tags` for `only_main_content`, `delay_before_return_html`, `page_timeout`.
+  - `scrape_body`: `CrawlerRunConfig` params: `cache_mode` `bypass`, `screenshot`, `scan_full_page` for `screenshot_options.full_page`, `css_selector` from `include_tags`, `excluded_selector` from `exclude_tags`, `excluded_tags` for `only_main_content`, `delay_before_return_html`, `page_timeout`.
   - `read_scrape(result, formats)`: `markdown.raw_markdown`, `cleaned_html` as `html`, `html` as `raw_html`, link hrefs, screenshot as a data URL; None when a requested format is missing.
+    - Without `quality`, a screenshot that is not a PNG counts as missing: Crawl4AI draws a capture error on a JPEG.
+    - With `quality`, the worker sends a JPEG and drops capture errors.
 - `services/worker_hub.py` `crawl4ai_scrape_message` turns the body into a `fetch` with `provider: crawl4ai`.
+  - `screenshot_options.quality` goes as the job's `screenshot_quality`.
 - Wait for a worker reply: `timeout_ms` plus `FIRECRAWL_TIMEOUT_MARGIN_SECONDS`, else `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS`.
 
 ## Firecrawl Requests
 
 - `providers/firecrawl/fields.py` maps our snake_case fields to Firecrawl v2 bodies, and Firecrawl replies back to ours.
+  - `screenshot_options` sends format `{"type": "screenshot", "fullPage": true, "quality": 80}`, with only the set options.
   - `scrape_body`, `map_body`, `search_body`, `crawl_body`; `read_scrape`, `read_map`, `read_search`, `read_crawl_started`, `read_crawl_status`.
   - A reader returns None when the reply lacks its data.
 - `providers/firecrawl/client.py` sends every Firecrawl request.
@@ -407,6 +435,6 @@ Tables:
 - `test_dashboard.py` covers full key display and its login check.
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
-- `test_workers.py` covers Crawl4AI: worker-only runs, the reply mapping, no fallback, strict refusals, per-provider heartbeat.
-- `test_workers.py` covers routing keys: auto, preference, fallback on unsupported fields, `PROVIDER_ORDER`, `no_provider_available`, strict, bad keys.
+- `test_workers.py` covers Crawl4AI: worker-only runs, the reply mapping, per-provider heartbeat.
+- `test_workers.py` covers `providers`: list order, unsupported providers skipped, failover, a final 400, `DEFAULT_PROVIDERS`, `no_provider_available`, instance ids, 422s.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.

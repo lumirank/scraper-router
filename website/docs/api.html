@@ -69,7 +69,7 @@
     <div class="sidebar__group">
       <p class="sidebar__title">Guides</p>
       <a href="#errors">Errors</a>
-      <a href="#routing">Routing and fallback</a>
+      <a href="#routing">Routing and failover</a>
       <a href="#timeouts">Timeouts and retries</a>
       <a href="#tools">Swagger and Postman</a>
     </div>
@@ -79,7 +79,7 @@
     <article class="prose">
       <span class="breadcrumb">API reference</span>
       <h1>API reference</h1>
-      <p class="lead">1 HTTP API for scraper providers: scrape, map, search, and crawl with strict fields and 1 reply shape, whichever provider ran the request. <code>provider</code> in the body is a routing key: omitted for auto routing, a provider name as a preference, or <code>&lt;provider&gt;:strict</code>. See <a href="#routing">Routing and fallback</a>.</p>
+      <p class="lead">1 HTTP API for 3 scraper providers: <code>firecrawl</code> (self-hosted), <code>crawl4ai</code>, and <code>firecrawl_cloud</code> (the Firecrawl API). <code>providers</code> in the body lists who may run a request, in order; a failure moves it to the next one. 1 reply shape, whichever provider ran it.</p>
 
       <h2 id="overview">Overview</h2>
       <h3 id="base-url">Base URL</h3>
@@ -120,12 +120,12 @@ const KEY = process.env.SCRAPER_KEY;</code></pre>
         <table>
           <thead><tr><th>Route</th><th>What it does</th><th>Providers</th><th>Self-hosted first</th></tr></thead>
           <tbody>
-            <tr><td><span class="method method--post">POST</span> <a href="#scrape"><code>/scrape</code></a></td><td>Scrape 1 page</td><td><code>firecrawl</code>, <code>crawl4ai</code></td><td>Yes</td></tr>
-            <tr><td><span class="method method--post">POST</span> <a href="#map"><code>/map</code></a></td><td>List a site's URLs</td><td><code>firecrawl</code></td><td>Yes</td></tr>
-            <tr><td><span class="method method--post">POST</span> <a href="#search"><code>/search</code></a></td><td>Search the web; scrape results with <code>formats</code></td><td><code>firecrawl</code></td><td>No, by default</td></tr>
-            <tr><td><span class="method method--post">POST</span> <a href="#crawl"><code>/crawl</code></a></td><td>Start a crawl; returns a <code>job_id</code></td><td><code>firecrawl</code></td><td>Yes</td></tr>
-            <tr><td><span class="method method--get">GET</span> <a href="#crawl-status"><code>/crawl/{job_id}</code></a></td><td>Crawl progress and pages</td><td><code>firecrawl</code></td><td>Where it started</td></tr>
-            <tr><td><span class="method method--delete">DELETE</span> <a href="#crawl-cancel"><code>/crawl/{job_id}</code></a></td><td>Cancel a crawl</td><td><code>firecrawl</code></td><td>Where it started</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#scrape"><code>/scrape</code></a></td><td>Scrape 1 page</td><td><code>firecrawl</code>, <code>crawl4ai</code>, <code>firecrawl_cloud</code></td><td>Yes</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#map"><code>/map</code></a></td><td>List a site's URLs</td><td><code>firecrawl</code>, <code>firecrawl_cloud</code></td><td>Yes</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#search"><code>/search</code></a></td><td>Search the web; scrape results with <code>formats</code></td><td><code>firecrawl_cloud</code></td><td>No</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#crawl"><code>/crawl</code></a></td><td>Start a crawl; returns a <code>job_id</code></td><td><code>firecrawl</code>, <code>firecrawl_cloud</code></td><td>Yes</td></tr>
+            <tr><td><span class="method method--get">GET</span> <a href="#crawl-status"><code>/crawl/{job_id}</code></a></td><td>Crawl progress and pages</td><td><code>firecrawl</code>, <code>firecrawl_cloud</code></td><td>Where it started</td></tr>
+            <tr><td><span class="method method--delete">DELETE</span> <a href="#crawl-cancel"><code>/crawl/{job_id}</code></a></td><td>Cancel a crawl</td><td><code>firecrawl</code>, <code>firecrawl_cloud</code></td><td>Where it started</td></tr>
             <tr><td><span class="method method--get">GET</span> <a href="#client-me"><code>/client/me</code></a></td><td>Check a client key</td><td></td><td></td></tr>
             <tr><td><span class="method method--get">GET</span> <a href="#health"><code>/health</code></a></td><td>Server and database state</td><td></td><td></td></tr>
           </tbody>
@@ -162,55 +162,92 @@ X-API-Key: sc_your_client_key</code></pre>
       </ul>
 
       <h2 id="providers">Providers</h2>
-      <p>The server routes each request to 1 of these providers. The request's <code>provider</code> field picks one; see <a href="#routing">Routing and fallback</a>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Provider</th><th>What it is</th><th>Spends Firecrawl credits</th></tr></thead>
+          <tbody>
+            <tr><td><code>firecrawl</code></td><td>Self-hosted Firecrawl: Firecrawl workers, then your self-hosted Firecrawl server</td><td><span class="no">&#10007;</span></td></tr>
+            <tr><td><code>crawl4ai</code></td><td>Crawl4AI on your workers</td><td><span class="no">&#10007;</span></td></tr>
+            <tr><td><code>firecrawl_cloud</code></td><td>The Firecrawl API, with a key from the server's pool</td><td><span class="yes">&#10003;</span></td></tr>
+          </tbody>
+        </table>
+      </div>
 
-      <h3 id="provider-firecrawl" data-toc-item data-toc-label="Firecrawl">Firecrawl</h3>
+      <h3 id="provider-firecrawl" data-toc-item data-toc-label="firecrawl"><code>firecrawl</code></h3>
       <ul>
-        <li>Name: <code>firecrawl</code>. Upstream: <a href="https://github.com/firecrawl/firecrawl" target="_blank" rel="noopener">firecrawl/firecrawl</a>, API v2.</li>
-        <li>Operations: scrape, map, search, crawl.</li>
-        <li>Runs on a worker that runs Firecrawl (scrape and map), then the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code>, then the Firecrawl API with a pool key.</li>
-        <li><code>SELF_HOSTED_UNSUPPORTED</code>, <code>json,screenshot,search</code> by default, sends those past workers and self-hosted, to the pool.</li>
-        <li>Takes every request field, <code>headers</code> and format <code>json</code> included.</li>
-        <li>Needs at least 1 of: a worker with <code>firecrawl</code> in <code>PROVIDERS</code>, a self-hosted Firecrawl, a pool key.</li>
+        <li>Upstream: <a href="https://github.com/firecrawl/firecrawl" target="_blank" rel="noopener">firecrawl/firecrawl</a>, API v2.</li>
+        <li>Runs on Firecrawl workers for scrape and map, round robin; a failed worker moves the job to the next one.</li>
+        <li>Then on the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code>, when set; it also runs search and crawl.</li>
+        <li>Does not support an operation or format in <code>SELF_HOSTED_UNSUPPORTED</code>, <code>json,screenshot,search</code> by default.</li>
+        <li>Available: a usable Firecrawl worker for scrape and map, or <code>SELF_HOSTED_FIRECRAWL_URL</code> set.</li>
       </ul>
 
-      <h3 id="provider-crawl4ai" data-toc-item data-toc-label="Crawl4AI">Crawl4AI</h3>
+      <h3 id="provider-crawl4ai" data-toc-item data-toc-label="crawl4ai"><code>crawl4ai</code></h3>
       <ul>
-        <li>Name: <code>crawl4ai</code>. Upstream: <a href="https://github.com/unclecode/crawl4ai" target="_blank" rel="noopener">unclecode/crawl4ai</a>, its Docker API <code>POST /crawl</code>.</li>
-        <li>Operations: scrape only.</li>
-        <li>Runs on workers that run Crawl4AI only. No self-hosted URL, no API, no fallback after it runs.</li>
-        <li>Refuses <code>headers</code> and format <code>json</code>: a <code>crawl4ai</code> preference sends those requests to Firecrawl; <code>crawl4ai:strict</code> gets <code>400 provider_unsupported</code>.</li>
-        <li>Needs a worker with <code>crawl4ai</code> in <code>PROVIDERS</code> and <code>CRAWL4AI_API_TOKEN</code> set.</li>
+        <li>Upstream: <a href="https://github.com/unclecode/crawl4ai" target="_blank" rel="noopener">unclecode/crawl4ai</a>, its Docker API <code>POST /crawl</code>.</li>
+        <li>Runs on Crawl4AI workers, round robin; a failed worker moves the job to the next one.</li>
+        <li>Supports scrape only; does not support <code>headers</code> or format <code>json</code>.</li>
+        <li>Available: a usable Crawl4AI worker. A worker needs <code>crawl4ai</code> in <code>PROVIDERS</code> and <code>CRAWL4AI_API_TOKEN</code>.</li>
+      </ul>
+
+      <h3 id="provider-firecrawl-cloud" data-toc-item data-toc-label="firecrawl_cloud"><code>firecrawl_cloud</code></h3>
+      <ul>
+        <li>The Firecrawl API at <code>FIRECRAWL_BASE_URL</code>, with a pool key from <code>FIRECRAWL_API_KEYS</code> or the dashboard.</li>
+        <li>The pool picks the key used longest ago. <code>402</code>: the key rests 900 seconds; <code>429</code>: it sleeps for <code>Retry-After</code>; the next key runs.</li>
+        <li>Supports every operation and field.</li>
+        <li>Available: 1 enabled pool key that is not out of credits.</li>
+      </ul>
+      <ul>
+        <li>A usable worker: connected, enabled, healthy, and its last heartbeat found that provider's API up. Busy and cooldown count: the job waits.</li>
       </ul>
 
       <h3 id="provider-capabilities" data-toc-item data-toc-label="Capabilities">Capabilities</h3>
+      <p><span class="yes">&#10003;</span>: supported. <span class="no">&#10007;</span>: not supported.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Capability</th><th><code>firecrawl</code></th><th><code>crawl4ai</code></th></tr></thead>
+          <thead><tr><th>Capability</th><th><code>firecrawl</code></th><th><code>crawl4ai</code></th><th><code>firecrawl_cloud</code></th></tr></thead>
           <tbody>
-            <tr><td><code>POST /scrape</code></td><td>yes</td><td>yes</td></tr>
-            <tr><td><code>POST /map</code></td><td>yes</td><td>no</td></tr>
-            <tr><td><code>POST /search</code></td><td>yes</td><td>no</td></tr>
-            <tr><td><code>POST /crawl</code>, polls, cancel</td><td>yes</td><td>no</td></tr>
-            <tr><td>Formats <code>markdown</code>, <code>html</code>, <code>raw_html</code>, <code>links</code></td><td>yes</td><td>yes</td></tr>
-            <tr><td>Format <code>screenshot</code></td><td>yes, a URL; pool only by default</td><td>yes, a <code>data:image/png;base64,</code> URL</td></tr>
-            <tr><td>Format <code>json</code> with <code>json_schema</code> or <code>json_prompt</code></td><td>yes; pool only by default</td><td>no</td></tr>
-            <tr><td><code>headers</code></td><td>yes</td><td>no</td></tr>
-            <tr><td><code>include_tags</code>, <code>exclude_tags</code></td><td>yes</td><td>yes, as CSS selectors</td></tr>
-            <tr><td><code>only_main_content</code></td><td>yes</td><td>yes, drops <code>header</code>, <code>nav</code>, <code>footer</code>, <code>aside</code></td></tr>
-            <tr><td><code>wait_for_ms</code>, <code>timeout_ms</code></td><td>yes</td><td>yes</td></tr>
-            <tr><td><code>metadata.language</code></td><td>yes</td><td>always <code>null</code></td></tr>
-            <tr><td>Runs on workers</td><td>scrape, map</td><td>scrape</td></tr>
-            <tr><td>Self-hosted Firecrawl</td><td>yes</td><td>no</td></tr>
-            <tr><td>Firecrawl API key pool</td><td>yes</td><td>no</td></tr>
-            <tr><td><code>served_by</code> values</td><td><code>worker</code>, <code>self_hosted</code>, <code>firecrawl_api</code></td><td><code>worker</code></td></tr>
-            <tr><td>Spends Firecrawl credits</td><td>on the pool only</td><td>never</td></tr>
+            <tr><td><code>POST /scrape</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>POST /map</code></td><td><span class="yes">&#10003;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>POST /search</code></td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>POST /crawl</code>, polls, cancel</td><td><span class="yes">&#10003;</span> self-hosted server only</td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td>Formats <code>markdown</code>, <code>html</code>, <code>raw_html</code>, <code>links</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td>Format <code>screenshot</code></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>screenshot_options</code></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td>Format <code>json</code></td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>headers</code></td><td><span class="yes">&#10003;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>include_tags</code>, <code>exclude_tags</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>only_main_content</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>wait_for_ms</code>, <code>timeout_ms</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>metadata.language</code> filled</td><td><span class="yes">&#10003;</span></td><td><span class="no">&#10007;</span> always <code>null</code></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td>Runs on workers</td><td><span class="yes">&#10003;</span> scrape, map</td><td><span class="yes">&#10003;</span> scrape</td><td><span class="no">&#10007;</span></td></tr>
+            <tr><td>Runs on the self-hosted server</td><td><span class="yes">&#10003;</span></td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td></tr>
+            <tr><td>Runs on the Firecrawl API</td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td>Spends Firecrawl credits</td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
           </tbody>
         </table>
       </div>
       <ul>
-        <li>The reply shape is the same on both. A requested format a provider did not return fails that try.</li>
+        <li><code>SELF_HOSTED_UNSUPPORTED</code> holds what <code>firecrawl</code> skips: <code>json</code>, <code>screenshot</code>, <code>search</code>.</li>
+        <li>The self-hosted Firecrawl stack lacks what they need:
+          <ul>
+            <li><code>screenshot</code>: a separate Fire-engine service</li>
+            <li><code>json</code>: an LLM provider</li>
+            <li><code>search</code>: a reliable search backend</li>
+          </ul>
+        </li>
+        <li>With that part added to your Firecrawl, remove the name from <code>SELF_HOSTED_UNSUPPORTED</code>. <code>search</code> then runs on the self-hosted server only.</li>
       </ul>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Output difference</th><th><code>firecrawl</code>, <code>firecrawl_cloud</code></th><th><code>crawl4ai</code></th></tr></thead>
+          <tbody>
+            <tr><td><code>screenshot</code></td><td>A URL</td><td>A data URL: PNG, or JPEG with <code>quality</code></td></tr>
+            <tr><td><code>only_main_content</code></td><td>Firecrawl's main content</td><td>Drops <code>header</code>, <code>nav</code>, <code>footer</code>, <code>aside</code> tags</td></tr>
+            <tr><td><code>include_tags</code>, <code>exclude_tags</code></td><td>Tags, classes, or ids</td><td>The same, as CSS selectors</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2 id="replies">Replies</h2>
       <p>Every success has the same envelope:</p>
@@ -220,7 +257,8 @@ X-API-Key: sc_your_client_key</code></pre>
   "success": true,
   "call_id": 42,
   "provider": "firecrawl",
-  "served_by": "self_hosted",
+  "served_by": "worker",
+  "served_by_instance_id": "home-pc",
   "data": { }
 }</code></pre>
       </div>
@@ -228,40 +266,31 @@ X-API-Key: sc_your_client_key</code></pre>
         <table>
           <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code> on success.</td></tr>
-            <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>Finds the call in the dashboard Calls tab. Crawl polls and cancels have none.</td></tr>
-            <tr><td><code>provider</code></td><td class="type">string</td><td>The provider that ran it; values below. It can differ from a non-strict <code>provider</code> in the request.</td></tr>
-            <tr><td><code>served_by</code></td><td class="type">string</td><td>Who ran it and replied; values below.</td></tr>
-            <tr><td><code>data</code></td><td class="type">object</td><td>The result. Same shape whichever path ran it.</td></tr>
+            <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>.</td></tr>
+            <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>The call log id; the dashboard Calls tab finds it. Null when the log write failed. Crawl polls and cancels have none.</td></tr>
+            <tr><td><code>provider</code></td><td class="type">string</td><td><code>firecrawl</code>, <code>crawl4ai</code>, or <code>firecrawl_cloud</code>: the provider that ran it.</td></tr>
+            <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code>, <code>self_hosted</code>, or <code>firecrawl_api</code>: where it ran.</td></tr>
+            <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td>The exact instance; table below.</td></tr>
+            <tr><td><code>data</code></td><td class="type">object</td><td>The result; the same shape whichever provider ran it.</td></tr>
           </tbody>
         </table>
       </div>
-      <h3 id="provider-values" data-toc-item data-toc-label="provider values"><code>provider</code> values</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Value</th><th>Provider</th><th>Meaning</th></tr></thead>
-            <tbody>
-              <tr><td><code>firecrawl</code></td><td class="type">Firecrawl</td><td>Scrape, map, search, crawl. Runs on a worker, the self-hosted Firecrawl, or the Firecrawl API.</td></tr>
-              <tr><td><code>crawl4ai</code></td><td class="type">Crawl4AI</td><td>Scrape only. Runs on a worker only.</td></tr>
-            </tbody>
-          </table>
-        </div>
 
-      <h3 id="served-by-values" data-toc-item data-toc-label="served_by values"><code>served_by</code> values</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Value</th><th>Who</th><th>Meaning</th><th>Routes</th></tr></thead>
-            <tbody>
-              <tr><td><code>worker</code></td><td class="type">A connected worker</td><td>Ran it on the provider in <code>provider</code>.</td><td>scrape, map</td></tr>
-              <tr><td><code>self_hosted</code></td><td class="type">The self-hosted Firecrawl</td><td>Ran it at <code>SELF_HOSTED_FIRECRAWL_URL</code>; Firecrawl only.</td><td>scrape, map, search, crawl</td></tr>
-              <tr><td><code>firecrawl_api</code></td><td class="type">The Firecrawl API</td><td>Ran it with a pool key; Firecrawl only.</td><td>scrape, map, search, crawl</td></tr>
-            </tbody>
-          </table>
-        </div>
+      <h3 id="served-by-values" data-toc-item data-toc-label="Who ran it">Who ran it</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><code>provider</code></th><th><code>served_by</code></th><th><code>served_by_instance_id</code></th></tr></thead>
+          <tbody>
+            <tr><td><code>firecrawl</code></td><td><code>worker</code></td><td>The worker's name, its <code>WORKER_ID</code></td></tr>
+            <tr><td><code>firecrawl</code></td><td><code>self_hosted</code></td><td>The host name of <code>SELF_HOSTED_FIRECRAWL_URL</code></td></tr>
+            <tr><td><code>crawl4ai</code></td><td><code>worker</code></td><td>The worker's name, its <code>WORKER_ID</code></td></tr>
+            <tr><td><code>firecrawl_cloud</code></td><td><code>firecrawl_api</code></td><td>The pool key's id, as on the Firecrawl keys tab; null once that key is deleted</td></tr>
+          </tbody>
+        </table>
+      </div>
       <ul>
-        <li><code>crawl4ai</code> is always <code>worker</code>.</li>
-        <li>Search and crawl are never <code>worker</code>.</li>
-        <li>Crawl polls and cancels carry the <code>served_by</code> of the crawl start.</li>
+        <li>No other pair occurs.</li>
+        <li>Crawl polls and cancels carry the values of the crawl start.</li>
       </ul>
       <p>A failure carries an <code>error</code> object instead. See <a href="#errors">Errors</a>.</p>
 
@@ -296,8 +325,8 @@ X-API-Key: sc_your_client_key</code></pre>
               <tr><td><code>html</code></td><td class="type">string or null</td><td>Cleaned HTML. Null unless <code>formats</code> has <code>html</code>.</td></tr>
               <tr><td><code>raw_html</code></td><td class="type">string or null</td><td>HTML as the page served it. Null unless <code>formats</code> has <code>raw_html</code>.</td></tr>
               <tr><td><code>links</code></td><td class="type">array of string or null</td><td>URLs found on the page. Null unless <code>formats</code> has <code>links</code>.</td></tr>
-              <tr><td><code>screenshot</code></td><td class="type">string or null</td><td>Firecrawl: a screenshot URL. Crawl4AI: a <code>data:image/png;base64,</code> URL. Null unless <code>formats</code> has <code>screenshot</code>.</td></tr>
-              <tr><td><code>json</code></td><td class="type">any</td><td>The data <code>json_schema</code> or <code>json_prompt</code> asked for. Null unless <code>formats</code> has <code>json</code>; Firecrawl only.</td></tr>
+              <tr><td><code>screenshot</code></td><td class="type">string or null</td><td>Firecrawl: a screenshot URL. Crawl4AI: a <code>data:image/</code> URL, PNG or JPEG. Null unless <code>formats</code> has <code>screenshot</code>.</td></tr>
+              <tr><td><code>json</code></td><td class="type">any</td><td>The data <code>json_schema</code> or <code>json_prompt</code> asked for. Null unless <code>formats</code> has <code>json</code>.</td></tr>
               <tr><td><code>warning</code></td><td class="type">string or null</td><td>A note from the scraper, such as a partial result. Null when all went well.</td></tr>
               <tr><td><code>metadata</code></td><td class="type">object</td><td>Facts about the page; always present. Fields below.</td></tr>
             </tbody>
@@ -332,6 +361,7 @@ X-API-Key: sc_your_client_key</code></pre>
             <tr><td><code>json_schema</code></td><td class="type">object</td><td></td><td>JSON Schema the <code>json</code> result follows.</td></tr>
             <tr><td><code>json_prompt</code></td><td class="type">string</td><td></td><td>What to extract into the <code>json</code> result.</td></tr>
             <tr><td><code>only_main_content</code></td><td class="type">boolean</td><td><code>true</code></td><td>Drop headers, navigation, and footers.</td></tr>
+            <tr><td><code>screenshot_options</code></td><td class="type">object</td><td></td><td>How to capture the screenshot: <code>full_page</code>, <code>quality</code>. Needs format <code>screenshot</code>.</td></tr>
             <tr><td><code>include_tags</code></td><td class="type">array of string</td><td></td><td>Keep only these HTML tags, classes, or ids.</td></tr>
             <tr><td><code>exclude_tags</code></td><td class="type">array of string</td><td></td><td>Remove these HTML tags, classes, or ids.</td></tr>
             <tr><td><code>wait_for_ms</code></td><td class="type">integer, 0 to 60000</td><td></td><td>Wait after a page loads, before reading it.</td></tr>
@@ -343,17 +373,21 @@ X-API-Key: sc_your_client_key</code></pre>
       <ul>
         <li><code>json</code> needs <code>json_schema</code> or <code>json_prompt</code>.</li>
         <li><code>json_schema</code> or <code>json_prompt</code> without <code>json</code> in <code>formats</code> gets <code>422</code>.</li>
-        <li><code>json</code> and <code>screenshot</code> skip self-hosted Firecrawl by default and run on the pool.</li>
-        <li><code>crawl4ai</code> takes every field except <code>headers</code> and format <code>json</code>. A <code>crawl4ai</code> preference falls back to Firecrawl for them; <code>crawl4ai:strict</code> gets <code>400 provider_unsupported</code>.</li>
-        <li><code>crawl4ai</code>: <code>html</code> is the cleaned HTML, <code>raw_html</code> the full HTML, <code>screenshot</code> a <code>data:image/png;base64,</code> URL.</li>
+        <li><code>screenshot_options</code> without <code>screenshot</code> in <code>formats</code> gets <code>422</code>.</li>
+        <li><code>screenshot_options.full_page</code>: <code>true</code> captures the full page height; <code>false</code> by default.</li>
+        <li><code>screenshot_options.quality</code>: 1 to 100, gives a JPEG; a lower value gives a smaller image. Without it <code>crawl4ai</code> gives a PNG.</li>
+        <li><code>crawl4ai</code> keeps a PNG for a page over 65535 pixels tall, even with <code>quality</code>.</li>
+        <li>A <code>crawl4ai</code> result over <code>WORKER_MAX_MESSAGE_MB</code> fails; the next listed provider runs the request.</li>
+        <li>Which provider supports which field: <a href="#provider-capabilities">Capabilities</a>. A listed provider that does not support a field is skipped.</li>
+        <li><code>crawl4ai</code>: <code>html</code> is the cleaned HTML, <code>raw_html</code> the full HTML, <code>screenshot</code> a <code>data:image/</code> URL, PNG or JPEG.</li>
       </ul>
 
       <!-- Scrape -->
       <section class="endpoint">
         <h2 id="scrape">Scrape a page</h2>
         <div class="endpoint__route"><span class="method method--post">POST</span>/scrape</div>
-        <div class="pills"><span class="pill">Client key</span><span class="pill">Firecrawl or Crawl4AI</span><span class="pill">Workers first</span><span class="pill">Pool fallback</span></div>
-        <p>Reads 1 page. Send <code>url</code> plus any <a href="#page-fields">page fields</a>. <code>data</code> is 1 <a href="#page">page</a>. With <code>"provider": "crawl4ai"</code> it runs on a Crawl4AI worker when one is usable, else on Firecrawl; <code>"crawl4ai:strict"</code> never leaves Crawl4AI.</p>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">3 providers</span><span class="pill">Failover</span></div>
+        <p>Reads 1 page. Send <code>url</code>, <code>providers</code>, and any <a href="#page-fields">page fields</a>. <code>data</code> is 1 <a href="#page">page</a>.</p>
 
         <h4>Body</h4>
         <div class="table-wrap">
@@ -361,8 +395,8 @@ X-API-Key: sc_your_client_key</code></pre>
             <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td>The page, http or https.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string or null</td><td>Routing key: omitted, <code>firecrawl</code>, <code>crawl4ai</code>, <code>firecrawl:strict</code>, or <code>crawl4ai:strict</code>. See <a href="#routing">Routing</a>.</td></tr>
-              <tr><td><a href="#page-fields">page fields</a></td><td class="type"></td><td><code>formats</code>, <code>json_schema</code>, <code>json_prompt</code>, <code>only_main_content</code>, <code>include_tags</code>, <code>exclude_tags</code>, <code>wait_for_ms</code>, <code>timeout_ms</code>, <code>headers</code>.</td></tr>
+              <tr><td><code>providers</code></td><td class="type">string or null</td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. See <a href="#routing">Routing</a>.</td></tr>
+              <tr><td><a href="#page-fields">page fields</a></td><td class="type"></td><td><code>formats</code>, <code>json_schema</code>, <code>json_prompt</code>, <code>only_main_content</code>, <code>screenshot_options</code>, <code>include_tags</code>, <code>exclude_tags</code>, <code>wait_for_ms</code>, <code>timeout_ms</code>, <code>headers</code>.</td></tr>
             </tbody>
           </table>
         </div>
@@ -416,8 +450,9 @@ console.log(page.json.price);</code></pre>
 <pre data-lang="json"><code>{
   "success": true,
   "call_id": 4182,
-  "provider": "firecrawl",
+  "provider": "firecrawl_cloud",
   "served_by": "firecrawl_api",
+  "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "data": {
     "markdown": "# Product 1\n\nPrice: $19.00 ...",
     "html": null,
@@ -443,8 +478,9 @@ console.log(page.json.price);</code></pre>
             <tbody>
               <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>.</td></tr>
               <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>The call log id; the dashboard Calls tab finds it. Null when the log write failed.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string</td><td><code>firecrawl</code>: Firecrawl ran it.<br><code>crawl4ai</code>: a Crawl4AI worker ran it.</td></tr>
-              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code>: a connected worker ran it; always the case for <code>crawl4ai</code>.<br><code>self_hosted</code>: the self-hosted Firecrawl; Firecrawl only.<br><code>firecrawl_api</code>: the Firecrawl API, with a pool key; Firecrawl only.</td></tr>
+              <tr><td><code>provider</code></td><td class="type">string</td><td><code>firecrawl</code>, <code>crawl4ai</code>, or <code>firecrawl_cloud</code>: the provider that ran it.</td></tr>
+              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code>: with <code>firecrawl</code> or <code>crawl4ai</code>.<br><code>self_hosted</code>: with <code>firecrawl</code>.<br><code>firecrawl_api</code>: with <code>firecrawl_cloud</code>.</td></tr>
+              <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td><code>worker</code>: the worker's name. <code>self_hosted</code>: the host name of <code>SELF_HOSTED_FIRECRAWL_URL</code>. <code>firecrawl_api</code>: the pool key id.</td></tr>
               <tr><td><code>data</code></td><td class="type">page</td><td>The scraped page. See <a href="#page">Page object</a>.</td></tr>
             </tbody>
           </table>
@@ -456,7 +492,7 @@ console.log(page.json.price);</code></pre>
       <section class="endpoint">
         <h2 id="map">List a site's URLs</h2>
         <div class="endpoint__route"><span class="method method--post">POST</span>/map</div>
-        <div class="pills"><span class="pill">Client key</span><span class="pill">Workers first</span><span class="pill">Pool fallback</span></div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">firecrawl or firecrawl_cloud</span><span class="pill">Failover</span></div>
         <p>Lists a site's URLs without scraping them. Fast and cheap; use it to pick pages before a scrape or crawl.</p>
 
         <h4>Body</h4>
@@ -465,7 +501,7 @@ console.log(page.json.price);</code></pre>
             <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>The site.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string or null</td><td></td><td>Routing key. Only Firecrawl runs this route: <code>crawl4ai</code> routes to Firecrawl, <code>crawl4ai:strict</code> gets <code>400 provider_unsupported</code>.</td></tr>
+              <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>search</code></td><td class="type">string</td><td></td><td>Order the URLs by relevance to this text.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td>Firecrawl's 5000</td><td>Most URLs to return.</td></tr>
               <tr><td><code>include_subdomains</code></td><td class="type">boolean</td><td><code>true</code></td><td>Include URLs on subdomains.</td></tr>
@@ -512,6 +548,7 @@ data.links.forEach((link) => console.log(link.url));</code></pre>
   "call_id": 4183,
   "provider": "firecrawl",
   "served_by": "worker",
+  "served_by_instance_id": "home-pc",
   "data": {
     "links": [
       {
@@ -535,8 +572,9 @@ data.links.forEach((link) => console.log(link.url));</code></pre>
             <tbody>
               <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>.</td></tr>
               <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>The call log id; the dashboard Calls tab finds it. Null when the log write failed.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string</td><td>Always <code>firecrawl</code>: only Firecrawl runs this route.</td></tr>
-              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code>: a connected worker ran it on its Firecrawl.<br><code>self_hosted</code>: the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code>.<br><code>firecrawl_api</code>: the Firecrawl API, with a pool key.</td></tr>
+              <tr><td><code>provider</code></td><td class="type">string</td><td><code>firecrawl</code> or <code>firecrawl_cloud</code>.</td></tr>
+              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code> or <code>self_hosted</code>: with <code>firecrawl</code>.<br><code>firecrawl_api</code>: with <code>firecrawl_cloud</code>.</td></tr>
+              <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td><code>worker</code>: the worker's name. <code>self_hosted</code>: the host name of <code>SELF_HOSTED_FIRECRAWL_URL</code>. <code>firecrawl_api</code>: the pool key id.</td></tr>
               <tr><td><code>data.links</code></td><td class="type">array</td><td>Every URL found; most relevant first with <code>search</code>.</td></tr>
               <tr><td><code>data.links[].url</code></td><td class="type">string</td><td>The URL.</td></tr>
               <tr><td><code>data.links[].title</code></td><td class="type">string or null</td><td>The page title, when known.</td></tr>
@@ -551,7 +589,7 @@ data.links.forEach((link) => console.log(link.url));</code></pre>
       <section class="endpoint">
         <h2 id="search">Search the web</h2>
         <div class="endpoint__route"><span class="method method--post">POST</span>/search</div>
-        <div class="pills"><span class="pill">Client key</span><span class="pill">Pool by default</span></div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">firecrawl_cloud by default</span></div>
         <p>Searches the web, news, or images. Add <code>formats</code> to scrape each web and news result in the same call.</p>
 
         <h4>Body</h4>
@@ -560,7 +598,7 @@ data.links.forEach((link) => console.log(link.url));</code></pre>
             <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td><code>query</code> <span class="req">required</span></td><td class="type">string, up to 500</td><td></td><td>What to search for.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string or null</td><td></td><td>Routing key. Only Firecrawl runs this route: <code>crawl4ai</code> routes to Firecrawl, <code>crawl4ai:strict</code> gets <code>400 provider_unsupported</code>.</td></tr>
+              <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 100</td><td><code>10</code></td><td>Most results per source.</td></tr>
               <tr><td><code>sources</code></td><td class="type">array</td><td><code>["web"]</code></td><td>Any of <code>web</code>, <code>news</code>, <code>images</code>.</td></tr>
               <tr><td><code>time_range</code></td><td class="type">string</td><td></td><td><code>hour</code>, <code>day</code>, <code>week</code>, <code>month</code>, or <code>year</code>.</td></tr>
@@ -570,6 +608,7 @@ data.links.forEach((link) => console.log(link.url));</code></pre>
               <tr><td><code>exclude_domains</code></td><td class="type">array of string</td><td></td><td>No results from these domains. Not with <code>include_domains</code>.</td></tr>
               <tr><td><code>formats</code></td><td class="type">array</td><td></td><td>Scrape each web and news result: <code>markdown</code>, <code>html</code>, <code>raw_html</code>, <code>links</code>, <code>screenshot</code>.</td></tr>
               <tr><td><code>only_main_content</code></td><td class="type">boolean</td><td><code>true</code></td><td>With <code>formats</code>, drop headers, navigation, and footers.</td></tr>
+              <tr><td><code>screenshot_options</code></td><td class="type">object</td><td></td><td>How to capture each result's screenshot: <code>full_page</code>, <code>quality</code>. Needs format <code>screenshot</code>.</td></tr>
               <tr><td><code>timeout_ms</code></td><td class="type">integer</td><td></td><td>Give up after this long.</td></tr>
             </tbody>
           </table>
@@ -613,8 +652,9 @@ data.web.forEach((r) => console.log(r.title, r.url));</code></pre>
 <pre data-lang="json"><code>{
   "success": true,
   "call_id": 4184,
-  "provider": "firecrawl",
+  "provider": "firecrawl_cloud",
   "served_by": "firecrawl_api",
+  "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "data": {
     "web": [
       {
@@ -647,8 +687,9 @@ data.web.forEach((r) => console.log(r.title, r.url));</code></pre>
             <tbody>
               <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>.</td></tr>
               <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>The call log id; the dashboard Calls tab finds it. Null when the log write failed.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string</td><td>Always <code>firecrawl</code>: only Firecrawl runs this route.</td></tr>
-              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>self_hosted</code>: the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code>.<br><code>firecrawl_api</code>: the Firecrawl API, with a pool key.<br>Never <code>worker</code>: workers do not run this route.</td></tr>
+              <tr><td><code>provider</code></td><td class="type">string</td><td><code>firecrawl_cloud</code>; <code>firecrawl</code> once <code>search</code> leaves <code>SELF_HOSTED_UNSUPPORTED</code>.</td></tr>
+              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>firecrawl_api</code>: with <code>firecrawl_cloud</code>.<br><code>self_hosted</code>: with <code>firecrawl</code>.<br>Never <code>worker</code>.</td></tr>
+              <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td><code>self_hosted</code>: the host name of <code>SELF_HOSTED_FIRECRAWL_URL</code>. <code>firecrawl_api</code>: the pool key id.</td></tr>
               <tr><td><code>data.web</code></td><td class="type">array or null</td><td>Web results. Null unless <code>sources</code> has <code>web</code>.</td></tr>
               <tr><td><code>data.news</code></td><td class="type">array or null</td><td>News results. Null unless <code>sources</code> has <code>news</code>.</td></tr>
               <tr><td><code>data.images</code></td><td class="type">array or null</td><td>Image results. Null unless <code>sources</code> has <code>images</code>.</td></tr>
@@ -675,7 +716,7 @@ data.web.forEach((r) => console.log(r.title, r.url));</code></pre>
       <section class="endpoint">
         <h2 id="crawl">Start a crawl</h2>
         <div class="endpoint__route"><span class="method method--post">POST</span>/crawl</div>
-        <div class="pills"><span class="pill">Client key</span><span class="pill">Self-hosted first</span><span class="pill">Async job</span></div>
+        <div class="pills"><span class="pill">Client key</span><span class="pill">firecrawl or firecrawl_cloud</span><span class="pill">Async job</span></div>
         <p>Starts a crawl of up to <code>limit</code> pages and returns its <code>job_id</code> at once. Then <a href="#crawl-status">poll the job</a> for progress and pages.</p>
 
         <h4>Body</h4>
@@ -684,7 +725,7 @@ data.web.forEach((r) => console.log(r.title, r.url));</code></pre>
             <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>Where the crawl starts.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string or null</td><td></td><td>Routing key. Only Firecrawl runs this route: <code>crawl4ai</code> routes to Firecrawl, <code>crawl4ai:strict</code> gets <code>400 provider_unsupported</code>.</td></tr>
+              <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 10000</td><td><code>100</code></td><td>Most pages to crawl.</td></tr>
               <tr><td><code>include_paths</code></td><td class="type">array of string</td><td></td><td>Only URL paths matching these regular expressions.</td></tr>
               <tr><td><code>exclude_paths</code></td><td class="type">array of string</td><td></td><td>Skip URL paths matching these regular expressions.</td></tr>
@@ -782,6 +823,7 @@ console.log(status.status, pages.length, "pages");</code></pre>
   "call_id": 4185,
   "provider": "firecrawl",
   "served_by": "self_hosted",
+  "served_by_instance_id": "firecrawl.internal",
   "data": {
     "job_id": "8f6d2c1e-4b7a-4e0f-9a51-3d2c7b1e6f90",
     "status": "scraping"
@@ -795,8 +837,9 @@ console.log(status.status, pages.length, "pages");</code></pre>
             <tbody>
               <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>.</td></tr>
               <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>The call log id; the dashboard Calls tab finds it. Null when the log write failed.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string</td><td>Always <code>firecrawl</code>: only Firecrawl runs this route.</td></tr>
-              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>self_hosted</code>: the self-hosted Firecrawl runs the crawl.<br><code>firecrawl_api</code>: the Firecrawl API runs it, with a pool key.<br>Every poll and cancel goes to the same one.</td></tr>
+              <tr><td><code>provider</code></td><td class="type">string</td><td><code>firecrawl</code>: the self-hosted Firecrawl ran it.<br><code>firecrawl_cloud</code>: the Firecrawl API ran it.</td></tr>
+              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>self_hosted</code>: with <code>firecrawl</code>.<br><code>firecrawl_api</code>: with <code>firecrawl_cloud</code>.<br>Every poll and cancel goes to the same one.</td></tr>
+              <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td><code>self_hosted</code>: the host name of <code>SELF_HOSTED_FIRECRAWL_URL</code>. <code>firecrawl_api</code>: the pool key id.</td></tr>
               <tr><td><code>data.job_id</code></td><td class="type">string (uuid)</td><td>Poll <code>GET /crawl/{job_id}</code> with it.</td></tr>
               <tr><td><code>data.status</code></td><td class="type">string</td><td>Always <code>scraping</code> at the start.</td></tr>
             </tbody>
@@ -837,8 +880,9 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
           <div class="code__bar"><span class="code__title">200 OK</span></div>
 <pre data-lang="json"><code>{
   "success": true,
-  "provider": "firecrawl",
+  "provider": "firecrawl_cloud",
   "served_by": "firecrawl_api",
+  "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "data": {
     "job_id": "8f6d2c1e-4b7a-4e0f-9a51-3d2c7b1e6f90",
     "status": "scraping",
@@ -858,8 +902,9 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
             <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>. A poll has no <code>call_id</code>.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string</td><td>Always <code>firecrawl</code>.</td></tr>
-              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>self_hosted</code> or <code>firecrawl_api</code>: whichever started the crawl.</td></tr>
+              <tr><td><code>provider</code></td><td class="type">string</td><td>The same as the crawl start.</td></tr>
+              <tr><td><code>served_by</code></td><td class="type">string</td><td>The same as the crawl start.</td></tr>
+              <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td>The same as the crawl start.</td></tr>
               <tr><td><code>data.job_id</code></td><td class="type">string (uuid)</td><td>The crawl's id.</td></tr>
               <tr><td><code>data.status</code></td><td class="type">string</td><td><code>scraping</code>: the crawl runs.<br><code>completed</code>: every page is in.<br><code>failed</code>: the crawl stopped on an error.<br><code>cancelled</code>: a client cancelled it.</td></tr>
               <tr><td><code>data.total</code></td><td class="type">integer or null</td><td>Pages found so far.</td></tr>
@@ -890,8 +935,9 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
           <div class="code__bar"><span class="code__title">200 OK</span></div>
 <pre data-lang="json"><code>{
   "success": true,
-  "provider": "firecrawl",
+  "provider": "firecrawl_cloud",
   "served_by": "firecrawl_api",
+  "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "data": {
     "job_id": "8f6d2c1e-4b7a-4e0f-9a51-3d2c7b1e6f90",
     "status": "cancelled"
@@ -904,8 +950,9 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
             <thead><tr><th>Field</th><th>Type</th><th>Values and meaning</th></tr></thead>
             <tbody>
               <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>. A cancel has no <code>call_id</code>.</td></tr>
-              <tr><td><code>provider</code></td><td class="type">string</td><td>Always <code>firecrawl</code>: only Firecrawl runs this route.</td></tr>
-              <tr><td><code>served_by</code></td><td class="type">string</td><td><code>self_hosted</code> or <code>firecrawl_api</code>: whichever ran the crawl.</td></tr>
+              <tr><td><code>provider</code></td><td class="type">string</td><td>The same as the crawl start.</td></tr>
+              <tr><td><code>served_by</code></td><td class="type">string</td><td>The same as the crawl start.</td></tr>
+              <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td>The same as the crawl start.</td></tr>
               <tr><td><code>data.job_id</code></td><td class="type">string (uuid)</td><td>The crawl's id.</td></tr>
               <tr><td><code>data.status</code></td><td class="type">string</td><td>Always <code>cancelled</code>.</td></tr>
             </tbody>
@@ -982,14 +1029,14 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
         <li><code>success</code>: always <code>false</code>.</li>
         <li><code>error.code</code>: 1 of the codes in the table below. Branch on it.</li>
         <li><code>error.message</code>: readable detail for people; it can change.</li>
-        <li><code>call_id</code> is null for a bad client key, a request routing refused, a crawl poll or cancel, and a failed log write.</li>
+        <li><code>call_id</code> is null for a bad client key, <code>400 provider_unsupported</code> and <code>503 no_provider_available</code> from routing, a crawl poll or cancel, and a failed log write.</li>
       </ul>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Status</th><th><code>error.code</code></th><th>Meaning</th><th>Retry?</th></tr></thead>
           <tbody>
-            <tr><td><span class="status status--4">400</span></td><td><code>provider_rejected</code></td><td>The provider refused a value in the request.</td><td>No; fix the request.</td></tr>
-            <tr><td><span class="status status--4">400</span></td><td><code>provider_unsupported</code></td><td>A strict provider does not run this route, format, or field.</td><td>No; change <code>provider</code> or the request.</td></tr>
+            <tr><td><span class="status status--4">400</span></td><td><code>provider_rejected</code></td><td>The provider refused a value in the request; no other provider runs it.</td><td>No; fix the request.</td></tr>
+            <tr><td><span class="status status--4">400</span></td><td><code>provider_unsupported</code></td><td>No listed provider supports this operation or these fields.</td><td>No; change <code>providers</code> or the request.</td></tr>
             <tr><td><span class="status status--4">401</span></td><td><code>invalid_key</code></td><td>Missing, wrong, or disabled client key.</td><td>No.</td></tr>
             <tr><td><span class="status status--4">402</span></td><td><code>pool_out_of_credits</code></td><td>Every pool key is out of credits.</td><td>Later.</td></tr>
             <tr><td><span class="status status--4">404</span></td><td><code>job_not_found</code></td><td>No crawl with this id for this client key.</td><td>No.</td></tr>
@@ -999,8 +1046,7 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
             <tr><td><span class="status status--5">502</span></td><td><code>job_key_gone</code></td><td>The pool key that started the crawl is gone.</td><td>No.</td></tr>
             <tr><td><span class="status status--5">503</span></td><td><code>no_pool_key</code></td><td>No enabled pool key.</td><td>Later.</td></tr>
             <tr><td><span class="status status--5">503</span></td><td><code>job_cancelled</code></td><td>An admin cancelled the request while it waited for a worker.</td><td>Resend it.</td></tr>
-            <tr><td><span class="status status--5">503</span></td><td><code>no_provider_worker</code></td><td>No usable worker runs the strict provider.</td><td>Later.</td></tr>
-            <tr><td><span class="status status--5">503</span></td><td><code>no_provider_available</code></td><td>No provider can run the request now; <code>message</code> says why per provider.</td><td>Later.</td></tr>
+            <tr><td><span class="status status--5">503</span></td><td><code>no_provider_available</code></td><td>A listed provider supports the request, but none can take it now; <code>message</code> says why per provider.</td><td>Later.</td></tr>
             <tr><td><span class="status status--5">504</span></td><td><code>provider_timeout</code></td><td>The provider took longer than <code>timeout_ms</code>.</td><td>Yes, with a longer <code>timeout_ms</code>.</td></tr>
           </tbody>
         </table>
@@ -1050,53 +1096,63 @@ if (body.success) {
 }</code></pre>
       </div>
 
-      <h2 id="routing">Routing and fallback</h2>
-      <h3 id="routing-key" data-toc-item data-toc-label="Routing key">Routing key</h3>
-      <p><code>provider</code> in the body of scrape, map, search, and crawl:</p>
+      <h2 id="routing">Routing and failover</h2>
+      <h3 id="routing-list" data-toc-item data-toc-label="Provider list">Provider list</h3>
+      <p><code>providers</code> in the body of scrape, map, search, and crawl:</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Value</th><th>Providers tried</th><th>None available</th></tr></thead>
+          <thead><tr><th><code>providers</code></th><th>Tried, in order</th></tr></thead>
           <tbody>
-            <tr><td>omitted or <code>null</code></td><td>Every provider in <code>PROVIDER_ORDER</code>, <code>firecrawl,crawl4ai</code> by default.</td><td><code>503 no_provider_available</code></td></tr>
-            <tr><td><code>firecrawl</code></td><td>Firecrawl, then the rest of <code>PROVIDER_ORDER</code>.</td><td><code>503 no_provider_available</code></td></tr>
-            <tr><td><code>crawl4ai</code></td><td>Crawl4AI, then the rest of <code>PROVIDER_ORDER</code>.</td><td><code>503 no_provider_available</code></td></tr>
-            <tr><td><code>firecrawl:strict</code></td><td>Firecrawl only.</td><td>Its own chain answers, such as <code>503 no_pool_key</code>.</td></tr>
-            <tr><td><code>crawl4ai:strict</code></td><td>Crawl4AI only.</td><td><code>400 provider_unsupported</code> or <code>503 no_provider_worker</code></td></tr>
+            <tr><td>omitted or <code>null</code></td><td><code>DEFAULT_PROVIDERS</code>: <code>firecrawl,crawl4ai,firecrawl_cloud</code> by default</td></tr>
+            <tr><td><code>"crawl4ai"</code></td><td><code>crawl4ai</code> only</td></tr>
+            <tr><td><code>"crawl4ai,firecrawl_cloud"</code></td><td><code>crawl4ai</code>, then <code>firecrawl_cloud</code></td></tr>
+            <tr><td><code>"firecrawl_cloud,firecrawl"</code></td><td><code>firecrawl_cloud</code>, then <code>firecrawl</code></td></tr>
           </tbody>
         </table>
       </div>
       <ul>
-        <li>Available: the provider runs the operation and every field, and can take the request now.</li>
-        <li>Firecrawl can take it with a usable Firecrawl worker, the self-hosted URL, or 1 pool key with credits.</li>
-        <li>Crawl4AI can take it with a usable Crawl4AI worker: connected, enabled, healthy, its API up.</li>
-        <li>Routing picks once, before the request runs. A provider that runs it and fails returns its error.</li>
-        <li>The reply's <code>provider</code> names the provider that ran it.</li>
+        <li>Provider names, separated by commas; spaces around a name are ignored.</li>
+        <li>Each name at most once; at least 1 name; an unknown name gets <code>422</code>.</li>
+        <li>Only listed providers run the request.</li>
       </ul>
-      <h3 id="routing-steps" data-toc-item data-toc-label="Inside a provider">Inside a provider</h3>
+      <h3 id="routing-steps" data-toc-item data-toc-label="Steps">Steps</h3>
       <ol>
-        <li>The server checks the client key, then the body, then picks the provider.</li>
-        <li><code>crawl4ai</code>: a usable worker that runs Crawl4AI runs it; no fallback. Every worker failed it: <code>502 provider_failed</code>.</li>
-        <li><code>firecrawl</code> scrape and map go to a usable worker that runs Firecrawl first.</li>
-        <li>With no worker, the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code> runs it.
+        <li>The server drops each listed provider that does not support the request. None left: <code>400 provider_unsupported</code>; no call is logged.</li>
+        <li>The first remaining provider that is available runs it. None: <code>503 no_provider_available</code>; no call is logged.</li>
+        <li>The provider runs it, as in <a href="#providers">Providers</a>.</li>
+        <li>Success: the reply goes out.</li>
+        <li>Failure: the next remaining provider that is available runs it, from step 3.
           <ul>
-            <li><code>SELF_HOSTED_UNSUPPORTED</code> skips it: <code>json,screenshot,search</code> by default.</li>
-            <li>A connect error, timeout, 4xx, 5xx, non-JSON reply, <code>"success": false</code>, no data, or a missing requested format falls back.</li>
+            <li><code>400 provider_rejected</code> and <code>503 job_cancelled</code> end the request.</li>
+            <li>No provider left: the reply is the last provider's error.</li>
           </ul>
         </li>
-        <li>The pool key used longest ago runs a Firecrawl request on the Firecrawl API.
-          <ul>
-            <li><code>402</code>: the key rests 900 seconds; the next key runs.</li>
-            <li><code>429</code>: the key sleeps for <code>Retry-After</code>; the next key runs.</li>
-          </ul>
-        </li>
-        <li>The call log stores the provider, the request, the reply, every worker tried, and every pool key tried.</li>
-        <li>A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.</li>
+        <li>The call log stores the request, the reply, the provider that served it, every worker try, and every pool key try.</li>
       </ol>
+      <ul>
+        <li>A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.</li>
+      </ul>
+      <h3 id="routing-examples" data-toc-item data-toc-label="Examples">Examples</h3>
+      <p>State: a Crawl4AI worker is up; no Firecrawl worker; <code>SELF_HOSTED_FIRECRAWL_URL</code> empty; 1 pool key with credits.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Request</th><th>Runs on</th><th>Reply</th></tr></thead>
+          <tbody>
+            <tr><td>scrape, no <code>providers</code></td><td><code>firecrawl</code> is not available; <code>crawl4ai</code></td><td><code>200</code>, <code>provider: crawl4ai</code></td></tr>
+            <tr><td>scrape, <code>"firecrawl_cloud,crawl4ai"</code></td><td><code>firecrawl_cloud</code></td><td><code>200</code>, <code>provider: firecrawl_cloud</code></td></tr>
+            <tr><td>scrape with <code>headers</code>, <code>"crawl4ai,firecrawl_cloud"</code></td><td><code>crawl4ai</code> does not support <code>headers</code>; <code>firecrawl_cloud</code></td><td><code>200</code>, <code>provider: firecrawl_cloud</code></td></tr>
+            <tr><td>scrape, <code>"crawl4ai,firecrawl_cloud"</code>, the worker fails</td><td><code>crawl4ai</code>, then <code>firecrawl_cloud</code></td><td><code>200</code>, <code>provider: firecrawl_cloud</code></td></tr>
+            <tr><td>scrape, <code>"crawl4ai"</code>, the worker fails</td><td><code>crawl4ai</code></td><td><code>502 provider_failed</code></td></tr>
+            <tr><td>map, <code>"crawl4ai"</code></td><td>none</td><td><code>400 provider_unsupported</code></td></tr>
+            <tr><td>scrape, <code>"firecrawl"</code></td><td>none</td><td><code>503 no_provider_available</code></td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2 id="timeouts">Timeouts and retries</h2>
       <ul>
         <li>Without <code>timeout_ms</code>, the server waits up to <code>FIRECRAWL_DEFAULT_TIMEOUT_SECONDS</code>, 315 by default.</li>
-        <li>A worker try plus the pool can take longer. Set your client timeout above the server's, such as 330 seconds.</li>
+        <li>A failover runs each listed provider in turn, each up to that wait. Set your client timeout above the total.</li>
         <li>Retry <code>502</code> and <code>504</code> with backoff. Retry <code>429</code> after <code>Retry-After</code>.</li>
         <li>Never retry <code>400</code>, <code>401</code>, or <code>422</code>; fix the request or key.</li>
         <li>Scrape, map, search, and crawl can spend Firecrawl credits when the pool runs them.</li>

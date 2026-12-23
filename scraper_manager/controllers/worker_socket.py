@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from db import WORKER_NAME_MAX_LENGTH
 from services.worker_hub import (
     PROTOCOL_VERSION,
+    WORKER_MAX_MESSAGE_BYTES,
     HelloError,
     WorkerConnection,
     parse_hello,
@@ -45,7 +46,9 @@ async def serve(websocket: WebSocket):
         await _deny(websocket, 401, "Invalid worker key")
         return
 
-    await websocket.accept()
+    await websocket.accept(
+        headers=[(b"x-max-message-bytes", str(WORKER_MAX_MESSAGE_BYTES).encode())]
+    )
     try:
         message = await asyncio.wait_for(
             websocket.receive(), WORKER_HELLO_TIMEOUT_SECONDS

@@ -5,7 +5,7 @@ const TONES = {
   call: { queued: 'gray', running: 'blue', completed: 'green', failed: 'red' },
   type: { scrape: 'scrape', map: 'map', search: 'search', crawl: 'crawl' },
   // Scraper a call runs on
-  provider: { firecrawl: 'neutral', crawl4ai: 'neutral' },
+  provider: { firecrawl: 'neutral', crawl4ai: 'neutral', firecrawl_cloud: 'api' },
   worker: {
     ready: 'green',
     busy: 'blue',
@@ -37,7 +37,7 @@ const LABELS = {
   keyTry: { rate_limited: 'rate limited', out_of_credits: 'out of credits' },
   served: { self_hosted: 'self-hosted', firecrawl_api: 'Firecrawl API', none: 'nobody replied' },
   stage: { self_hosted: 'self-hosted', firecrawl_api: 'Firecrawl API' },
-  provider: { firecrawl: 'Firecrawl', crawl4ai: 'Crawl4AI' },
+  provider: { firecrawl: 'Firecrawl', crawl4ai: 'Crawl4AI', firecrawl_cloud: 'Firecrawl Cloud' },
 };
 
 export function tone(group, value) {

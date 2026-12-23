@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Scraper Router: one API for Firecrawl and Crawl4AI, self-hosted first</title>
-  <meta name="description" content="Open-source scraper router. Your apps call 1 API; each request runs on an available provider, Firecrawl or Crawl4AI, on your own workers first.">
+  <meta name="description" content="Open-source scraper router. Your apps call 1 API; each request runs on the providers it lists: self-hosted Firecrawl, Crawl4AI, or the Firecrawl API.">
   <meta property="og:title" content="Scraper Router">
-  <meta property="og:description" content="One API for Firecrawl and Crawl4AI. Self-hosted workers first, a Firecrawl API key pool as fallback.">
+  <meta property="og:description" content="One API for Firecrawl and Crawl4AI. Self-hosted workers first, the Firecrawl API last.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -56,9 +56,9 @@
         <span class="eyebrow"><span class="eyebrow__tag">Open source</span> MIT licensed scraper router</span>
         <h1>One API for every scraper.<br><span class="accent">Your hardware first.</span></h1>
         <p class="hero__lead">
-          Scraper Router puts 1 API in front of Firecrawl and Crawl4AI. Name a provider in
-          the request; it runs on your own workers, and Firecrawl falls back to the Firecrawl
-          API through a managed pool of keys. The reply has the same shape either way.
+          Scraper Router puts 1 API in front of Firecrawl and Crawl4AI. List the providers in
+          the request; it runs on your own workers first, and fails over to the Firecrawl API
+          through a managed pool of keys. The reply has the same shape either way.
         </p>
         <div class="hero__ctas">
           <a class="btn btn--primary" href="docs/">
@@ -80,7 +80,7 @@
 <pre data-lang="bash"><code>curl -X POST $BASE/scrape \
   -H "Authorization: Bearer $KEY" \
   -H "content-type: application/json" \
-  -d '{"url": "https://example.com", "provider": "crawl4ai"}'</code></pre>
+  -d '{"url": "https://example.com", "providers": "crawl4ai,firecrawl_cloud"}'</code></pre>
         </div>
         <div class="code">
           <div class="code__bar"><span class="code__title">200 OK</span><span class="badge-served">served_by: worker</span></div>
@@ -89,6 +89,7 @@
   "call_id": 4182,
   "provider": "crawl4ai",
   "served_by": "worker",
+  "served_by_instance_id": "home-pc",
   "data": {
     "markdown": "# Example Domain\n\nThis domain ...",
     "metadata": {
@@ -108,14 +109,14 @@
       <div class="section__head">
         <span class="kicker">How it works</span>
         <h2>Every request takes the cheapest path that works</h2>
-        <p>Your apps send each request to 1 server. The server sends it to a worker that runs an available provider, the one it prefers when it names one. Firecrawl requests fall back to the Firecrawl API; Crawl4AI runs on workers only.</p>
+        <p>Your apps send each request to 1 server. The server runs it on the first provider in its list that can take it: your workers, your self-hosted Firecrawl, or the Firecrawl API. A failure moves it to the next provider.</p>
       </div>
 
       <figure class="arch">
         <div class="arch__scroll">
           <svg class="arch__svg" viewBox="0 0 1160 580" role="img" aria-labelledby="arch-title arch-desc">
             <title id="arch-title">Scraper Router architecture</title>
-            <desc id="arch-desc">Client apps call scraper_manager over HTTPS with a client key. The provider in each request picks the scraper: Firecrawl or Crawl4AI. Workers connect out to the server over a websocket and run Firecrawl, Crawl4AI, or both. A job goes to a worker that runs its provider. Firecrawl requests then fall back to a self-hosted Firecrawl, then to the Firecrawl API through a pool of keys. Crawl4AI runs on workers only. Postgres stores calls, keys, and logs.</desc>
+            <desc id="arch-desc">Client apps call scraper_manager over HTTPS with a client key. Each request lists its providers in order: firecrawl, crawl4ai, or firecrawl_cloud. Workers connect out to the server over a websocket and run Firecrawl, Crawl4AI, or both. Provider firecrawl runs on Firecrawl workers, then the self-hosted Firecrawl. Provider crawl4ai runs on Crawl4AI workers. Provider firecrawl_cloud runs on the Firecrawl API through a pool of keys. A failure moves the request to the next listed provider. Postgres stores calls, keys, and logs.</desc>
             <defs>
               <marker id="dg-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path class="dg-arrowhead" d="M0 0 10 5 0 10z"/>
@@ -137,7 +138,7 @@
             <path class="dg-line dg-flow" d="M212 290H316" marker-end="url(#dg-arrow)"/>
             <text class="dg-edge" x="264" y="278" text-anchor="middle">HTTPS</text>
             <text class="dg-sub" x="264" y="310" text-anchor="middle">client key</text>
-            <text class="dg-sub" x="264" y="326" text-anchor="middle">+ provider</text>
+            <text class="dg-sub" x="264" y="326" text-anchor="middle">+ providers</text>
 
             <!-- Server host -->
             <rect class="dg-group" x="320" y="30" width="440" height="540" rx="16"/>
@@ -153,7 +154,7 @@
             <text class="dg-sub" x="376" y="190">4 routes, client key</text>
             <rect class="dg-chip dg-chip--accent" x="545" y="144" width="175" height="62" rx="9"/>
             <text class="dg-chip-title" x="561" y="170">Provider router</text>
-            <text class="dg-sub" x="561" y="190">firecrawl | crawl4ai</text>
+            <text class="dg-sub" x="561" y="190">list order, failover</text>
 
             <rect class="dg-chip" x="360" y="214" width="175" height="62" rx="9"/>
             <text class="dg-chip-title" x="376" y="240">Worker hub</text>
@@ -218,13 +219,13 @@
             <path class="dg-line dg-flow" d="M762 516H876" marker-end="url(#dg-arrow)"/>
             <g class="dg-badge"><circle cx="820" cy="516" r="11"/><text x="820" y="520" text-anchor="middle">3</text></g>
             <text class="dg-edge" x="820" y="495" text-anchor="middle">HTTPS</text>
-            <text class="dg-sub" x="820" y="547" text-anchor="middle">fallback</text>
+            <text class="dg-sub" x="820" y="547" text-anchor="middle">firecrawl_cloud</text>
           </svg>
         </div>
         <figcaption class="arch__legend">
-          <div><span class="arch__num">1</span><span><strong>Connected workers</strong> run each job on the provider it names: Firecrawl, Crawl4AI, or both per machine.</span></div>
-          <div><span class="arch__num">2</span><span><strong>Self-hosted Firecrawl</strong> runs a Firecrawl request when no worker took it.</span></div>
-          <div><span class="arch__num">3</span><span><strong>Firecrawl API key pool</strong> runs a Firecrawl request on any failure, or for features self-hosted lacks.</span></div>
+          <div><span class="arch__num">1</span><span><strong>Connected workers</strong> run <code>firecrawl</code> and <code>crawl4ai</code> jobs: Firecrawl, Crawl4AI, or both per machine.</span></div>
+          <div><span class="arch__num">2</span><span><strong>Self-hosted Firecrawl</strong> runs a <code>firecrawl</code> request when no worker took it.</span></div>
+          <div><span class="arch__num">3</span><span><strong>Firecrawl API key pool</strong> runs <code>firecrawl_cloud</code>: next in the list after a failure, or for features self-hosted lacks.</span></div>
         </figcaption>
       </figure>
     </div>
@@ -245,8 +246,8 @@
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
-          <h3>2 providers, self-hosted first</h3>
-          <p>Pick Firecrawl or Crawl4AI per request with <code>provider</code>. Both run on your own workers; self-hosted runs spend no credits.</p>
+          <h3>3 providers, self-hosted first</h3>
+          <p>List <code>firecrawl</code>, <code>crawl4ai</code>, and <code>firecrawl_cloud</code> per request with <code>providers</code>, in order. Only <code>firecrawl_cloud</code> spends credits.</p>
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M14 9l2 2"/></svg></div>
@@ -277,7 +278,7 @@
       <div class="section__head">
         <span class="kicker">Operations</span>
         <h2>4 operations, behind 1 key</h2>
-        <p>Each operation has its own route. Every reply carries <code>success</code>, <code>call_id</code>, <code>provider</code>, <code>served_by</code>, and <code>data</code>. Scrape runs on Firecrawl or Crawl4AI; the rest on Firecrawl.</p>
+        <p>Each operation has its own route. Every reply carries <code>success</code>, <code>call_id</code>, <code>provider</code>, <code>served_by</code>, <code>served_by_instance_id</code>, and <code>data</code>. Scrape runs on all 3 providers; the rest on <code>firecrawl</code> or <code>firecrawl_cloud</code>.</p>
       </div>
       <div class="grid grid--4">
         <a class="card" href="docs/api.html#scrape">

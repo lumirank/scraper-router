@@ -10,7 +10,7 @@ class ErrorCode(StrEnum):
     """A scraper route error code, with the HTTP status it comes with.
 
     - `provider_rejected` (400): the provider refused a value in the request.
-    - `provider_unsupported` (400): a strict provider does not run this operation or field.
+    - `provider_unsupported` (400): no provider in the list runs this operation or these fields.
     - `invalid_key` (401): missing, wrong, or disabled client key.
     - `pool_out_of_credits` (402): every pool key is out of credits.
     - `job_not_found` (404): no crawl with this id for this client key.
@@ -20,8 +20,7 @@ class ErrorCode(StrEnum):
     - `job_key_gone` (502): the pool key that started the crawl is gone.
     - `no_pool_key` (503): no enabled pool key.
     - `job_cancelled` (503): an admin cancelled the request while it waited for a worker.
-    - `no_provider_worker` (503): no usable worker runs the strict provider.
-    - `no_provider_available` (503): no provider can run the request now.
+    - `no_provider_available` (503): a listed provider runs the request, but none can take it now.
     - `provider_timeout` (504): the provider took longer than `timeout_ms`."""
 
     PROVIDER_REJECTED = "provider_rejected"
@@ -35,7 +34,6 @@ class ErrorCode(StrEnum):
     JOB_KEY_GONE = "job_key_gone"
     NO_POOL_KEY = "no_pool_key"
     JOB_CANCELLED = "job_cancelled"
-    NO_PROVIDER_WORKER = "no_provider_worker"
     NO_PROVIDER_AVAILABLE = "no_provider_available"
     PROVIDER_TIMEOUT = "provider_timeout"
 

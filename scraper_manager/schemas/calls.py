@@ -55,7 +55,8 @@ class CallOut(DocModel):
     operation: Operation
     """What it does; every value is in `Operation`."""
     provider: Provider
-    """The provider routing picked; every value is in `Provider`."""
+    """The provider that served it, or the last one tried; every value is in
+    `Provider`."""
     client: str
     """Name of the client access key that sent it."""
     client_key: str
@@ -70,6 +71,9 @@ class CallOut(DocModel):
     """Pool keys tried."""
     served_by: ServedBy | None
     """Who replied; null when none replied."""
+    served_by_instance_id: str | None
+    """Worker name, self-hosted host name, or pool key id of who replied; null when
+    none replied."""
     worker: str | None
     """Name of the last worker the call went to; null when no worker was tried."""
     worker_error: str | None

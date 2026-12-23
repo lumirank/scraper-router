@@ -9,7 +9,7 @@ import {
   MAP_SITEMAPS,
   OPERATIONS,
   PAGE_FORMATS,
-  ROUTING_KEYS,
+  PROVIDERS,
   SEARCH_FORMATS,
   SEARCH_SOURCES,
   TIME_RANGES,
@@ -29,7 +29,7 @@ export function requestPage() {
   return {
     ...callOpener(),
     operations: OPERATIONS,
-    routingKeys: ROUTING_KEYS,
+    providerChoices: PROVIDERS,
     pageFormats: PAGE_FORMATS,
     searchFormats: SEARCH_FORMATS,
     searchSources: SEARCH_SOURCES,
@@ -67,8 +67,18 @@ export function requestPage() {
       return OPERATIONS.find((item) => item.op === this.op);
     },
 
-    routingAbout() {
-      return ROUTING_KEYS.find((item) => item.value === this.form.provider).about;
+    // The pick order is the list order; a 2nd click removes the provider
+    toggleProvider(value) {
+      this.form.providers = toggle(this.form.providers, value);
+    },
+
+    providerOrder(value) {
+      const index = this.form.providers.indexOf(value);
+      return index === -1 ? '' : String(index + 1);
+    },
+
+    providersText() {
+      return this.form.providers.length ? this.form.providers.join(', ') : 'DEFAULT_PROVIDERS';
     },
 
     pickOp(op) {

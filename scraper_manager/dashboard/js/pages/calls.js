@@ -15,6 +15,7 @@ const CHOICES = {
   provider: [
     { value: 'firecrawl', label: 'Firecrawl' },
     { value: 'crawl4ai', label: 'Crawl4AI' },
+    { value: 'firecrawl_cloud', label: 'Firecrawl Cloud' },
   ],
   served_by: [
     { value: 'worker', label: 'worker' },

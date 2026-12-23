@@ -84,6 +84,7 @@ def search_body(fields: dict) -> dict:
             {
                 "formats": fields["formats"],
                 "only_main_content": fields["only_main_content"],
+                "screenshot_options": fields.get("screenshot_options"),
             }
         )
     return body
@@ -102,6 +103,9 @@ def scrape_options(fields: dict) -> dict:
     """Our page fields as Firecrawl scrape options: formats and page options."""
     formats = []
     for name in fields["formats"]:
+        if name == "screenshot":
+            formats.append(_screenshot_format(fields.get("screenshot_options") or {}))
+            continue
         if name != "json":
             formats.append(FORMAT_NAMES[name])
             continue
@@ -114,6 +118,17 @@ def scrape_options(fields: dict) -> dict:
     options = {"formats": formats, "onlyMainContent": fields["only_main_content"]}
     options.update(_renamed(fields, PAGE_OPTION_NAMES))
     return options
+
+
+def _screenshot_format(options: dict) -> str | dict:
+    """Firecrawl's screenshot format; an object when an option is set."""
+    screenshot: dict = {"type": "screenshot"}
+    if options.get("full_page"):
+        screenshot["fullPage"] = True
+    if options.get("quality") is not None:
+        # Firecrawl outputs JPEG with a quality
+        screenshot["quality"] = options["quality"]
+    return screenshot if len(screenshot) > 1 else "screenshot"
 
 
 def read_scrape(reply: dict) -> dict | None:

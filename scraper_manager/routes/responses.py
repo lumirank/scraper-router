@@ -11,8 +11,8 @@ ERROR_TEXT = {
 # Errors the scraper routes answer with, by status, with the codes each carries
 SCRAPER_ERROR_TEXT = {
     400: "`provider_rejected`: the provider refused a value in the request. "
-    "`provider_unsupported`: a strict routing key names a provider that does not "
-    "run this operation or field.",
+    "`provider_unsupported`: no provider in `providers` runs this operation or "
+    "these fields.",
     401: "`invalid_key`: missing, wrong, or disabled client key.",
     402: "`pool_out_of_credits`: every pool key is out of credits.",
     404: "`job_not_found`: no crawl with this id for this client key.",
@@ -21,9 +21,8 @@ SCRAPER_ERROR_TEXT = {
     502: "`provider_unreachable`: the provider did not answer. `provider_failed`: "
     "the provider replied with an error, or every worker failed the job. "
     "`job_key_gone`: the pool key that started the crawl is gone.",
-    503: "`no_provider_available`: no provider can run the request now. "
-    "`no_provider_worker`: no usable worker runs the strict provider. "
-    "`no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled "
+    503: "`no_provider_available`: a listed provider runs the request, but none "
+    "can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled "
     "the request while it waited for a worker.",
     504: "`provider_timeout`: the provider took longer than `timeout_ms`.",
 }

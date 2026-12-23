@@ -3,7 +3,13 @@
 import uuid
 from typing import Annotated, Any
 
-from pydantic import ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from core.enums import (
     CrawlSitemap,
@@ -11,11 +17,11 @@ from core.enums import (
     MapSitemap,
     PageFormat,
     Provider,
-    RoutingKey,
     SearchFormat,
     SearchSource,
     ServedBy,
     TimeRange,
+    parse_providers,
 )
 from schemas.common import NO_NUL_PATTERN, DocModel, NoNulStr, WebUrl
 
@@ -27,14 +33,43 @@ SEARCH_QUERY_MAX_LENGTH = 500
 CRAWL_DEFAULT_LIMIT = 100
 
 
-class ProviderField(DocModel):
-    """A request that names its routing key."""
+class ScreenshotOptions(DocModel):
+    """How to capture the `screenshot` format; unknown fields get 422."""
 
-    provider: RoutingKey | None = Field(default=None, examples=["firecrawl"])
-    """Which provider runs the request; every value is in `RoutingKey`.
-    Omitted or null: the first available provider in `PROVIDER_ORDER`.
-    `firecrawl` or `crawl4ai`: that provider first, then the next available one.
-    `firecrawl:strict` or `crawl4ai:strict`: that provider only, else an error."""
+    model_config = ConfigDict(extra="forbid")
+
+    full_page: bool = False
+    """Capture the full page height, not only the visible part."""
+    quality: int | None = Field(default=None, ge=1, le=100)
+    """JPEG quality; a lower value gives a smaller image. Null gives a PNG."""
+
+
+def _check_screenshot_options(options: ScreenshotOptions | None, formats: list | None):
+    """Raises ValueError for screenshot_options without format screenshot."""
+    if options is not None and "screenshot" not in (formats or []):
+        raise ValueError("screenshot_options needs format screenshot")
+
+
+class ProviderField(DocModel):
+    """A request that lists the providers it may run on."""
+
+    providers: str | None = Field(
+        default=None, max_length=100, examples=["firecrawl,firecrawl_cloud"]
+    )
+    """Providers that may run the request, comma separated, in order: `firecrawl`,
+    `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null:
+    `DEFAULT_PROVIDERS`. Each name at most once."""
+
+    @field_validator("providers")
+    @classmethod
+    def _known_providers(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return ",".join(p.value for p in parse_providers(value))
+
+    def provider_list(self) -> list[Provider] | None:
+        """The listed providers, in order; None when the request lists none."""
+        return parse_providers(self.providers) if self.providers else None
 
 
 class UrlField(ProviderField):
@@ -53,7 +88,8 @@ class PageOptions(DocModel):
         default=[PageFormat.MARKDOWN], min_length=1, examples=[["markdown"]]
     )
     """What to return per page; every value is in `PageFormat`. `json` needs
-    `json_schema` or `json_prompt`, and runs on Firecrawl only."""
+    `json_schema` or `json_prompt`; `crawl4ai` does not run it, and
+    `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it."""
     json_schema: dict[str, Any] | None = None
     """JSON Schema the `json` result follows."""
     json_prompt: (
@@ -66,6 +102,9 @@ class PageOptions(DocModel):
         | None
     ) = None
     """What to extract into the `json` result."""
+    screenshot_options: ScreenshotOptions | None = None
+    """How to capture the screenshot; needs format `screenshot`. Null captures the
+    visible part as a PNG."""
     only_main_content: bool = True
     """Drop headers, navigation, and footers."""
     include_tags: list[NoNulStr] | None = None
@@ -77,7 +116,8 @@ class PageOptions(DocModel):
     timeout_ms: int | None = Field(default=None, ge=1_000, le=300_000)
     """Give up on a page after this long."""
     headers: dict[NoNulStr, NoNulStr] | None = None
-    """HTTP headers sent to each page, such as a cookie or user agent; Firecrawl only."""
+    """HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai`
+    does not run it."""
 
     @model_validator(mode="after")
     def _json_fields_match_format(self):
@@ -89,16 +129,23 @@ class PageOptions(DocModel):
             raise ValueError("json_schema and json_prompt need format json")
         return self
 
+    @model_validator(mode="after")
+    def _screenshot_options_match_format(self):
+        _check_screenshot_options(self.screenshot_options, self.formats)
+        return self
+
 
 class ScrapeRequest(PageOptions, UrlField):
     """A page to scrape and what to return.
 
-    `firecrawl` takes every field. `crawl4ai` takes every field except `headers`
-    and format `json`; with either, routing skips it."""
+    `crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips
+    a request with an operation or format in `SELF_HOSTED_UNSUPPORTED`.
+    `firecrawl_cloud` takes every field."""
 
 
 class MapRequest(UrlField):
-    """A site whose URLs to list; unknown fields get 422. Firecrawl only."""
+    """A site whose URLs to list; unknown fields get 422. `firecrawl` or
+    `firecrawl_cloud`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -118,7 +165,7 @@ class MapRequest(UrlField):
 
 class SearchRequest(ProviderField):
     """A web search, with optional scraping of each result; unknown fields get 422.
-    Firecrawl only."""
+    `firecrawl_cloud`, or `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -151,6 +198,8 @@ class SearchRequest(ProviderField):
     `SearchFormat`. Null scrapes nothing."""
     only_main_content: bool = True
     """With `formats`, drop headers, navigation, and footers."""
+    screenshot_options: ScreenshotOptions | None = None
+    """How to capture each result's screenshot; needs format `screenshot`."""
     timeout_ms: int | None = Field(default=None, ge=1_000, le=300_000)
     """Give up after this long."""
 
@@ -160,9 +209,15 @@ class SearchRequest(ProviderField):
             raise ValueError("use include_domains or exclude_domains, not both")
         return self
 
+    @model_validator(mode="after")
+    def _screenshot_options_match_format(self):
+        _check_screenshot_options(self.screenshot_options, self.formats)
+        return self
+
 
 class CrawlRequest(PageOptions, UrlField):
-    """A site to crawl and what to read from each page. Firecrawl only."""
+    """A site to crawl and what to read from each page. `firecrawl` (the self-hosted
+    URL, not workers) or `firecrawl_cloud`."""
 
     limit: int = Field(default=CRAWL_DEFAULT_LIMIT, ge=1, le=10_000)
     """Most pages to crawl."""
@@ -215,11 +270,11 @@ class Page(DocModel):
     links: list[Any] | None
     """Links found on the page; null unless `formats` has `links`."""
     screenshot: str | None
-    """A screenshot: a URL on Firecrawl, a `data:image/png;base64,` URL on Crawl4AI;
+    """A screenshot: a URL on Firecrawl, a `data:image/` URL on Crawl4AI, PNG or JPEG;
     null unless `formats` has `screenshot`."""
     json_result: Any = Field(alias="json")
     """The extracted JSON, shaped by `json_schema` or `json_prompt`; null unless
-    `formats` has `json`. Firecrawl only."""
+    `formats` has `json`."""
     warning: str | None
     """A note from the scraper, such as a partial result; null when all went well."""
     metadata: PageMetadata
@@ -344,12 +399,14 @@ class ScrapeResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """`firecrawl`: Firecrawl ran it. `crawl4ai`: a Crawl4AI worker ran it. Can differ
-    from a non-strict routing key."""
+    """The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
     served_by: ServedBy
-    """`worker`: a connected worker ran it; always the case for `crawl4ai`.
-    `self_hosted`: the self-hosted Firecrawl. `firecrawl_api`: the Firecrawl API,
-    with a pool key."""
+    """`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the
+    self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl
+    API ran it; with `firecrawl_cloud`."""
+    served_by_instance_id: str | None
+    """`worker`: the worker's name. `self_hosted`: the host name of
+    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id."""
     data: Page
     """The scraped page."""
 
@@ -362,10 +419,15 @@ class MapResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """Always `firecrawl`: only Firecrawl runs this route."""
+    """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
+    Firecrawl API ran it."""
     served_by: ServedBy
-    """`worker`: a connected worker ran it. `self_hosted`: the self-hosted Firecrawl.
-    `firecrawl_api`: the Firecrawl API, with a pool key."""
+    """`worker`: a Firecrawl worker ran it; with `firecrawl`. `self_hosted`: the
+    self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl
+    API ran it; with `firecrawl_cloud`."""
+    served_by_instance_id: str | None
+    """`worker`: the worker's name. `self_hosted`: the host name of
+    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id."""
     data: MapData
     """The URLs found."""
 
@@ -378,10 +440,14 @@ class SearchResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """Always `firecrawl`: only Firecrawl runs this route."""
+    """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
+    Firecrawl API ran it."""
     served_by: ServedBy
-    """`self_hosted`: the self-hosted Firecrawl. `firecrawl_api`: the Firecrawl API,
-    with a pool key. Never `worker`."""
+    """`self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`.
+    Never `worker`: workers do not run search."""
+    served_by_instance_id: str | None
+    """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
+    `firecrawl_api`: the pool key id; null when that key was deleted."""
     data: SearchData
     """The results."""
 
@@ -394,10 +460,14 @@ class CrawlStarted(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """Always `firecrawl`: only Firecrawl runs this route."""
+    """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
+    Firecrawl API ran it."""
     served_by: ServedBy
-    """`self_hosted`: the self-hosted Firecrawl runs the crawl. `firecrawl_api`: the
-    Firecrawl API runs it. Every poll and cancel goes to the same one."""
+    """`self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`.
+    Never `worker`. Every poll and cancel goes to the same one."""
+    served_by_instance_id: str | None
+    """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
+    `firecrawl_api`: the pool key id; null when that key was deleted."""
     data: CrawlJob
     """The job to poll."""
 
@@ -408,9 +478,13 @@ class CrawlStatusResult(DocModel):
     success: bool = True
     """Always true."""
     provider: Provider
-    """Always `firecrawl`: only Firecrawl runs this route."""
+    """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
+    Firecrawl API ran it. Same as the crawl start."""
     served_by: ServedBy
-    """`self_hosted` or `firecrawl_api`, whichever runs the crawl."""
+    """`self_hosted` or `firecrawl_api`: same as the crawl start."""
+    served_by_instance_id: str | None
+    """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
+    `firecrawl_api`: the pool key id; null when that key was deleted."""
     data: CrawlStatus
     """Progress and pages."""
 
@@ -421,8 +495,12 @@ class CrawlCancelled(DocModel):
     success: bool = True
     """Always true."""
     provider: Provider
-    """Always `firecrawl`: only Firecrawl runs this route."""
+    """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
+    Firecrawl API ran it. Same as the crawl start."""
     served_by: ServedBy
-    """`self_hosted` or `firecrawl_api`, whichever ran the crawl."""
+    """`self_hosted` or `firecrawl_api`: same as the crawl start."""
+    served_by_instance_id: str | None
+    """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
+    `firecrawl_api`: the pool key id; null when that key was deleted."""
     data: CrawlJob
     """The job, with status `cancelled`."""

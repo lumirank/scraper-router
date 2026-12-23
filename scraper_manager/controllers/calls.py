@@ -70,6 +70,7 @@ def call_out(call, client: ApiKey, pool_key: str | None, worker: str | None) -> 
         firecrawl_key=pool_key,
         attempts=call.attempts,
         served_by=call.served_by,
+        served_by_instance_id=call.served_by_instance_id,
         worker=worker,
         worker_error=call.worker_error,
         worker_attempts=[

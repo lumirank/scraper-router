@@ -8,12 +8,11 @@ export const OPERATIONS = [
   { op: 'crawl', label: 'Crawl', path: '/crawl', about: 'Crawl a site in the background; this page polls it. Firecrawl only.' },
 ];
 
-export const ROUTING_KEYS = [
-  { value: '', label: 'Auto', about: 'The first available provider in PROVIDER_ORDER.' },
-  { value: 'firecrawl', label: 'firecrawl', about: 'Prefer Firecrawl; not available, the next provider.' },
-  { value: 'crawl4ai', label: 'crawl4ai', about: 'Prefer Crawl4AI; not available, the next provider.' },
-  { value: 'firecrawl:strict', label: 'firecrawl:strict', about: 'Firecrawl only; else an error.' },
-  { value: 'crawl4ai:strict', label: 'crawl4ai:strict', about: 'Crawl4AI only; else an error.' },
+// Providers a request may list, in DEFAULT_PROVIDERS order
+export const PROVIDERS = [
+  { value: 'firecrawl', label: 'firecrawl', about: 'Self-hosted Firecrawl: its workers, then SELF_HOSTED_FIRECRAWL_URL.' },
+  { value: 'crawl4ai', label: 'crawl4ai', about: 'Crawl4AI workers; scrape only.' },
+  { value: 'firecrawl_cloud', label: 'firecrawl_cloud', about: 'The Firecrawl API with a pool key; spends credits.' },
 ];
 
 export const PAGE_FORMATS = ['markdown', 'html', 'raw_html', 'links', 'screenshot', 'json'];
@@ -26,13 +25,16 @@ export const CRAWL_SITEMAPS = ['include', 'skip'];
 // Form fields and their start values; limit starts per operation
 export function blankForm() {
   return {
-    provider: '',
+    // Providers in the order picked; empty: DEFAULT_PROVIDERS
+    providers: [],
     url: '',
     query: '',
     formats: ['markdown'],
     searchFormats: [],
     jsonPrompt: '',
     onlyMainContent: true,
+    screenshotFullPage: false,
+    screenshotQuality: '',
     includeTags: '',
     excludeTags: '',
     waitForMs: '',
@@ -67,11 +69,19 @@ function number(text) {
   return String(text).trim() === '' ? undefined : Number(text);
 }
 
+// The set screenshot options; undefined without format screenshot or any option
+function screenshotOptions(form, formats) {
+  const quality = number(form.screenshotQuality);
+  if (!formats.includes('screenshot') || (!form.screenshotFullPage && quality === undefined)) return undefined;
+  return { full_page: form.screenshotFullPage || undefined, quality };
+}
+
 function pageFields(form) {
   return {
     formats: form.formats,
     json_prompt: form.formats.includes('json') ? form.jsonPrompt.trim() || undefined : undefined,
     only_main_content: form.onlyMainContent,
+    screenshot_options: screenshotOptions(form, form.formats),
     include_tags: list(form.includeTags),
     exclude_tags: list(form.excludeTags),
     wait_for_ms: number(form.waitForMs),
@@ -81,7 +91,7 @@ function pageFields(form) {
 
 // The request body for an operation; empty fields are left out, so the API defaults apply
 export function buildBody(op, form) {
-  const common = { provider: form.provider || undefined };
+  const common = { providers: form.providers.length ? form.providers.join(',') : undefined };
   const bodies = {
     scrape: () => ({ url: form.url.trim(), ...common, ...pageFields(form) }),
     map: () => ({
@@ -102,6 +112,7 @@ export function buildBody(op, form) {
       country: form.country.trim().toUpperCase() || undefined,
       formats: form.searchFormats.length ? form.searchFormats : undefined,
       only_main_content: form.onlyMainContent,
+      screenshot_options: screenshotOptions(form, form.searchFormats),
       timeout_ms: number(form.timeoutMs),
     }),
     crawl: () => ({
