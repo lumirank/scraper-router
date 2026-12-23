@@ -3,6 +3,7 @@ venv/
 __pycache__/
 .env
 data/
+backups/
 .ruff_cache/
 .pytest_cache/
 *.log

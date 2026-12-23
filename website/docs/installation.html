@@ -85,7 +85,7 @@ cd scraper-router
 ./install.sh</code></pre>
       </div>
 
-      <p>The installer asks 2 questions first:</p>
+      <p>The installer asks what to do first: Install, Update, or Remove. Install then asks 2 questions:</p>
       <ul>
         <li><strong>What to install:</strong> <code>manager</code> (server, dashboard, Postgres) or <code>worker</code> (worker_shell with Firecrawl, Crawl4AI, or both).</li>
         <li><strong>How to run it:</strong> <code>Docker</code> (published image) or <code>Native</code> (systemd service from a repo clone).</li>
@@ -120,7 +120,7 @@ cd scraper-router
         <li>Text prompts show their default in <code>( )</code>; Enter takes it.</li>
         <li>An empty <code>POSTGRES_PASSWORD</code> answer generates one.</li>
         <li>A worker server address <code>https://host:port</code> becomes <code>wss://host:port/ws/worker</code>.</li>
-        <li>A re-run keeps the current <code>.env</code> values as defaults.</li>
+        <li>Install over an existing install offers to update it. Answer No to change its settings; the current <code>.env</code> values are the defaults.</li>
         <li>It uses <code>sudo</code> only for folders under <code>/opt</code> and for service files.</li>
         <li><code>NO_COLOR=1</code> or <code>TERM=dumb</code> gives plain numbered prompts.</li>
       </ul>
@@ -129,7 +129,10 @@ cd scraper-router
       <p>Options answer prompts ahead of time. <code>--yes</code> asks nothing, for scripts and CI.</p>
       <div class="code">
         <div class="code__bar"><span class="code__title">examples</span></div>
-<pre data-lang="bash"><code># Server with Docker and 2 pool keys
+<pre data-lang="bash"><code># Update what runs on this machine
+./install.sh update
+
+# Server with Docker
 ./install.sh --manager --docker --yes
 
 # Server, native, behind HTTPS
@@ -144,8 +147,12 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
         <table>
           <thead><tr><th>Option</th><th>Answers</th></tr></thead>
           <tbody>
-            <tr><td><code>--manager</code>, <code>--worker</code></td><td>What to install</td></tr>
-            <tr><td><code>--docker</code>, <code>--native</code></td><td>How to run it</td></tr>
+            <tr><td><code>install</code>, <code>update</code>, <code>remove</code></td><td>What to do; <code>install</code> with <code>--manager</code>, <code>--worker</code>, or <code>--yes</code></td></tr>
+            <tr><td><code>--manager</code>, <code>--worker</code></td><td>What to install; for update and remove, which one</td></tr>
+            <tr><td><code>--docker</code>, <code>--native</code></td><td>How to run it; for update and remove, which one</td></tr>
+            <tr><td><code>--all</code></td><td>Update, remove: every installation found</td></tr>
+            <tr><td><code>--no-backup</code></td><td>Update: skip the database backup</td></tr>
+            <tr><td><code>--delete-data</code></td><td>Remove: also delete the database and <code>.env</code></td></tr>
             <tr><td><code>-y</code>, <code>--yes</code></td><td>No prompts; options not given take their defaults</td></tr>
             <tr><td><code>--dir PATH</code></td><td>Install folder</td></tr>
             <tr><td><code>--version TAG</code></td><td>Image version, Docker only; <code>latest</code> by default</td></tr>
@@ -278,20 +285,52 @@ docker compose up -d</code></pre>
       </ul>
 
       <h2 id="update">Update and uninstall</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Install</th><th>Update</th><th>Remove</th></tr></thead>
-          <tbody>
-            <tr><td>Server, Docker</td><td><code>docker compose pull server &amp;&amp; docker compose up -d --wait</code></td><td><code>docker compose down</code></td></tr>
-            <tr><td>Server, Native</td><td>Re-run <code>./install.sh --manager --native</code>; it offers <code>git pull</code></td><td><code>sudo systemctl disable --now scraper_manager</code></td></tr>
-            <tr><td>Worker, Docker</td><td><code>docker compose pull &amp;&amp; docker compose up -d</code></td><td><code>docker compose down</code></td></tr>
-            <tr><td>Worker, Native</td><td><code>worker-shell update</code></td><td><code>worker-shell uninstall</code></td></tr>
-          </tbody>
-        </table>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">terminal</span></div>
+<pre data-lang="bash"><code># Update
+curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash -s -- update
+
+# Remove
+curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash -s -- remove</code></pre>
+      </div>
+      <p>The installer finds what runs on the machine: server or worker, Docker or Native, in any folder.</p>
+      <ul>
+        <li>1 found: it takes that one. Several found: it asks which one, or all of them.</li>
+        <li>Not found, such as a Docker install with deleted containers: pass <code>--dir PATH</code>.</li>
+      </ul>
+
+      <h3 id="update-steps" data-toc-item data-toc-label="Update">Update</h3>
+      <ul>
+        <li>Keeps settings and data.</li>
+        <li>Server: backs up the database to <code>backups/</code> in the install folder first, then migrates it.</li>
+        <li>Docker: pulls the image. A pinned version asks for the new one, or takes <code>--version TAG</code>.</li>
+        <li>Docker: asks before it replaces a changed <code>docker-compose.yml</code>; <code>--yes</code> keeps your file.</li>
+        <li>Native: pulls the code and installs the packages. An install from a tag needs <code>--ref</code>, such as <code>--ref main</code>.</li>
+        <li>Update the server and the workers together; a server can refuse workers with another protocol version.</li>
+        <li>For scripts: <code>./install.sh update --all --yes</code>.</li>
+      </ul>
+
+      <h3 id="remove-steps" data-toc-item data-toc-label="Remove">Remove</h3>
+      <ul>
+        <li>Asks first. A worker also stops its provider containers.</li>
+        <li>Keeps <code>.env</code> and the database by default; installing again in the same folder uses them.</li>
+        <li>Asks separately before it deletes data; type <code>delete</code> to confirm.</li>
+        <li>Never deletes <code>backups/</code>.</li>
+        <li>For scripts: <code>./install.sh remove --all --yes</code>; add <code>--delete-data</code> to delete data too.</li>
+      </ul>
+
+      <h3 id="restore" data-toc-item data-toc-label="Restore a backup">Restore a backup</h3>
+      <p>Run these in the install folder. They replace the current database.</p>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">server, Docker</span></div>
+<pre data-lang="bash"><code>docker compose stop server
+docker compose exec -T postgres dropdb -U scraper_manager scraper_manager
+docker compose exec -T postgres createdb -U scraper_manager scraper_manager
+gunzip -c backups/FILE.sql.gz | docker compose exec -T postgres psql -q -U scraper_manager -d scraper_manager
+docker compose start server</code></pre>
       </div>
       <ul>
-        <li>Server data lives in <code>data/postgres</code> in the server folder; <code>docker compose down</code> keeps it.</li>
-        <li><code>worker-shell uninstall</code> keeps <code>.env</code>.</li>
+        <li>Native: use <code>sudo systemctl stop scraper_manager</code> and <code>sudo systemctl start scraper_manager</code> for the first and last lines.</li>
       </ul>
 
       <nav class="pager" aria-label="Pages">

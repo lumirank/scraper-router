@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs the scraper_manager server or a worker_shell worker on this machine, with Docker or systemd.
-# Usage: ./install.sh [options]; ./install.sh --help lists the options for a non-interactive install.
+# Installs, updates, or removes the scraper_manager server or a worker_shell worker, with Docker or systemd.
+# Usage: ./install.sh [install|update|remove] [options]; ./install.sh --help lists the options.
 # Env overrides: REPO_URL, REPO_REF, RAW_URL.
 set -euo pipefail
 
@@ -11,10 +11,16 @@ RAW_URL="${RAW_URL:-}"
 
 # Answers from options; empty means ask, or take the default with --yes.
 ASSUME_YES=0
+# install, update, or remove
+ACTION=""
 OPT_PART=""
 OPT_MODE=""
 OPT_DIR=""
 OPT_VERSION=""
+OPT_REF=""
+OPT_ALL=0
+OPT_NO_BACKUP=0
+OPT_DELETE_DATA=0
 OPT_HTTPS=""
 OPT_PORT=""
 OPT_HOST=""
@@ -38,8 +44,15 @@ WORKER_IMAGE="ghcr.io/lumirank/worker-shell"
 MANAGER_SERVICE="scraper_manager"
 WORKER_SERVICE="worker-shell"
 WORKER_COMMAND="/usr/local/bin/worker-shell"
+# Container names in the 2 docker-compose.example.yml files
+MANAGER_CONTAINER="scraper_manager_server"
+WORKER_CONTAINER="worker-shell"
+# Compose project of the provider containers a worker starts
+PROVIDERS_PROJECT="worker_shell"
+SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 # Seconds to wait for the server health or each provider API
 WAIT_SECONDS=180
+UPDATE_COMMAND="curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash -s -- update"
 
 # Folder of this script in a clone; empty under curl | bash, so files come from RAW_URL.
 SCRIPT_DIR=""
@@ -68,15 +81,20 @@ usage() {
 Scraper Router Installer
 
 Usage:
-  ./install.sh [options]
+  ./install.sh [install | update | remove] [options]
   curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash -s -- [options]
 
 With no options, the installer asks every question.
 Each option answers its question. --yes answers the rest with defaults and never prompts.
 
-What and how:
-  --manager                Install the manager server
-  --worker                 Install a worker
+Actions:
+  install                  Install a manager or a worker; the default with --manager, --worker, or --yes
+  update                   Update what is installed on this machine; keeps settings and data
+  remove                   Remove what is installed on this machine; keeps settings and data
+
+What and how; for update and remove, these pick 1 of several installations:
+  --manager                The manager server
+  --worker                 A worker
   --docker                 Run the prebuilt image with Docker Compose
   --native                 Install directly on this machine as a background service
   -y, --yes                Do not prompt; use defaults for options not given
@@ -84,7 +102,12 @@ What and how:
 Common:
   --dir PATH               Install folder
   --version TAG            Image version for Docker installs, such as latest or 0.1.0
-  --ref REF                Git branch or tag to install from (default: main)
+  --ref REF                Git branch or tag for native installs (default: main)
+
+Update and remove:
+  --all                    Take every installation found
+  --no-backup              Update: skip the database backup
+  --delete-data            Remove: also delete the database and .env
 
 Manager:
   --https, --no-https      Serve the dashboard over HTTPS (default: no)
@@ -107,6 +130,8 @@ Options are visible to other users in the process list. Pass secrets as env vars
   SCRAPER_DB_PASSWORD, SCRAPER_ADMIN_PASSWORD, SCRAPER_WORKER_API_KEY
 
 Examples:
+  ./install.sh update
+  ./install.sh remove --worker
   ./install.sh --manager --docker --yes --port 8060
   SCRAPER_ADMIN_PASSWORD='a-strong-password' ./install.sh --manager --native --yes --https
   curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh \
@@ -127,6 +152,14 @@ parse_args() {
       inline=1
     fi
     case "$arg" in
+      install | update | remove)
+        [ -z "$ACTION" ] || fail "Choose 1 action: install, update, or remove."
+        ACTION="$arg"
+        ;;
+      uninstall) ACTION=remove ;;
+      --all) OPT_ALL=1 ;;
+      --no-backup) OPT_NO_BACKUP=1 ;;
+      --delete-data) OPT_DELETE_DATA=1 ;;
       --manager) OPT_PART=1 ;;
       --worker) OPT_PART=2 ;;
       --docker) OPT_MODE=1 ;;
@@ -150,7 +183,7 @@ parse_args() {
         case "$arg" in
           --dir) OPT_DIR="$value" ;;
           --version) OPT_VERSION="$value" ;;
-          --ref) REPO_REF="$value" ;;
+          --ref) REPO_REF="$value" OPT_REF="$value" ;;
           --port) OPT_PORT="$value" ;;
           --host) OPT_HOST="$value" ;;
           --db-password) OPT_DB_PASSWORD="$value" ;;
@@ -577,7 +610,7 @@ clone_part() {
 
 # Writes a systemd unit from stdin; asks first when one with another folder exists.
 install_unit() {
-  local name="$1" workdir="$2" unit="/etc/systemd/system/$1.service" content
+  local name="$1" workdir="$2" unit="$SYSTEMD_DIR/$1.service" content
   content="$(cat)"
   if [ -f "$unit" ] && ! grep -q "^WorkingDirectory=$workdir\$" "$unit"; then
     warn "A $name service already exists and runs from another folder."
@@ -807,27 +840,12 @@ install_manager_docker() {
   commands \
     "View logs|cd $dir && docker compose logs -f server" \
     "Apply .env changes|cd $dir && docker compose up -d --force-recreate server" \
-    "Update to a new version|cd $dir && docker compose pull && docker compose up -d" \
+    "Update to a new version|$UPDATE_COMMAND" \
     "Create another admin|cd $dir && docker compose exec server python main.py --create-user NAME"
 }
 
-install_manager_systemd() {
-  local clone part port host
-  step "Checking requirements"
-  check_systemd
-  check_git
-  check_docker
-  command -v python3 >/dev/null || fail "Python 3 is not installed. Install Python 3.12 or later, then run the installer again."
-  python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' \
-    || fail "scraper_manager needs Python 3.12 or later. This machine has $(python3 --version 2>&1)."
-  success "$(python3 --version 2>&1)"
-
-  step "Configuration"
-  ask_required clone "Install folder" "$CLONE_DIR_DEFAULT" "$OPT_DIR" --dir
-  clone_part "$clone" scraper_manager
-  part="$clone/scraper_manager"
-  cd "$part"
-
+# Creates the venv when missing and installs the packages; runs in the scraper_manager folder.
+install_manager_packages() {
   step "Installing dependencies"
   if ! python3 -c 'import ensurepip' 2>/dev/null; then
     local pyver
@@ -843,18 +861,12 @@ install_manager_systemd() {
   .venv/bin/pip install --quiet --upgrade pip
   .venv/bin/pip install --quiet -r requirements.txt
   success "Python packages installed"
+}
 
-  step "Settings"
-  [ -f .env ] || cp .env.example .env
-  chmod 600 .env
-  ask_manager_settings .env
+# Starts Postgres, migrates, and writes and starts the service; runs in the scraper_manager folder.
+start_manager_native() {
+  local part="$1" host port
   host="$(env_get .env SERVER_HOST)"
-  echo
-  tip "Use 127.0.0.1 when a reverse proxy on this machine serves the dashboard."
-  tip "Use 0.0.0.0 to accept connections from other machines."
-  ask_required host "Listen address" "${host:-127.0.0.1}" "$OPT_HOST" --host
-  env_set .env SERVER_HOST "$host"
-
   step "Starting scraper_manager"
   docker compose up -d --wait --wait-timeout "$WAIT_SECONDS" </dev/null \
     || fail "The database did not start. See the logs with: cd $part && docker compose logs postgres"
@@ -865,7 +877,7 @@ install_manager_systemd() {
   install_unit "$MANAGER_SERVICE" "$part" <<EOF
 # scraper_manager server; written by install.sh.
 [Unit]
-Description=scraper_manager: scrape job API, Firecrawl key pool, worker websocket
+Description=scraper_manager: scrape job API, provider key pools, worker websocket
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
@@ -890,12 +902,49 @@ EOF
 
   port="$(env_get .env SERVER_PORT)"
   [ "$host" = 0.0.0.0 ] && host=127.0.0.1
+  SERVER_UP=0
   if wait_http "http://${host}:${port}/health" ok; then
+    SERVER_UP=1
     success "Server is running"
   else
     warn "The server is not answering yet. Check its logs with: journalctl -u $MANAGER_SERVICE -f"
   fi
+}
 
+install_manager_systemd() {
+  local clone part port host
+  step "Checking requirements"
+  check_systemd
+  check_git
+  check_docker
+  command -v python3 >/dev/null || fail "Python 3 is not installed. Install Python 3.12 or later, then run the installer again."
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' \
+    || fail "scraper_manager needs Python 3.12 or later. This machine has $(python3 --version 2>&1)."
+  success "$(python3 --version 2>&1)"
+
+  step "Configuration"
+  ask_required clone "Install folder" "$CLONE_DIR_DEFAULT" "$OPT_DIR" --dir
+  clone_part "$clone" scraper_manager
+  part="$clone/scraper_manager"
+  cd "$part"
+
+  install_manager_packages
+
+  step "Settings"
+  [ -f .env ] || cp .env.example .env
+  chmod 600 .env
+  ask_manager_settings .env
+  host="$(env_get .env SERVER_HOST)"
+  echo
+  tip "Use 127.0.0.1 when a reverse proxy on this machine serves the dashboard."
+  tip "Use 0.0.0.0 to accept connections from other machines."
+  ask_required host "Listen address" "${host:-127.0.0.1}" "$OPT_HOST" --host
+  env_set .env SERVER_HOST "$host"
+
+  start_manager_native "$part"
+
+  port="$(env_get .env SERVER_PORT)"
+  [ "$host" = 0.0.0.0 ] && host=127.0.0.1
   create_dashboard_user systemd "cd $part && .venv/bin/python main.py --create-user"
 
   finish "scraper_manager is ready" \
@@ -908,6 +957,7 @@ EOF
     "View logs|journalctl -u $MANAGER_SERVICE -f" \
     "Apply .env changes|sudo systemctl restart $MANAGER_SERVICE" \
     "Check status|systemctl status $MANAGER_SERVICE" \
+    "Update to a new version|$UPDATE_COMMAND" \
     "Create another admin|cd $part && .venv/bin/python main.py --create-user NAME"
 }
 
@@ -974,7 +1024,7 @@ install_worker_docker() {
   commands \
     "View logs|cd $dir && docker compose logs -f worker" \
     "Apply .env changes|cd $dir && docker compose up -d --force-recreate worker" \
-    "Update to a new version|cd $dir && docker compose pull && docker compose up -d"
+    "Update to a new version|$UPDATE_COMMAND"
 }
 
 install_worker_systemd() {
@@ -1059,13 +1109,419 @@ EOF
     "Check status|worker-shell status" \
     "View logs|worker-shell logs -f" \
     "Change a setting|worker-shell set key=value" \
+    "Update to a new version|$UPDATE_COMMAND" \
     "See every command|worker-shell --help"
+}
+
+# Installed parts --------------------------------------------------------------
+
+# What detect finds, 1 entry per installation: part (1 manager, 2 worker), mode (1 docker,
+# 2 native), and folder. Native folders are the part's folder in the clone.
+FOUND=0
+FOUND_PART=()
+FOUND_MODE=()
+FOUND_DIR=()
+
+add_found() {
+  FOUND_PART[FOUND]="$1"
+  FOUND_MODE[FOUND]="$2"
+  FOUND_DIR[FOUND]="$3"
+  FOUND=$((FOUND + 1))
+}
+
+# Finds a Docker install: the folder its container came from, else --dir or the default folder.
+detect_docker() {
+  local part="$1" container="$2" image="$3" default_dir="$4" dir=""
+  if command -v docker >/dev/null; then
+    dir="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$container" 2>/dev/null || true)"
+  fi
+  for dir in "$dir" "$OPT_DIR" "$default_dir"; do
+    [ -n "$dir" ] || continue
+    if grep -qs "^ *image: $image:" "$dir/docker-compose.yml"; then
+      add_found "$part" 1 "$dir"
+      return 0
+    fi
+  done
+}
+
+# Finds a native install: the folder in its systemd unit.
+detect_native() {
+  local part="$1" unit="$SYSTEMD_DIR/$2.service" dir
+  [ -f "$unit" ] || return 0
+  dir="$(sed -n 's/^WorkingDirectory=//p' "$unit" | head -n 1)"
+  if [ -n "$dir" ] && [ -d "$dir" ]; then add_found "$part" 2 "$dir"; fi
+}
+
+# Managers come first, so an update of everything starts with the manager.
+detect() {
+  FOUND=0
+  detect_docker 1 "$MANAGER_CONTAINER" "$MANAGER_IMAGE" "$MANAGER_DOCKER_DIR_DEFAULT"
+  detect_native 1 "$MANAGER_SERVICE"
+  detect_docker 2 "$WORKER_CONTAINER" "$WORKER_IMAGE" "$WORKER_DOCKER_DIR_DEFAULT"
+  detect_native 2 "$WORKER_SERVICE"
+}
+
+# Prints "Manager (Docker)" for a part and mode.
+part_label() {
+  local part=Manager mode=Docker
+  [ "$1" = 2 ] && part=Worker
+  [ "$2" = 2 ] && mode=Native
+  printf '%s (%s)' "$part" "$mode"
+}
+
+# Returns 0 when --manager, --worker, --docker, --native, and --dir allow entry I.
+found_matches() {
+  local i="$1" dir="${OPT_DIR%/}"
+  [ -z "$OPT_PART" ] || [ "$OPT_PART" = "${FOUND_PART[$i]}" ] || return 1
+  [ -z "$OPT_MODE" ] || [ "$OPT_MODE" = "${FOUND_MODE[$i]}" ] || return 1
+  [ -z "$dir" ] || [ "$dir" = "${FOUND_DIR[$i]}" ] || [ "$dir" = "$(dirname "${FOUND_DIR[$i]}")" ]
+}
+
+# Prints entry I's number for "docker" or "native" of PART; empty when not installed.
+find_installed() {
+  local i
+  for ((i = 0; i < FOUND; i++)); do
+    if [ "${FOUND_PART[$i]}" = "$1" ] && [ "${FOUND_MODE[$i]}" = "$2" ]; then
+      printf '%s' "$i"
+      return 0
+    fi
+  done
+}
+
+# Sets PICKED to the entries to update or remove; asks only when several match.
+PICKED=()
+pick_installed() {
+  local verb="$1" i pick matches=() options=()
+  for ((i = 0; i < FOUND; i++)); do
+    if found_matches "$i"; then
+      matches+=("$i")
+      options+=("$(part_label "${FOUND_PART[$i]}" "${FOUND_MODE[$i]}"): ${FOUND_DIR[$i]}")
+    fi
+  done
+  if [ "${#matches[@]}" -eq 0 ]; then
+    return 1
+  elif [ "${#matches[@]}" -eq 1 ] || [ "$OPT_ALL" -eq 1 ]; then
+    PICKED=("${matches[@]}")
+    for i in "${options[@]}"; do info "Found ${i%%: *} in ${i#*: }"; done
+    return 0
+  fi
+  choose pick "What would you like to $verb?" "" "1 installation with --manager or --worker, and --docker or --native, or pass --all" \
+    "${options[@]}" "All of them: Every installation above"
+  if [ "$pick" -gt "${#matches[@]}" ]; then
+    PICKED=("${matches[@]}")
+  else
+    PICKED=("${matches[$((pick - 1))]}")
+  fi
+}
+
+# Update -----------------------------------------------------------------------
+
+# Dumps the database to backups/ in the current folder; a failed backup stops the update.
+backup_database() {
+  local file
+  if [ "$OPT_NO_BACKUP" -eq 1 ]; then
+    hint "Skipped the database backup."
+    return 0
+  fi
+  docker compose up -d --wait --wait-timeout "$WAIT_SECONDS" postgres </dev/null \
+    || fail "The database did not start, so it was not backed up. Nothing was updated."
+  mkdir -p backups
+  chmod 700 backups
+  file="$PWD/backups/scraper_manager-$(date +%Y%m%d-%H%M%S).sql.gz"
+  if ! docker compose exec -T postgres pg_dump -U scraper_manager scraper_manager </dev/null | gzip >"$file"; then
+    rm -f "$file"
+    fail "The database backup failed. Nothing was updated. Pass --no-backup to update without one."
+  fi
+  chmod 600 "$file"
+  success "Database backed up to $file ($(du -h "$file" | cut -f1))"
+}
+
+# Offers the latest compose file when it differs from the current one; keeps the image tag.
+refresh_compose() {
+  local path="$1" image="$2" tag="$3" latest preset=""
+  latest="$(mktemp)"
+  fetch_file "$path" "$latest"
+  compose_set_tag "$latest" "$image" "$tag"
+  if ! cmp -s "$latest" docker-compose.yml; then
+    # --yes keeps the file, which may hold the user's own changes
+    [ "$ASSUME_YES" -eq 1 ] && preset=n
+    tip "docker-compose.yml differs from the latest one. Your own changes in it, if any, move to docker-compose.yml.bak."
+    if confirm "Replace docker-compose.yml with the latest version?" y "$preset"; then
+      cp docker-compose.yml docker-compose.yml.bak
+      cat "$latest" >docker-compose.yml
+    fi
+  fi
+  rm -f "$latest"
+}
+
+# Updates the compose file and pulls the image; a failed pull puts the old file back.
+pull_new_image() {
+  local path="$1" image="$2" current tag previous
+  current="$(compose_tag docker-compose.yml "$image")"
+  tag="${OPT_VERSION:-$current}"
+  if [ -z "$OPT_VERSION" ] && [ "$current" != latest ]; then
+    tip "This installation is pinned to version $current. Enter a newer version, or latest."
+    ask_required tag "Image version" "$current" "" --version
+  fi
+  previous="$(mktemp)"
+  cat docker-compose.yml >"$previous"
+  refresh_compose "$path" "$image" "$tag"
+  compose_set_tag docker-compose.yml "$image" "$tag"
+  if ! docker compose pull </dev/null; then
+    cat "$previous" >docker-compose.yml
+    rm -f "$previous"
+    fail "Could not download $image:$tag. The current version still runs. Check the version and your internet connection."
+  fi
+  rm -f "$previous"
+}
+
+# Moves the clone that holds PART to the latest commit, or to --ref.
+update_clone() {
+  local part="$1" user
+  check_git
+  user="$(sed -n 's/^User=//p' "$2" | head -n 1)"
+  if [ -n "$user" ] && [ "$user" != "$RUN_USER" ]; then
+    fail "User $user installed this. Run the update as $user."
+  fi
+  git -C "$part" rev-parse --show-toplevel >/dev/null 2>&1 \
+    || fail "$part is not a git clone, so this installer cannot update it."
+  if [ -n "$OPT_REF" ]; then
+    git -C "$part" fetch --quiet --tags origin && git -C "$part" checkout --quiet "$OPT_REF" \
+      || fail "Could not switch to $OPT_REF. Check that the version exists."
+  fi
+  if git -C "$part" symbolic-ref -q HEAD >/dev/null; then
+    git -C "$part" pull --quiet --ff-only \
+      || fail "Could not update $part. Check your internet connection, and that no file in it was changed."
+  elif [ -z "$OPT_REF" ]; then
+    fail "This installation is pinned to $(git -C "$part" describe --tags --always). Pass --ref with a newer version, or --ref main."
+  fi
+  success "Code is at $(git -C "$part" log -1 --format='%h, %cs')"
+}
+
+update_manager_docker() {
+  local dir="$1"
+  cd "$dir"
+  backup_database
+  pull_new_image scraper_manager/docker-compose.example.yml "$MANAGER_IMAGE"
+  # The container migrates the database when it starts
+  docker compose up -d --wait --wait-timeout "$WAIT_SECONDS" </dev/null \
+    || fail "The server did not start. See the logs with: cd $dir && docker compose logs server"
+}
+
+update_manager_native() {
+  local part="$1"
+  cd "$part"
+  backup_database
+  update_clone "$part" "$SYSTEMD_DIR/$MANAGER_SERVICE.service"
+  install_manager_packages
+  start_manager_native "$part"
+  [ "$SERVER_UP" -eq 1 ] || fail "The new version does not answer. The database backup is in $part/backups."
+}
+
+update_worker_docker() {
+  local dir="$1"
+  cd "$dir"
+  pull_new_image worker_shell/docker-compose.example.yml "$WORKER_IMAGE"
+  docker compose up -d </dev/null \
+    || fail "The worker did not start. See the logs with: cd $dir && docker compose logs worker"
+  wait_providers .env "cd $dir && docker compose logs -f worker"
+}
+
+update_worker_native() {
+  local part="$1"
+  cd "$part"
+  update_clone "$part" "$SYSTEMD_DIR/$WORKER_SERVICE.service"
+  export PATH="$HOME/.local/bin:$PATH"
+  command -v uv >/dev/null || fail "uv is not installed. Install it from https://docs.astral.sh/uv/, then run the update again."
+  # New code can need new packages before its CLI starts
+  uv sync --quiet || fail "Dependency install did not finish. Run 'uv sync' in $part to see the error."
+  .venv/bin/worker-shell update --no-pull </dev/null \
+    || fail "The worker update did not finish. Check it with: worker-shell status"
+  wait_providers .env "worker-shell logs --provider NAME -f"
+}
+
+run_update() {
+  local i part mode manager=0
+  for i in "${PICKED[@]}"; do
+    part="${FOUND_PART[$i]}" mode="${FOUND_MODE[$i]}"
+    step "Updating $(part_label "$part" "$mode")"
+    case "$part:$mode" in
+      1:1) update_manager_docker "${FOUND_DIR[$i]}" ;;
+      1:2) update_manager_native "${FOUND_DIR[$i]}" ;;
+      2:1) update_worker_docker "${FOUND_DIR[$i]}" ;;
+      2:2) update_worker_native "${FOUND_DIR[$i]}" ;;
+    esac
+    [ "$part" = 1 ] && manager=1
+    success "$(part_label "$part" "$mode") is updated"
+  done
+  if [ "$manager" -eq 1 ]; then
+    echo
+    warn "Update the workers on your other machines too. A new manager can refuse older workers."
+  fi
+}
+
+# Remove -----------------------------------------------------------------------
+
+# Asks whether to delete data too; a yes must be typed as "delete".
+ask_delete_data() {
+  local what="$1" typed=""
+  if [ "$ASSUME_YES" -eq 1 ]; then
+    [ "$OPT_DELETE_DATA" -eq 1 ]
+    return
+  fi
+  if [ "$OPT_DELETE_DATA" -eq 0 ]; then
+    confirm "Also delete $what?" n || return 1
+  fi
+  ask typed "This cannot be undone. Type delete to confirm" ""
+  [ "$typed" = delete ] && return 0
+  hint "Kept $what."
+  return 1
+}
+
+# Deletes the named files and folders in the current folder.
+delete_here() {
+  local name
+  for name in "$@"; do
+    if [ -e "$name" ]; then as_root rm -rf -- "$PWD/$name"; fi
+  done
+}
+
+# Stops and deletes a systemd service.
+remove_unit() {
+  as_root systemctl disable --now "$1" || true
+  as_root rm -f "$SYSTEMD_DIR/$1.service"
+  as_root systemctl daemon-reload
+}
+
+# Removes the provider containers a Docker worker started; they are not in its compose file.
+remove_providers() {
+  local ids networks
+  ids="$(docker ps -aq --filter "label=com.docker.compose.project=$PROVIDERS_PROJECT")"
+  networks="$(docker network ls -q --filter "label=com.docker.compose.project=$PROVIDERS_PROJECT")"
+  # shellcheck disable=SC2086
+  [ -z "$ids" ] || docker rm -f -v $ids >/dev/null
+  # shellcheck disable=SC2086
+  [ -z "$networks" ] || docker network rm $networks >/dev/null
+}
+
+# Removes a Docker install; keeps .env and data unless DELETE is 1.
+remove_docker() {
+  local part="$1" dir="$2" delete="$3"
+  cd "$dir"
+  docker compose down </dev/null || fail "Docker could not stop the containers. Nothing was deleted."
+  if [ "$part" = 2 ] && [ -z "$(find_installed 2 2)" ]; then
+    remove_providers
+  fi
+  # Without this file, the folder no longer counts as installed
+  mv -f docker-compose.yml docker-compose.yml.bak
+  if [ "$delete" -eq 1 ]; then
+    delete_here data .env docker-compose.yml.bak
+    cd /
+    if [ -z "$(ls -A "$dir")" ]; then as_root rmdir "$dir"; fi
+  fi
+}
+
+# Removes a native install; keeps .env, data, and the clone unless DELETE is 1.
+remove_native() {
+  local part="$1" dir="$2" delete="$3" clone other=1
+  cd "$dir"
+  if [ "$part" = 1 ]; then
+    remove_unit "$MANAGER_SERVICE"
+    docker compose down </dev/null || fail "Docker could not stop the database. No data was deleted."
+  elif ! .venv/bin/worker-shell uninstall </dev/null; then
+    remove_unit "$WORKER_SERVICE"
+    as_root rm -f "$WORKER_COMMAND"
+    remove_providers
+  fi
+  if [ "$part" = 2 ] && [ -n "$(find_installed 2 1)" ]; then
+    warn "The Docker worker shares the provider containers. Start them again with: docker restart $WORKER_CONTAINER"
+  fi
+  [ "$delete" -eq 1 ] || return 0
+  delete_here data .env .venv .state
+  clone="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+  [ "$part" = 1 ] && other=2
+  # Only the sparse clone this installer makes, once no other service runs from it
+  if [ -n "$clone" ] && [ -z "$(find_installed "$other" 2)" ] && [ ! -d "$dir/backups" ] \
+    && [ "$(git -C "$clone" config --get core.sparseCheckout || true)" = true ]; then
+    cd /
+    as_root rm -rf -- "$clone"
+  fi
+}
+
+run_remove() {
+  local i part mode dir label what delete question preset
+  for i in "${PICKED[@]}"; do
+    part="${FOUND_PART[$i]}" mode="${FOUND_MODE[$i]}" dir="${FOUND_DIR[$i]}"
+    label="$(part_label "$part" "$mode")"
+    what="its settings in $dir/.env"
+    [ "$part" = 1 ] && what="the database, with every user, key, and call, and $dir/.env"
+    step "Removing $label"
+    tip "This stops and removes it from this machine. Settings and data stay unless you choose to delete them."
+    question="Remove $label in $dir?" preset=""
+    [ "$ASSUME_YES" -eq 1 ] && preset=y
+    if ! confirm "$question" n "$preset"; then
+      hint "Kept $label."
+      continue
+    fi
+    delete=0
+    if ask_delete_data "$what"; then delete=1; fi
+    if [ "$mode" = 1 ]; then
+      remove_docker "$part" "$dir" "$delete"
+    else
+      remove_native "$part" "$dir" "$delete"
+    fi
+    # A later entry of this run no longer sees it as installed
+    FOUND_PART[i]=0
+    success "$label is removed"
+    if [ "$delete" -eq 0 ]; then
+      hint "Kept settings and data in $dir. Install again with the same folder to use them."
+    elif [ -d "$dir/backups" ]; then
+      hint "Kept the database backups in $dir/backups. Delete that folder if you do not need them."
+    fi
+  done
 }
 
 # Main -----------------------------------------------------------------------
 
+run_install() {
+  local part mode same other
+  choose part "What would you like to install?" "$OPT_PART" "--manager or --worker" \
+    "Manager: The central server. Job API, dashboard, and database." \
+    "Worker: Runs scrape jobs on Firecrawl, Crawl4AI, or both, and connects to a manager."
+  choose mode "How would you like to run it?" "$OPT_MODE" "--docker or --native" \
+    "Docker: Recommended. Runs the prebuilt image and updates with 1 command." \
+    "Native: Installs directly on this machine and runs as a background service."
+
+  detect
+  same="$(find_installed "$part" "$mode")"
+  other="$(find_installed "$part" "$((3 - mode))")"
+  if [ -n "$same" ] && [ "$ASSUME_YES" -eq 0 ]; then
+    echo
+    info "$(part_label "$part" "$mode") is already installed in ${FOUND_DIR[$same]}."
+    tip "No runs the installer again, to change its settings."
+    if confirm "Update it instead?" y; then
+      PICKED=("$same")
+      step "Checking requirements"
+      check_docker
+      run_update
+      return 0
+    fi
+  elif [ -n "$other" ]; then
+    echo
+    warn "$(part_label "$part" "$((3 - mode))") already runs from ${FOUND_DIR[$other]}. Both use the same ports and containers."
+    confirm "Install a second one anyway?" n || fail "Nothing was installed. Remove the other one first: ./install.sh remove"
+  fi
+
+  case "$part:$mode" in
+    1:1) install_manager_docker ;;
+    1:2) install_manager_systemd ;;
+    2:1) install_worker_docker ;;
+    2:2) install_worker_systemd ;;
+  esac
+}
+
 main() {
-  local part mode
+  local action
   parse_args "$@"
   check_linux
   if [ "$ASSUME_YES" -eq 0 ]; then
@@ -1074,21 +1530,34 @@ main() {
   fi
 
   printf '\n%sScraper Router Installer%s\n' "$BOLD" "$RESET"
-  hint "Set up a scraper_manager server or a scraping worker on this machine."
+  hint "Install, update, or remove a scraper_manager server or a scraping worker on this machine."
   [ "$ASSUME_YES" -eq 1 ] || hint "Press Ctrl+C at any time to cancel."
-  choose part "What would you like to install?" "$OPT_PART" "--manager or --worker" \
-    "Manager: The central server. Job API, dashboard, and database." \
-    "Worker: Runs scrape jobs on Firecrawl, Crawl4AI, or both, and connects to a manager."
-  choose mode "How would you like to run it?" "$OPT_MODE" "--docker or --native" \
-    "Docker: Recommended. Runs the prebuilt image and updates with 1 command." \
-    "Native: Installs directly on this machine and runs as a background service."
 
-  case "$part:$mode" in
-    1:1) install_manager_docker ;;
-    1:2) install_manager_systemd ;;
-    2:1) install_worker_docker ;;
-    2:2) install_worker_systemd ;;
-  esac
+  # Options that name what to install mean install, as scripts before the actions use them
+  if [ -z "$ACTION" ] && { [ -n "$OPT_PART$OPT_MODE" ] || [ "$ASSUME_YES" -eq 1 ]; }; then
+    ACTION=install
+  fi
+  if [ -z "$ACTION" ]; then
+    choose action "What would you like to do?" "" "install, update, or remove" \
+      "Install: Set up a manager or a worker." \
+      "Update: Get the latest version. Keeps settings and data." \
+      "Remove: Take it off this machine. Asks before it deletes data."
+    case "$action" in 1) ACTION=install ;; 2) ACTION=update ;; 3) ACTION=remove ;; esac
+  fi
+  if [ "$ACTION" = install ]; then
+    run_install
+    return 0
+  fi
+
+  step "Checking this machine"
+  check_docker
+  detect
+  if ! pick_installed "$ACTION"; then
+    [ "$FOUND" -eq 0 ] || fail "No installation matches these options. Run ./install.sh $ACTION with no options to see what is installed."
+    fail "Found no manager or worker on this machine. If it is in a custom folder, pass --dir PATH."
+  fi
+  if [ "$ACTION" = update ]; then run_update; else run_remove; fi
+  echo
 }
 
 # Runs only after the whole file is read, so a cut download runs nothing.

@@ -187,11 +187,14 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 ```
 
 - Or clone first: `git clone https://github.com/lumirank/scraper-router.git && cd scraper-router && ./install.sh`.
-- It asks 2 questions first:
+- It asks what to do first: `Install`, `Update`, or `Remove`.
+- `Install` then asks 2 questions:
   - What to install: `manager` (server, dashboard, Postgres) or `worker` (worker_shell with Firecrawl, Crawl4AI, or both).
   - How to run it: `Docker` (published image) or `Native` (systemd service from a repo clone).
 - It uses `sudo` for folders under `/opt` and for service files only.
-- A re-run keeps the current `.env` values as defaults.
+- `Install` over an existing install offers to update it; answer No to change its settings.
+  - The current `.env` values are the defaults.
+- Update and remove: [Update and Uninstall](#update-and-uninstall).
 
 | Install | Folder | Asks for |
 | ------- | ------ | -------- |
@@ -215,6 +218,8 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 - `NO_COLOR=1` or `TERM=dumb` gives plain numbered prompts.
 
 ```bash
+./install.sh update
+./install.sh remove --worker
 ./install.sh --manager --docker --yes
 SCRAPER_ADMIN_PASSWORD='a-strong-password' ./install.sh --manager --native --yes --https
 curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh \
@@ -223,8 +228,12 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 
 | Option | Answers |
 | ------ | ------- |
-| `--manager`, `--worker` | what to install |
-| `--docker`, `--native` | how to run it |
+| `install`, `update`, `remove` | what to do; `install` with `--manager`, `--worker`, or `--yes` |
+| `--manager`, `--worker` | what to install; for `update` and `remove`, which one |
+| `--docker`, `--native` | how to run it; for `update` and `remove`, which one |
+| `--all` | update, remove: every installation found |
+| `--no-backup` | update: skip the database backup |
+| `--delete-data` | remove: also delete the database and `.env` |
 | `-y`, `--yes` | no prompts; options not given take their defaults |
 | `--dir PATH` | install folder |
 | `--version TAG` | image version, Docker only; `latest` by default |
@@ -242,7 +251,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 | `--providers LIST` | worker: `PROVIDERS`, `firecrawl` by default |
 
 - Each option answers its question; the installer asks only the rest.
-- `--yes` needs `--manager` or `--worker`, and `--docker` or `--native`.
+- `--yes` with `install` needs `--manager` or `--worker`, and `--docker` or `--native`.
   - A worker needs `--server` and a worker API key.
   - It skips the admin account unless an admin password is given.
 - Options show in the process list; pass secrets as env vars instead:
@@ -395,15 +404,47 @@ docker compose up -d
 
 ## Update and Uninstall
 
-| Install | Update | Remove |
-| ------- | ------ | ------ |
-| Server, Docker | `docker compose pull server && docker compose up -d --wait` | `docker compose down` |
-| Server, Native | re-run `./install.sh --manager --native`; it offers `git pull` | `sudo systemctl disable --now scraper_manager` |
-| Worker, Docker | `docker compose pull && docker compose up -d` | `docker compose down` |
-| Worker, Native | `worker-shell update` | `worker-shell uninstall` |
+```bash
+curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash -s -- update
+curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh | bash -s -- remove
+```
 
-- Server data lives in `data/postgres` in the server folder; `docker compose down` keeps it.
-- `worker-shell uninstall` keeps `.env`.
+- From a clone: `./install.sh update`, `./install.sh remove`.
+- The installer finds what runs on the machine: manager or worker, Docker or Native, in any folder.
+  - 1 found: it takes that one.
+  - Several found: it asks which one, or all of them.
+  - Not found, such as a Docker install with deleted containers: pass `--dir PATH`.
+
+**Update**
+
+- Keeps settings and data.
+- Manager: backs up the database to `backups/` in the install folder first, then migrates it.
+- Docker: pulls the image; a pinned version asks for the new one, or takes `--version TAG`.
+  - It asks before it replaces a changed `docker-compose.yml`; `--yes` keeps your file.
+- Native: pulls the code and installs the packages; an install from a tag needs `--ref`, such as `--ref main`.
+- Update the manager and the workers together; a manager can refuse workers with another protocol version.
+- For scripts: `./install.sh update --all --yes`.
+
+**Remove**
+
+- Asks first; a worker also stops its provider containers.
+- Keeps `.env` and the database by default; installing again in the same folder uses them.
+- Asks separately before it deletes data; type `delete` to confirm.
+- Never deletes `backups/`.
+- For scripts: `./install.sh remove --all --yes`; add `--delete-data` to delete data too.
+
+**Restore a backup**
+
+- Run these in the install folder; they replace the current database.
+- Native: use `sudo systemctl stop scraper_manager` and `sudo systemctl start scraper_manager` for the first and last lines.
+
+```bash
+docker compose stop server
+docker compose exec -T postgres dropdb -U scraper_manager scraper_manager
+docker compose exec -T postgres createdb -U scraper_manager scraper_manager
+gunzip -c backups/FILE.sql.gz | docker compose exec -T postgres psql -q -U scraper_manager -d scraper_manager
+docker compose start server
+```
 
 ## Project Layout
 
@@ -413,7 +454,7 @@ docker compose up -d
 | [`worker_shell/`](./worker_shell) | The worker: websocket client, job queue, provider containers |
 | [`docs/`](./docs) | Websocket protocol, architecture diagram, brand assets |
 | [`website/`](./website) | Landing page and docs site, published to GitHub Pages |
-| [`install.sh`](./install.sh) | Installer for the server or a worker |
+| [`install.sh`](./install.sh) | Installs, updates, and removes the server or a worker |
 | [`architecture.md`](./architecture.md) | System design and the internals of each part |
 
 ## Contributing

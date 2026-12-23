@@ -96,11 +96,15 @@ System view across all parts, plus the internals of each part.
 - `website/` holds the landing page and docs site: static HTML, CSS, and JS, no build step.
   - `.github/workflows/website.yml` publishes it to GitHub Pages.
   - It is not a uv project; it has only `README.md` beside its pages.
-- `install.sh` installs the manager or a worker on 1 machine, with Docker or Native (systemd):
+- `install.sh` installs, updates, or removes the manager or a worker on 1 machine, with Docker or Native (systemd):
   - Docker: the part's `docker-compose.example.yml` with the published image; asks only the required `.env` keys
   - Native: git sparse checkout of the part into `/opt/scraper-router`, then a systemd service it writes itself
   - interactive by default; options answer prompts, and `--yes` asks nothing
   - it uses no `deployment/` script and no `worker_shell/install.sh`
+  - `update` and `remove` detect installs: Docker by the container's compose folder, Native by the systemd unit's `WorkingDirectory`
+    - Docker with no container: `--dir`, then the default folder, when its `docker-compose.yml` uses the published image
+  - `update` dumps the manager database to `backups/` first; a Native worker updates through `worker-shell update`
+  - `remove` keeps `.env` and data unless told to delete them; it renames `docker-compose.yml` to `.bak`, so detection skips the folder
 - `.github/workflows/` holds CI; GitHub reads workflows only from the repo root.
 - Each part is a standalone uv project in its own folder.
 - `scraper_manager/` keeps its own `CLAUDE.md` and `architecture.md` for its internals; worker_shell internals live in this file.
