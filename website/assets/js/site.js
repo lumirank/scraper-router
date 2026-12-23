@@ -224,20 +224,25 @@
         links.push([h, link]);
       });
 
-      var sideLinks = document.querySelectorAll('.sidebar a[href*="#"]');
+      var sideLinks = Array.from(document.querySelectorAll(".sidebar a[data-section]"));
       var spy = function () {
         var current = null;
+        // The last section passed that has a sidebar link; else the page's first link
+        var side = sideLinks[0];
         for (var i = 0; i < links.length; i++) {
-          if (links[i][0].getBoundingClientRect().top < 120) current = links[i];
+          if (links[i][0].getBoundingClientRect().top >= 120) continue;
+          current = links[i];
+          var id = current[0].id;
+          side =
+            sideLinks.find(function (a) {
+              return a.getAttribute("data-section") === id;
+            }) || side;
         }
         links.forEach(function (pair) {
           pair[1].classList.toggle("is-active", pair === current);
         });
-        if (!current) return;
-        var id = current[0].id;
         sideLinks.forEach(function (a) {
-          var hash = a.getAttribute("href").split("#")[1];
-          a.classList.toggle("is-active", hash === id);
+          a.classList.toggle("is-active", a === side);
         });
       };
       window.addEventListener("scroll", spy, { passive: true });

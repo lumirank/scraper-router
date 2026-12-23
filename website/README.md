@@ -11,6 +11,7 @@ website/
   docs/installation.html  installer, workers, settings, update
   docs/api.html           API reference: every client route, field, reply, error
   assets/css/site.css     tokens, layout, components; light and dark themes
+  assets/js/sidebar.js    docs side nav: the links of every docs page, foldable groups
   assets/js/site.js       theme, code tabs, copy, highlight, table of contents
   assets/logo.svg         logo and favicon
 ```
@@ -31,7 +32,11 @@ python3 -m http.server 8765
 
 ## Edit
 
-- Pages share the header and sidebar markup; change it in every page.
+- Pages share the header markup; change it in every page.
+- The docs side nav comes from `assets/js/sidebar.js`; change a link there once.
+  - `<aside class="sidebar" data-page="...">` names the open page.
+  - A group with `fold` can close; the browser keeps the reader's choice across pages.
+  - The group of the section in the address always opens; without one, the page's first group.
 - Links are relative, so the site works under `/scraper-router/`.
 - Code blocks: `<pre data-lang="bash|json|python|js">` gets highlighting and a copy button.
 - Language tabs: `.code[data-group]` blocks with the same group switch together.

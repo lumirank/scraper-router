@@ -1195,15 +1195,50 @@ a.card:hover {
   padding: 1px 5px;
 }
 
-.sidebar__sub {
-  margin: 2px 0 6px 10px;
-  padding-left: 8px;
-  border-left: 1px solid var(--border);
+summary.sidebar__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  list-style: none;
 }
 
-.sidebar__sub a {
-  font-size: 13.5px;
-  padding: 4px 10px;
+summary.sidebar__title::-webkit-details-marker {
+  display: none;
+}
+
+summary.sidebar__title:hover {
+  background: var(--bg-mute);
+}
+
+summary.sidebar__title::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 3px;
+  border-right: 1.5px solid var(--text-3);
+  border-bottom: 1.5px solid var(--text-3);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+details[open] > summary.sidebar__title::after {
+  transform: rotate(45deg);
+}
+
+details.sidebar__group {
+  margin-bottom: 10px;
+}
+
+details.sidebar__group[open] {
+  margin-bottom: 20px;
+}
+
+/* A closed group that holds the current section */
+details:not([open]):has(a.is-active) > summary.sidebar__title {
+  color: var(--accent-text);
 }
 
 .content {
