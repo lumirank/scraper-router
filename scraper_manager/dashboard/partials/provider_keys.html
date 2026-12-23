@@ -1,59 +1,73 @@
-<!-- Firecrawl keys page: add form, pool list, credit check, and key details -->
-<template x-if="$store.app.page === 'firecrawl'">
-  <section class="page" x-data="firecrawlKeysPage">
+<!-- Provider keys page: add form, pool list, credit check, and key details -->
+<template x-if="$store.app.page === 'provider-keys'">
+  <section class="page" x-data="providerKeysPage">
     <header class="page-head">
       <div class="page-title">
-        <h1>Firecrawl keys</h1>
+        <h1>Provider keys</h1>
         <div class="page-actions">
           <button type="button" class="btn" :disabled="loading" x-on:click="refresh()">Refresh</button>
         </div>
       </div>
-      <p class="page-about">The Firecrawl API key pool. Calls go here when no worker can take them.</p>
+      <p class="page-about">API keys of the cloud providers. A call to a provider takes the next free key of its pool.</p>
     </header>
 
     <form class="card card-pad" x-on:submit.prevent="create()">
       <div class="section-head">
-        <h2>Add Firecrawl key</h2>
-        <p>Keys from FIRECRAWL_API_KEYS in .env join the pool on their own.</p>
+        <h2>Add key</h2>
+        <p>Pick the provider the key belongs to. The key joins its pool at once.</p>
       </div>
       <div class="form-row">
+        <label class="field">Provider
+          <select class="input" x-model="newKey.provider" required>
+            <template x-for="item in providers" :key="item.provider">
+              <option :value="item.provider" :selected="item.provider === newKey.provider" x-text="item.label"></option>
+            </template>
+          </select>
+        </label>
         <label class="field field-grow">Name
           <input class="input" x-model="newKey.name" maxlength="100" placeholder="e.g. backup" required />
         </label>
         <label class="field field-grow-2">API key
-          <input class="input mono" x-model="newKey.api_key" maxlength="200" placeholder="fc-..." autocomplete="off" required />
+          <input class="input mono" x-model="newKey.api_key" maxlength="200" :placeholder="keyExample()" autocomplete="off" required />
         </label>
-        <button type="submit" class="btn btn-primary" :disabled="!newKey.name.trim() || !newKey.api_key.trim()">Add key</button>
+        <button type="submit" class="btn btn-primary" :disabled="!newKey.provider || !newKey.name.trim() || !newKey.api_key.trim()">Add key</button>
       </div>
     </form>
 
     <section class="card card-table">
       <div class="card-head">
-        <h2>Key pool <span class="head-note" x-text="search.trim() ? matchText(keys.length) : poolReady + ' of ' + poolSize + ' ready'"></span></h2>
+        <h2>Keys <span class="head-note" x-text="filtered() ? matchText(keys.length) : poolReady + ' of ' + poolSize + ' ready'"></span></h2>
+        <select class="input" aria-label="Provider" x-model="provider" x-on:change="searchKeys(true)">
+          <option value="">All providers</option>
+          <template x-for="item in providers" :key="item.provider">
+            <option :value="item.provider" x-text="item.label"></option>
+          </template>
+        </select>
         <label class="search">
           <span x-icon.16="'search'"></span>
           <input type="search" class="input" placeholder="Search name or key" aria-label="Search name or key" maxlength="200" x-model="search" x-on:input="searchKeys()" x-on:keydown.enter.prevent="searchKeys(true)" />
         </label>
-        <span class="muted" x-show="creditsAt" x-text="'Credits checked ' + $fmt.when(creditsAt)"></span>
+        <span class="muted" x-show="creditsAt" x-text="'Checked ' + $fmt.when(creditsAt)"></span>
         <button type="button" class="btn" :disabled="checking || poolSize === 0" x-on:click="checkCredits()" x-text="checking ? 'Checking...' : 'Check credits'"></button>
       </div>
       <div class="empty" x-show="!ready"><p class="muted">Loading...</p></div>
       <div class="empty" x-show="ready && keys.length === 0">
-        <span class="empty-icon" x-icon.22="'firecrawl'"></span>
-        <p x-text="search.trim() ? 'No Firecrawl key matches.' : 'No Firecrawl keys yet. Add one here or list them in FIRECRAWL_API_KEYS.'"></p>
+        <span class="empty-icon" x-icon.22="'cloud'"></span>
+        <p x-text="filtered() ? 'No key matches.' : 'No keys yet. Pick a provider above and add one.'"></p>
       </div>
       <div class="table-scroll" x-show="keys.length > 0">
-        <table class="table w-1000">
+        <table class="table table-dense w-1100">
           <thead>
             <tr>
-              <th scope="col" class="c-10">Name</th><th scope="col" class="c-18">Key</th><th scope="col" class="c-8">Source</th><th scope="col" class="c-7">Enabled</th><th scope="col" class="c-9">State</th><th scope="col" class="c-12">Credits left</th>
-              <th scope="col" class="c-8">Resets</th><th scope="col" class="num c-5">Calls</th><th scope="col" class="num c-6">Failures</th><th scope="col" class="c-7">Succeeded</th><th scope="col" class="c-10">Last used</th>
+              <th scope="col" class="c-9">Name</th><th scope="col" class="c-13">Provider</th><th scope="col" class="c-13">Key</th><th scope="col" class="c-7">Enabled</th><th scope="col" class="c-12">State</th><th scope="col" class="c-11">Credits left</th>
+              <th scope="col" class="c-8">Resets</th><th scope="col" class="num c-5">Calls</th><th scope="col" class="num c-7">Failures</th><th scope="col" class="c-7">Succeeded</th><th scope="col" class="c-8">Last used</th>
             </tr>
           </thead>
           <template x-for="k in keys" :key="k.id">
             <tbody>
               <tr class="row-click" :class="rowClass(k)" x-clickable :aria-expanded="rowOpen === k.id" x-on:click="toggleRow(k.id)">
                 <td><span x-trunc="k.name"></span></td>
+                <td><span class="tag" x-badge="['provider', k.provider]"></span></td>
                 <td x-on:click.stop>
                   <div class="key-cell">
                     <code class="mono" :class="shown[k.id] && 'key-open'" x-trunc="shown[k.id] || '...' + k.key_hint"></code>
@@ -61,11 +75,10 @@
                     <button type="button" class="icon-btn" aria-label="Copy key" title="Copy key" x-on:click="copyKey(k.id)" x-icon.16="'copy'"></button>
                   </div>
                 </td>
-                <td><span class="tag" x-badge="['source', k.from_env ? 'env' : 'dashboard']"></span></td>
                 <td x-on:click.stop>
                   <input class="switch" type="checkbox" :aria-label="'Enable ' + k.name" :checked="k.enabled" x-on:change="setEnabled(k, $event.target)" />
                 </td>
-                <td><span class="pill" x-badge="state(k)"></span></td>
+                <td><span class="pill" x-badge="{ tone: state(k).tone, text: state(k).short || state(k).text }" :title="state(k).text"></span></td>
                 <td>
                   <div class="stack" :class="(creditsLow(k) || (k.credits_remaining === null && k.credits_error)) && 'danger-text'">
                     <span x-trunc="creditsText(k)"></span>
@@ -75,13 +88,13 @@
                 <td x-text="$fmt.day(k.billing_period_end)"></td>
                 <td class="num" x-text="$fmt.number(k.calls)"></td>
                 <td class="num" :class="k.failures && 'danger-text'" x-text="$fmt.number(k.failures)"></td>
-                <td x-text="$fmt.success($store.counts.of('firecrawl_keys', k.id))"></td>
+                <td x-text="$fmt.success($store.counts.of('provider_keys', k.id))"></td>
                 <td><span x-trunc="$fmt.when(k.last_used_at) || 'never'"></span></td>
               </tr>
               <template x-if="rowOpen === k.id">
                 <tr class="details-row">
                   <td colspan="11">
-                    <div data-partial="partials/firecrawl_key_details.html"></div>
+                    <div data-partial="partials/provider_key_details.html"></div>
                   </td>
                 </tr>
               </template>

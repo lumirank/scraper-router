@@ -7,7 +7,7 @@ from db.models import (
     CALL_ACTIVE_STATUSES,
     ApiKey,
     Call,
-    FirecrawlKey,
+    ProviderKey,
     Worker,
 )
 
@@ -168,9 +168,9 @@ def call_counts(session: Session, since: datetime | None = None) -> dict:
     pool_keys = [
         {"id": r["keys"][0], "name": r["keys"][1], **_counts(r)}
         for r in rows(
-            select(FirecrawlKey.id, FirecrawlKey.name, *counts)
-            .join(FirecrawlKey, FirecrawlKey.id == Call.firecrawl_key_id)
-            .group_by(FirecrawlKey.id, FirecrawlKey.name)
+            select(ProviderKey.id, ProviderKey.name, *counts)
+            .join(ProviderKey, ProviderKey.id == Call.provider_key_id)
+            .group_by(ProviderKey.id, ProviderKey.name)
         )
     ]
     stage = func.coalesce(Call.stage, Call.served_by, "none")
@@ -193,7 +193,7 @@ def call_counts(session: Session, since: datetime | None = None) -> dict:
     return {
         "clients": sorted(clients, key=lambda c: c["name"]),
         "servers": servers,
-        "firecrawl_keys": sorted(pool_keys, key=lambda k: k["name"]),
+        "provider_keys": sorted(pool_keys, key=lambda k: k["name"]),
     }
 
 

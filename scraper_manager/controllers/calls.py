@@ -62,12 +62,12 @@ def call_out(call, client: ApiKey, pool_key: str | None, worker: str | None) -> 
         provider=call.provider,
         client=client.name,
         client_key=client.key_prefix,
-        firecrawl_keys=[
+        provider_keys=[
             KeyAttemptOut(name=a["name"], key_hint=a["key_hint"], outcome=a["outcome"])
             for a in call.key_attempts
         ],
         url=call.url,
-        firecrawl_key=pool_key,
+        provider_key=pool_key,
         attempts=call.attempts,
         served_by=call.served_by,
         served_by_instance_id=call.served_by_instance_id,

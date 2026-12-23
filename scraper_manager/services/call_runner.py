@@ -14,7 +14,7 @@ from db import ApiKey
 from providers import PROVIDER_SPECS
 from providers.firecrawl import client as firecrawl_client
 from providers.firecrawl.client import SelfHostedError, post_self_hosted
-from providers.firecrawl.key_pool import KeyAttempt
+from providers.key_pool import KeyAttempt
 from schemas import DocModel
 from services import call_log, routing
 from services.firecrawl_runner import run_on_pool
@@ -257,7 +257,7 @@ def _run_provider(
             tries.keys,
             # The row names the key the call runs on, so per key counts see it
             on_take=lambda a: call_log.update(
-                db, call_id, firecrawl_key_id=a.key_id, attempts=len(tries.keys)
+                db, call_id, provider_key_id=a.key_id, attempts=len(tries.keys)
             ),
         )
         if isinstance(outcome, Failure):

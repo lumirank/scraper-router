@@ -6,7 +6,7 @@
       <p>Queued and running: now. Completed and failed: calls that started in the chosen range. Succeeded: completed out of total.</p>
     </div>
     <div class="grid-wide">
-      <template x-for="group in [{ title: 'By client', list: 'clients' }, { title: 'By server', list: 'servers' }, { title: 'By Firecrawl key', list: 'firecrawl_keys' }]" :key="group.list">
+      <template x-for="group in [{ title: 'By client', list: 'clients' }, { title: 'By server', list: 'servers' }, { title: 'By provider key', list: 'provider_keys' }]" :key="group.list">
         <div class="card card-table">
           <div class="card-head"><h3 x-text="group.title"></h3></div>
           <div class="empty" x-show="stats.counts[group.list].length === 0">

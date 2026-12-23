@@ -1,24 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 308 64" fill="none">
   <title>Scraper Router</title>
   <defs>
-    <linearGradient id="bg" x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse"><stop stop-color="#6d5cf6"/><stop offset="0.5" stop-color="#4f46e5"/><stop offset="1" stop-color="#0891b2"/></linearGradient>
-    <radialGradient id="hi" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(16 8) scale(46)"><stop stop-color="#fff" stop-opacity="0.26"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#1e1b4b" flood-opacity="0.35"/></filter>
-    
+    <linearGradient id="bg" x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse"><stop stop-color="#29276b"/><stop offset="1" stop-color="#0d1330"/></linearGradient>
   </defs>
   <rect width="64" height="64" rx="15" fill="url(#bg)"/>
-  <rect width="64" height="64" rx="15" fill="url(#hi)"/>
-  <rect x="0.6" y="0.6" width="62.8" height="62.8" rx="14.4" stroke="#fff" stroke-opacity="0.14" stroke-width="1.2"/>
-  <circle cx="32" cy="32" r="9.5" fill="#fff" fill-opacity="0.2"/>
-  <g filter="url(#sh)">
-    <g stroke-linecap="round" stroke-linejoin="round" stroke-width="5.4">
-      <path d="M29 32h-5a8 8 0 0 1 0-16h18" stroke="#fff"/>
-      <path d="M35 32h5a8 8 0 0 1 0 16H22" stroke="#fff"/>
-    </g>
-    <path d="M49 16l-8.5-6.8v13.6z" fill="#fff" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
-    <path d="M15 48l8.5-6.8v13.6z" fill="#fff" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
-    <circle cx="32" cy="32" r="6.2" fill="#fff"/>
-    <circle cx="32" cy="32" r="2.8" fill="#4f46e5"/>
-  </g>
+  <rect x="0.6" y="0.6" width="62.8" height="62.8" rx="14.4" stroke="#fff" stroke-opacity="0.16" stroke-width="1.2"/>
+  <path d="M31 11A20 20 0 0 0 11 31H31Z" fill="#818cf8"/>
+  <path d="M33 11H53A20 20 0 0 1 33 31Z" fill="#22d3ee"/>
+  <path d="M31 53H11A20 20 0 0 1 31 33Z" fill="#a78bfa"/>
+  <path d="M33 53A20 20 0 0 0 53 33H33Z" fill="#fff"/>
   <text x="80" y="43" font-family="ui-sans-serif, -apple-system, &quot;Segoe UI&quot;, Inter, Roboto, &quot;Helvetica Neue&quot;, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-0.5" fill="#ffffff">Scraper <tspan fill="#a5b4fc">Router</tspan></text>
 </svg>

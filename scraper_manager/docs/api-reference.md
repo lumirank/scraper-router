@@ -37,11 +37,12 @@ Authentication:
 | `GET` | `/admin/api-keys` | [List access keys](#list-access-keys) |
 | `GET` | `/admin/api-keys/{key_id}/key` | [Show an access key](#show-an-access-key) |
 | `PATCH` | `/admin/api-keys/{key_id}` | [Enable or disable an access key](#enable-or-disable-an-access-key) |
-| `POST` | `/admin/firecrawl-keys` | [Add a Firecrawl key](#add-a-firecrawl-key) |
-| `GET` | `/admin/firecrawl-keys` | [List Firecrawl keys](#list-firecrawl-keys) |
-| `POST` | `/admin/firecrawl-keys/check-credits` | [Check Firecrawl credits](#check-firecrawl-credits) |
-| `GET` | `/admin/firecrawl-keys/{key_id}/key` | [Show a Firecrawl key](#show-a-firecrawl-key) |
-| `PATCH` | `/admin/firecrawl-keys/{key_id}` | [Enable or disable a Firecrawl key](#enable-or-disable-a-firecrawl-key) |
+| `GET` | `/admin/key-providers` | [List key providers](#list-key-providers) |
+| `POST` | `/admin/provider-keys` | [Add a provider key](#add-a-provider-key) |
+| `GET` | `/admin/provider-keys` | [List provider keys](#list-provider-keys) |
+| `POST` | `/admin/provider-keys/check-credits` | [Check credits](#check-credits) |
+| `GET` | `/admin/provider-keys/{key_id}/key` | [Show a provider key](#show-a-provider-key) |
+| `PATCH` | `/admin/provider-keys/{key_id}` | [Enable or disable a provider key](#enable-or-disable-a-provider-key) |
 | `GET` | `/admin/calls` | [List calls](#list-calls) |
 | `GET` | `/admin/calls/{call_id}` | [Get a call](#get-a-call) |
 | `GET` | `/admin/stats` | [Get call stats](#get-call-stats) |
@@ -518,27 +519,44 @@ The full key, sent with `Cache-Control: no-store`.
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
-## Firecrawl keys
+## Provider keys
 
-The Firecrawl API key pool; `FIRECRAWL_API_KEYS` keys sync at server start.
+Keys of the cloud providers, 1 pool per provider.
 
-### Add a Firecrawl key
+### List key providers
 
-`POST /admin/firecrawl-keys`
+`GET /admin/key-providers`
 
-Adds a key to the pool outside `FIRECRAWL_API_KEYS`, then checks its credits; a failed check shows in `credits_error`.
+The cloud providers that take keys.
 
 **Auth:** `Session`
 
-**Request body:** [`FirecrawlKeyCreate`](#firecrawlkeycreate)
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | array of [KeyProviderOut](#keyproviderout) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+
+### Add a provider key
+
+`POST /admin/provider-keys`
+
+Adds a key to its provider's pool, then checks its credits; a failed check shows in `credits_error`.
+
+**Auth:** `Session`
+
+**Request body:** [`ProviderKeyCreate`](#providerkeycreate)
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `provider` | [Provider](#provider) | yes |  | The cloud provider the key belongs to; `GET /admin/key-providers` lists them. |
 | `name` | string | yes |  | Any name, 1 to 100 characters, to tell keys apart. |
-| `api_key` | string | yes |  | The Firecrawl API key. |
+| `api_key` | string | yes |  | The provider's API key. |
 
 ```json
 {
+  "provider": "firecrawl_cloud",
   "name": "backup",
   "api_key": "fc-..."
 }
@@ -548,16 +566,16 @@ Adds a key to the pool outside `FIRECRAWL_API_KEYS`, then checks its credits; a 
 
 | Status | Body | Description |
 |---|---|---|
-| `201` | [FirecrawlKeyOut](#firecrawlkeyout) | Created. |
+| `201` | [ProviderKeyOut](#providerkeyout) | Created. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 | `409` | [ApiError](#apierror) | The key is already in the pool. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
-### List Firecrawl keys
+### List provider keys
 
-`GET /admin/firecrawl-keys`
+`GET /admin/provider-keys`
 
-Pool keys with their stats and the last 4 characters of each key.
+Keys with their stats and the last 4 characters of each key; `provider` keeps the keys of 1 provider.
 
 **Auth:** `Session`
 
@@ -566,20 +584,21 @@ Pool keys with their stats and the last 4 characters of each key.
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `q` | string or null |  | Text in the name or the full key, any case. |
+| `provider` | [Provider](#provider) or null |  | Only keys of this cloud provider. |
 
 **Responses**
 
 | Status | Body | Description |
 |---|---|---|
-| `200` | array of [FirecrawlKeyOut](#firecrawlkeyout) | Success. |
+| `200` | array of [ProviderKeyOut](#providerkeyout) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
-### Check Firecrawl credits
+### Check credits
 
-`POST /admin/firecrawl-keys/check-credits`
+`POST /admin/provider-keys/check-credits`
 
-Asks Firecrawl for every pool key's credits now, then lists the keys. A failed check keeps the last numbers and sets `credits_error`.
+Asks each key's provider for its credits now, then lists the keys. A failed check keeps the last numbers and sets `credits_error`.
 
 **Auth:** `Session`
 
@@ -587,12 +606,12 @@ Asks Firecrawl for every pool key's credits now, then lists the keys. A failed c
 
 | Status | Body | Description |
 |---|---|---|
-| `200` | array of [FirecrawlKeyOut](#firecrawlkeyout) | Success. |
+| `200` | array of [ProviderKeyOut](#providerkeyout) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 
-### Show a Firecrawl key
+### Show a provider key
 
-`GET /admin/firecrawl-keys/{key_id}/key`
+`GET /admin/provider-keys/{key_id}/key`
 
 The full key, sent with `Cache-Control: no-store`.
 
@@ -613,9 +632,9 @@ The full key, sent with `Cache-Control: no-store`.
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
-### Enable or disable a Firecrawl key
+### Enable or disable a provider key
 
-`PATCH /admin/firecrawl-keys/{key_id}`
+`PATCH /admin/provider-keys/{key_id}`
 
 **Auth:** `Session`
 
@@ -625,11 +644,11 @@ The full key, sent with `Cache-Control: no-store`.
 |---|---|---|
 | `key_id` | string (uuid) | The key's id (`id` from the list or create reply). |
 
-**Request body:** [`FirecrawlKeyUpdate`](#firecrawlkeyupdate)
+**Request body:** [`ProviderKeyUpdate`](#providerkeyupdate)
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `enabled` | boolean | yes |  | False takes the key out of the pool; an env key comes back at the next start. |
+| `enabled` | boolean | yes |  | False takes the key out of the pool. |
 
 ```json
 {
@@ -641,7 +660,7 @@ The full key, sent with `Cache-Control: no-store`.
 
 | Status | Body | Description |
 |---|---|---|
-| `200` | [FirecrawlKeyOut](#firecrawlkeyout) | Success. |
+| `200` | [ProviderKeyOut](#providerkeyout) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
@@ -981,7 +1000,7 @@ Calls by status, per client key, per server, and per pool key.
 |---|---|---|---|---|
 | `clients` | array of [ClientCallCounts](#clientcallcounts) | yes |  | Client keys with calls, by name. |
 | `servers` | array of [ServerCallCounts](#servercallcounts) | yes |  | Workers by name, then self-hosted, the Firecrawl API, waiting, none. |
-| `firecrawl_keys` | array of [FirecrawlKeyCallCounts](#firecrawlkeycallcounts) | yes |  | Pool keys with calls, by name. |
+| `provider_keys` | array of [ProviderKeyCallCounts](#providerkeycallcounts) | yes |  | Pool keys with calls, by name. |
 
 ### CallDetail
 
@@ -996,9 +1015,9 @@ Calls by status, per client key, per server, and per pool key.
 | `provider` | [Provider](#provider) | yes |  | The provider that served it, or the last one tried; every value is in `Provider`. |
 | `client` | string | yes |  | Name of the client access key that sent it. |
 | `client_key` | string | yes |  | First 10 characters of that key. |
-| `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
+| `provider_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
 | `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
-| `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
+| `provider_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
 | `attempts` | integer | yes |  | Pool keys tried. |
 | `served_by` | [ServedBy](#servedby) or null | yes |  | Who replied; null when none replied. |
 | `served_by_instance_id` | string or null | yes |  | Worker name, self-hosted host name, or pool key id of who replied; null when none replied. |
@@ -1033,9 +1052,9 @@ Calls by status, per client key, per server, and per pool key.
 | `provider` | [Provider](#provider) | yes |  | The provider that served it, or the last one tried; every value is in `Provider`. |
 | `client` | string | yes |  | Name of the client access key that sent it. |
 | `client_key` | string | yes |  | First 10 characters of that key. |
-| `firecrawl_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
+| `provider_keys` | array of [KeyAttemptOut](#keyattemptout) | yes |  | Every pool key tried, in order. |
 | `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
-| `firecrawl_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
+| `provider_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
 | `attempts` | integer | yes |  | Pool keys tried. |
 | `served_by` | [ServedBy](#servedby) or null | yes |  | Who replied; null when none replied. |
 | `served_by_instance_id` | string or null | yes |  | Worker name, self-hosted host name, or pool key id of who replied; null when none replied. |
@@ -1257,61 +1276,6 @@ A failed scraper request.
 | `call_id` | integer or null | yes |  | The call log id; null for a bad client key, a refused request that never ran, a crawl poll or cancel, or a failed log write. |
 | `error` | [ErrorDetail](#errordetail) | yes |  |  |
 
-### FirecrawlKeyCallCounts
-
-Calls that ran on 1 pool key, by the last key each one took.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `queued` | integer | yes |  | Calls waiting for a free worker now. |
-| `running` | integer | yes |  | Calls running now. |
-| `completed` | integer | yes |  | Calls that ended below 400. |
-| `failed` | integer | yes |  | Calls that ended 400 or above, or that a restart cut off. |
-| `total` | integer | yes |  | The 4 counts summed. |
-| `id` | string (uuid) | yes |  | The pool key's id. |
-| `name` | string | yes |  | The pool key's name. |
-
-### FirecrawlKeyCreate
-
-A Firecrawl API key for the pool.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `name` | string | yes |  | Any name, 1 to 100 characters, to tell keys apart. |
-| `api_key` | string | yes |  | The Firecrawl API key. |
-
-### FirecrawlKeyOut
-
-A pool key with its stats, without the full key.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | string (uuid) | yes |  | The key's id. |
-| `name` | string | yes |  | The key's name; env keys show as `env ...<last 4>`. |
-| `key_hint` | string | yes |  | The last 4 characters of the key. |
-| `enabled` | boolean | yes |  | False when the pool skips the key. |
-| `from_env` | boolean | yes |  | True when `FIRECRAWL_API_KEYS` lists the key. |
-| `sleep_until` | string (date-time) or null | yes |  | Rate limited until this time; null when awake. |
-| `spent_until` | string (date-time) or null | yes |  | Out of credits until this time; the key gets 1 more try after it. |
-| `calls` | integer | yes |  | Scrapes the key was taken for. |
-| `failures` | integer | yes |  | Replies that counted against the key: 402, 429, 5xx, 401, 403, or no reply. |
-| `last_error` | string or null | yes |  | The latest failure's text. |
-| `last_used_at` | string (date-time) or null | yes |  | When the pool last took the key. |
-| `credits_remaining` | integer or null | yes |  | Credits left at the last good check; per Firecrawl team, not per key. Null before the first good check. |
-| `plan_credits` | integer or null | yes |  | Credits of the plan, without coupon or pay-as-you-go credits. |
-| `billing_period_end` | string (date-time) or null | yes |  | When the billing period ends and the plan credits reset. |
-| `credits_checked_at` | string (date-time) or null | yes |  | When the last credit check ran, good or failed. |
-| `credits_error` | string or null | yes |  | Why the last credit check failed; null when it worked. |
-| `created_at` | string (date-time) | yes |  | When the key was added. |
-
-### FirecrawlKeyUpdate
-
-A change to a pool key.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `enabled` | boolean | yes |  | False takes the key out of the pool; an env key comes back at the next start. |
-
 ### FullKey
 
 A full key.
@@ -1362,6 +1326,17 @@ How a pool key try ended.
 - `error`: no reply: a connect error or timeout.
 
 One of: `replied`, `out_of_credits`, `rate_limited`, `error`.
+
+### KeyProviderOut
+
+A cloud provider that takes keys.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `provider` | string | yes |  | The provider's name in requests. |
+| `label` | string | yes |  | The provider's name on the dashboard. |
+| `key_example` | string | yes |  | What its keys look like. |
+| `checks_credits` | boolean | yes |  | True when the server can read a key's credits. |
 
 ### LoginRequest
 
@@ -1504,6 +1479,62 @@ A scraper provider; the request's `providers` list names them.
 - `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits.
 
 One of: `firecrawl`, `crawl4ai`, `firecrawl_cloud`.
+
+### ProviderKeyCallCounts
+
+Calls that ran on 1 pool key, by the last key each one took.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `queued` | integer | yes |  | Calls waiting for a free worker now. |
+| `running` | integer | yes |  | Calls running now. |
+| `completed` | integer | yes |  | Calls that ended below 400. |
+| `failed` | integer | yes |  | Calls that ended 400 or above, or that a restart cut off. |
+| `total` | integer | yes |  | The 4 counts summed. |
+| `id` | string (uuid) | yes |  | The pool key's id. |
+| `name` | string | yes |  | The pool key's name. |
+
+### ProviderKeyCreate
+
+A cloud provider's API key for its pool.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `provider` | [Provider](#provider) | yes |  | The cloud provider the key belongs to; `GET /admin/key-providers` lists them. |
+| `name` | string | yes |  | Any name, 1 to 100 characters, to tell keys apart. |
+| `api_key` | string | yes |  | The provider's API key. |
+
+### ProviderKeyOut
+
+A pool key with its stats, without the full key.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string (uuid) | yes |  | The key's id. |
+| `name` | string | yes |  | The key's name. |
+| `provider` | string | yes |  | The cloud provider the key belongs to. |
+| `key_hint` | string | yes |  | The last 4 characters of the key. |
+| `enabled` | boolean | yes |  | False when the pool skips the key. |
+| `sleep_until` | string (date-time) or null | yes |  | Rate limited until this time; null when awake. |
+| `spent_until` | string (date-time) or null | yes |  | Out of credits until this time; the key gets 1 more try after it. |
+| `calls` | integer | yes |  | Scrapes the key was taken for. |
+| `failures` | integer | yes |  | Replies that counted against the key: 402, 429, 5xx, 401, 403, or no reply. |
+| `last_error` | string or null | yes |  | The latest failure's text. |
+| `last_used_at` | string (date-time) or null | yes |  | When the pool last took the key. |
+| `credits_remaining` | integer or null | yes |  | Credits left at the last good check; Firecrawl counts them per team, not per key. Null before the first good check, or when the provider has no check. |
+| `plan_credits` | integer or null | yes |  | Credits of the plan, without coupon or pay-as-you-go credits. |
+| `billing_period_end` | string (date-time) or null | yes |  | When the billing period ends and the plan credits reset. |
+| `credits_checked_at` | string (date-time) or null | yes |  | When the last credit check ran, good or failed. |
+| `credits_error` | string or null | yes |  | Why the last credit check failed; null when it worked. |
+| `created_at` | string (date-time) | yes |  | When the key was added. |
+
+### ProviderKeyUpdate
+
+A change to a pool key.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `enabled` | boolean | yes |  | False takes the key out of the pool. |
 
 ### ScrapeRequest
 

@@ -29,10 +29,10 @@ from core.enums import (
 
 # Longest username the dashboard accepts
 USERNAME_MAX_LENGTH = 64
-# Longest name of an API key or a Firecrawl key
+# Longest name of an API key or a provider key
 KEY_NAME_MAX_LENGTH = 100
-# Longest Firecrawl key the pool stores
-FIRECRAWL_KEY_MAX_LENGTH = 200
+# Longest provider key the pool stores
+PROVIDER_KEY_MAX_LENGTH = 200
 # Clients call the scraper API, workers run the providers
 API_KEY_KINDS = values(ApiKeyKind)
 # Scraper providers a call can run on
@@ -120,17 +120,22 @@ class ApiKey(Base):
         return self.key is not None
 
 
-class FirecrawlKey(Base):
-    """A Firecrawl API key in the pool; stored as is, since Firecrawl needs it."""
+class ProviderKey(Base):
+    """A cloud provider's API key in its pool; stored as is, since the provider needs it."""
 
-    __tablename__ = "firecrawl_keys"
+    __tablename__ = "provider_keys"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "api_key", name="uq_provider_keys_provider_api_key"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(KEY_NAME_MAX_LENGTH))
-    api_key: Mapped[str] = mapped_column(String(FIRECRAWL_KEY_MAX_LENGTH), unique=True)
+    # Cloud provider the key belongs to, such as firecrawl_cloud
+    provider: Mapped[str] = mapped_column(String(32))
+    api_key: Mapped[str] = mapped_column(String(PROVIDER_KEY_MAX_LENGTH))
     enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
-    # Listed in FIRECRAWL_API_KEYS; the startup sync enables or disables it
-    from_env: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Rate limited until this time; the pool skips the key before it
     sleep_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Out of credits until this time; the key gets 1 more try after it
@@ -139,7 +144,7 @@ class FirecrawlKey(Base):
     failures: Mapped[int] = mapped_column(default=0, server_default="0")
     last_error: Mapped[str | None] = mapped_column(Text)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # From Firecrawl's team credit usage; credits count per team, not per key
+    # From the provider's credit check; Firecrawl counts credits per team, not per key
     credits_remaining: Mapped[int | None]
     # Credits of the plan, without coupon or pay-as-you-go credits
     plan_credits: Mapped[int | None]
@@ -212,8 +217,8 @@ class Call(Base):
     # url from the request body, or the query of a search
     url: Mapped[str | None] = mapped_column(String(CALL_URL_MAX_LENGTH))
     # Last pool key the call ran with
-    firecrawl_key_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("firecrawl_keys.id", ondelete="SET NULL")
+    provider_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("provider_keys.id", ondelete="SET NULL")
     )
     # Pool keys tried, including ones rate limited or out of credits
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
@@ -275,8 +280,8 @@ class Crawl(Base):
     firecrawl_job_id: Mapped[str] = mapped_column(String(FIRECRAWL_JOB_ID_MAX_LENGTH))
     served_by: Mapped[str] = mapped_column(String(16))
     # Pool key that started it; the Firecrawl API answers polls only for that key
-    firecrawl_key_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("firecrawl_keys.id", ondelete="SET NULL")
+    provider_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("provider_keys.id", ondelete="SET NULL")
     )
     # Last status a poll saw
     status: Mapped[str] = mapped_column(String(16), server_default="scraping")

@@ -56,7 +56,6 @@ curl -fsSLo .env https://raw.githubusercontent.com/lumirank/scraper-router/main/
 - Edit `.env` before the first start:
   - `APP_DEBUG=false`
   - `AUTH_COOKIE_SECURE=true` behind HTTPS
-  - `FIRECRAWL_API_KEYS`
   - add `POSTGRES_PASSWORD`; the compose file builds `DB_URL` from it
 - Then start it and create the first dashboard user:
 

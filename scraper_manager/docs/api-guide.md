@@ -101,7 +101,7 @@ curl -s -X POST $BASE/scrape \
 ### firecrawl_cloud
 
 - The Firecrawl API at `FIRECRAWL_BASE_URL`, with a pool key.
-- Pool keys come from `FIRECRAWL_API_KEYS` or the dashboard, Firecrawl keys tab.
+- Admins add pool keys on the dashboard, Provider keys tab.
 - The pool picks the key used longest ago.
   - `402` (out of credits): the key rests 900s; the next key runs.
   - `429` (rate limited): the key sleeps for `Retry-After`; the next key runs.
@@ -274,7 +274,7 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | `firecrawl` | `worker` | The worker's name, its `WORKER_ID` |
 | `firecrawl` | `self_hosted` | The host name of `SELF_HOSTED_FIRECRAWL_URL` |
 | `crawl4ai` | `worker` | The worker's name, its `WORKER_ID` |
-| `firecrawl_cloud` | `firecrawl_api` | The pool key's id, as on the Firecrawl keys tab; null once that key is deleted |
+| `firecrawl_cloud` | `firecrawl_api` | The pool key's id, as on the Provider keys tab; null once that key is deleted |
 
 - No other pair occurs.
 - Failure: see [Errors](#errors).
@@ -655,7 +655,7 @@ The names in `providers`, and the reply's `provider`.
 
 ### KeyOutcome
 
-How 1 pool key try ended, in a call's `firecrawl_keys`.
+How 1 pool key try ended, in a call's `provider_keys`.
 
 | Value | Meaning |
 |---|---|
@@ -695,7 +695,7 @@ How 1 worker try ended, in a call's `worker_attempts`.
 {
   "success": false,
   "call_id": 42,
-  "error": {"code": "pool_out_of_credits", "message": "All 2 Firecrawl keys are out of credits"}
+  "error": {"code": "pool_out_of_credits", "message": "All 2 firecrawl_cloud keys are out of credits"}
 }
 ```
 
@@ -749,7 +749,7 @@ How 1 worker try ended, in a call's `worker_attempts`.
 | `200`, `201`, `204` | Success, created, signed out. |
 | `401` | Not signed in, or wrong username or password. |
 | `404` | No such key, call, worker, or queued job; or only a key's prefix is stored. |
-| `409` | The Firecrawl key is already in the pool. |
+| `409` | The provider key is already in the pool. |
 | `503` | `/health`: Postgres does not answer. |
 
 ## Admin routes
@@ -760,7 +760,7 @@ How 1 worker try ended, in a call's `worker_attempts`.
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /admin/me` |
 | Access keys | `POST`, `GET /admin/api-keys`; `GET /admin/api-keys/{key_id}/key`; `PATCH /admin/api-keys/{key_id}` |
-| Firecrawl keys | `POST`, `GET /admin/firecrawl-keys`; `POST /admin/firecrawl-keys/check-credits`; `GET .../{key_id}/key`; `PATCH .../{key_id}` |
+| Provider keys | `GET /admin/key-providers`; `POST`, `GET /admin/provider-keys`; `POST /admin/provider-keys/check-credits`; `GET .../{key_id}/key`; `PATCH .../{key_id}` |
 | Calls | `GET /admin/calls`, `GET /admin/calls/{call_id}`, `GET /admin/stats`, `GET /admin/call-counts` |
 | Workers | `GET /admin/workers`, `PATCH /admin/workers/{worker_id}`, `GET /admin/worker-jobs` |
 | Worker jobs | `POST /admin/worker-jobs/{id}/cancel`, `/send-to-worker`, `/send-to-cloud` |
@@ -781,7 +781,6 @@ Server `.env` keys that change API behavior:
 | `SELF_HOSTED_FIRECRAWL_URL` | empty | The self-hosted Firecrawl of provider `firecrawl`; empty: `firecrawl` runs on workers only. |
 | `SELF_HOSTED_FIRECRAWL_API_KEY` | empty | Bearer key the self-hosted Firecrawl expects. |
 | `SELF_HOSTED_UNSUPPORTED` | `json,screenshot,search` | Operations and formats provider `firecrawl` does not support. |
-| `FIRECRAWL_API_KEYS` | empty | Pool keys of `firecrawl_cloud`, comma separated; synced at server start. |
 | `FIRECRAWL_BASE_URL` | `https://api.firecrawl.dev/v2` | The Firecrawl API root of `firecrawl_cloud`. |
 | `PROXY_KEY_WAIT_SECONDS` | `30` | Wait for a rate limited pool key before `429`. |
 | `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS` | `315` | Wait for a provider when the body sets no `timeout_ms`. |
@@ -807,7 +806,7 @@ Server `.env` keys that change API behavior:
 | `api_key` | A client key, for the Scrape, Map, Search, and Crawl folders. |
 
 - Run Auth, Sign in first; admin requests use the cookie it sets.
-- List and create requests save `key_id`, `firecrawl_key_id`, `call_id`, and a crawl's `job_id`.
+- List and create requests save `key_id`, `provider_key_id`, `call_id`, and a crawl's `job_id`.
 - Requests that reach `firecrawl_cloud` spend Firecrawl credits.
 
 ## Python example

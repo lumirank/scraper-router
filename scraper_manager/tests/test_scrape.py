@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from providers.firecrawl import client as firecrawl_client
-from repos import create_api_key, create_firecrawl_key, create_user
+from repos import create_api_key, create_provider_key, create_user
 from tests.fake_firecrawl import page_reply
 from utils import hash_password, hash_token
 
@@ -39,7 +39,7 @@ def last_call(client, db_session) -> dict:
 def test_fields_mapped_to_firecrawl_and_reply_in_our_shape(
     client, db_session, fake_firecrawl
 ):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_firecrawl.replies["fc-a"] = page_reply(status_code=404)
 
     response = post(client)
@@ -87,7 +87,7 @@ def test_invalid_body_gets_422_without_a_scrape(client, fake_firecrawl, body):
     [{"Authorization": f"Bearer {CLIENT_KEY}"}, {"X-API-Key": CLIENT_KEY}],
 )
 def test_client_key_in_either_header(client, db_session, fake_firecrawl, headers):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_firecrawl.replies["fc-a"] = page_reply()
     assert post(client, headers).status_code == 200
 
@@ -102,7 +102,7 @@ def test_bad_client_key_gets_401(client, fake_firecrawl):
 def test_admin_session_calls_under_its_own_client_key(
     client, db_session, fake_firecrawl
 ):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_firecrawl.replies["fc-a"] = page_reply()
     create_user(db_session, "admin", hash_password("admin-pass"))
     client.post("/auth/login", json={"username": "admin", "password": "admin-pass"})
@@ -127,7 +127,7 @@ def test_402_and_429_move_to_next_key_and_are_logged(
     client, db_session, fake_firecrawl
 ):
     for name in "abc":
-        create_firecrawl_key(db_session, name, f"fc-{name}")
+        create_provider_key(db_session, "firecrawl_cloud", name, f"fc-{name}")
     fake_firecrawl.replies["fc-a"] = (402, {}, {"success": False})
     fake_firecrawl.replies["fc-b"] = (429, {"Retry-After": "20"}, {"success": False})
     fake_firecrawl.replies["fc-c"] = page_reply()
@@ -136,7 +136,7 @@ def test_402_and_429_move_to_next_key_and_are_logged(
 
     call = last_call(client, db_session)
     assert (call["client"], call["served_by"]) == ("pda", "firecrawl_api")
-    assert [(k["name"], k["outcome"]) for k in call["firecrawl_keys"]] == [
+    assert [(k["name"], k["outcome"]) for k in call["provider_keys"]] == [
         ("a", "out_of_credits"),
         ("b", "rate_limited"),
         ("c", "replied"),
@@ -154,7 +154,7 @@ def test_402_and_429_move_to_next_key_and_are_logged(
 def test_firecrawl_error_mapped_to_our_code(
     client, db_session, fake_firecrawl, firecrawl_status, status, code
 ):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     reply = {"success": False, "error": "Bad Request: invalid url"}
     fake_firecrawl.replies["fc-a"] = (firecrawl_status, {}, reply)
     response = post(client)
@@ -164,7 +164,7 @@ def test_firecrawl_error_mapped_to_our_code(
 
 
 def test_all_keys_spent_gets_402(client, db_session, fake_firecrawl):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_firecrawl.replies["fc-a"] = (402, {}, {"success": False})
     response = post(client)
     assert response.status_code == 402
@@ -175,7 +175,7 @@ def test_all_keys_rate_limited_gets_429(
     client, db_session, fake_firecrawl, monkeypatch
 ):
     monkeypatch.setattr(firecrawl_client, "PROXY_KEY_WAIT_SECONDS", 0.5)
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_firecrawl.replies["fc-a"] = (429, {"Retry-After": "40"}, {"success": False})
     response = post(client)
     assert response.status_code == 429
@@ -196,7 +196,7 @@ def test_all_keys_rate_limited_gets_429(
     ],
 )
 def test_firecrawl_cloud_screenshot(client, db_session, fake_firecrawl, options, sent):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     status, headers, reply = page_reply()
     reply["data"]["screenshot"] = "https://storage.example.com/shot.png"
     fake_firecrawl.replies["fc-a"] = (status, headers, reply)

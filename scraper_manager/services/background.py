@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.exc import SQLAlchemyError
 
 from db import SessionLocal
-from providers.firecrawl.key_pool import sync_firecrawl_keys_from_env
 from repos import (
     delete_expired_auth_sessions,
     delete_old_call_payloads,
@@ -32,11 +31,10 @@ CALL_LOST_ERROR = "Server restarted before the call ended"
 
 
 def startup_sync():
-    """Sync pool keys from env, set workers offline, fail calls a stop left open.
+    """Set workers offline, fail calls a stop left open.
 
     A database error only logs."""
     try:
-        sync_firecrawl_keys_from_env()
         with SessionLocal() as session:
             set_all_workers_offline(session)
             lost = fail_unfinished_calls(session, CALL_LOST_ERROR)

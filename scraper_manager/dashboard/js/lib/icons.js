@@ -1,12 +1,11 @@
 // SVG paths for x-icon, drawn on a 24 by 24 grid with a 2px stroke.
 
 export const ICONS = {
-  brand: 'M4 7h16M4 12h10M4 17h6M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   servers: 'M5 4h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 14h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2zM7 7h.01M7 17h.01',
   metrics: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   calls: 'M4 6h16M4 12h16M4 18h10',
   keys: 'M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM11 12l9-9M17 6l3 3',
-  firecrawl: 'M12 3c3 4 5 6 5 10a5 5 0 0 1-10 0c0-4 2-6 5-10z',
+  cloud: 'M7 19h10a4.5 4.5 0 0 0 .7-8.95A6 6 0 0 0 6.1 11.1 4 4 0 0 0 7 19z',
   docs: 'M6 3h9l4 4v14H6zM14 3v5h5',
   signout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',

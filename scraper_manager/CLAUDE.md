@@ -56,13 +56,13 @@ ruff check . && ruff format .
 3. Config is module-level `os.getenv` constants, each with a comment line above, in the module that reads it.
 4. `db/` and `utils/` re-export public names through `__init__.py` `__all__`; import from the package.
 5. ORM queries and SQL live in `db/`; other modules call its functions.
-6. All Firecrawl calls go through `utils/firecrawl_client.py`. Pool keys come from `utils/key_pool.call_with_key`, never a raw key from env.
+6. All Firecrawl calls go through `providers/firecrawl/client.py`. Pool keys come from `providers/key_pool.call_with_key`; keys live in the database only.
 7. Provider fields map in `utils/firecrawl_fields.py` and `utils/crawl4ai_fields.py`: our fields to the provider body, its reply to our shape; no page parsing.
 8. Scraper route errors use our shape: `{"success": false, "call_id", "error": {"code", "message"}}`; codes are provider-neutral, such as `provider_failed`.
 9. Primary keys are Python-assigned UUIDs (`default=uuid.uuid4`); call logs use a `BigInteger` identity id.
 10. DB columns, ORM attributes, and the server's own HTTP JSON fields are snake_case; proxied Firecrawl bodies stay as Firecrawl sends them.
 11. Passwords: bcrypt hashes only. Session tokens: SHA-256 hashes only.
-12. Access keys: stored in full plus a SHA-256 hash; requests look keys up by the hash. Firecrawl keys: stored in full.
+12. Access keys: stored in full plus a SHA-256 hash; requests look keys up by the hash. Provider keys: stored in full.
 13. Routes that return a full key need a login and send `Cache-Control: no-store`.
 14. Every route gets `tags`, documented error `responses`, and a docstring: a title line of at most 40 characters, then a description.
 15. Every API model inherits `DocModel` in `schemas.py`; each field gets a docstring under it.

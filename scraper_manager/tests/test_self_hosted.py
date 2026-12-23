@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from providers.firecrawl import client as firecrawl_client
-from repos import create_api_key, create_firecrawl_key, create_user
+from repos import create_api_key, create_provider_key, create_user
 from tests.fake_firecrawl import page_reply
 from utils import hash_password, hash_token
 
@@ -14,7 +14,7 @@ BODY = {"url": "https://example.com", "formats": ["markdown"]}
 @pytest.fixture
 def client(db_session):
     create_api_key(db_session, "pda", "client", hash_token(CLIENT_KEY), "sc_client")
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     with TestClient(app) as test_client:
         yield test_client
 
@@ -45,7 +45,7 @@ def test_self_hosted_serves_and_pool_is_unused(
     )
     assert fake_firecrawl.requests == []
     call = last_call(client, db_session)
-    assert (call["served_by"], call["firecrawl_keys"]) == ("self_hosted", [])
+    assert (call["served_by"], call["provider_keys"]) == ("self_hosted", [])
 
 
 @pytest.mark.parametrize(

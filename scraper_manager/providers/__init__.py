@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from core.enums import Operation, Provider
 from providers.crawl4ai.fields import unsupported_reason as crawl4ai_unsupported
+from providers.credits import CreditUsage
 from providers.firecrawl import client as firecrawl_client
 
 
@@ -27,6 +28,17 @@ def _crawl4ai_check(operation: Operation, fields: dict) -> str | None:
 
 
 @dataclass(frozen=True)
+class KeyPoolSpec:
+    """How the dashboard shows a cloud provider's keys, and how to check them."""
+
+    label: str
+    # What a key looks like, for the add form
+    key_example: str
+    # Credits of 1 key; raises CreditCheckError. None: the provider has no check
+    credit_usage: Callable[[str], CreditUsage] | None = None
+
+
+@dataclass(frozen=True)
 class ProviderSpec:
     """What 1 provider runs, and where."""
 
@@ -38,8 +50,8 @@ class ProviderSpec:
     worker_operations: frozenset[Operation]
     # True: tries the self-hosted Firecrawl URL after its workers
     self_hosted: bool = False
-    # True: runs on the Firecrawl API key pool
-    pool: bool = False
+    # Set: a cloud provider that runs on its own key pool
+    pool: "KeyPoolSpec | None" = None
 
 
 PROVIDER_SPECS = {
@@ -61,9 +73,16 @@ PROVIDER_SPECS = {
         frozenset(Operation),
         lambda operation, fields: None,
         frozenset(),
-        pool=True,
+        pool=KeyPoolSpec(
+            "Firecrawl Cloud", "fc-...", firecrawl_client.get_credit_usage
+        ),
     ),
 }
+
+
+def key_pools() -> dict[Provider, KeyPoolSpec]:
+    """The cloud providers that take keys, in registry order."""
+    return {name: spec.pool for name, spec in PROVIDER_SPECS.items() if spec.pool}
 
 
 def unsupported_reason(
@@ -76,4 +95,11 @@ def unsupported_reason(
     return spec.field_check(operation, fields)
 
 
-__all__ = ["PROVIDER_SPECS", "ProviderSpec", "request_formats", "unsupported_reason"]
+__all__ = [
+    "PROVIDER_SPECS",
+    "KeyPoolSpec",
+    "ProviderSpec",
+    "key_pools",
+    "request_formats",
+    "unsupported_reason",
+]

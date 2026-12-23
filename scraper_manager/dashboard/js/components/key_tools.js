@@ -1,4 +1,4 @@
-// Show, hide, copy, enable, and search keys; Access keys and Firecrawl keys use it.
+// Show, hide, copy, enable, and search keys; Access keys and Provider keys use it.
 // Spread into a page that has load(): { ...keyTools('/admin/api-keys/'), ... }.
 
 import { api } from '../api.js';

@@ -17,8 +17,8 @@ from providers.firecrawl.client import (
     error_text,
     post_with_pool,
 )
-from providers.firecrawl.key_pool import KeyAttempt, KeyPoolExhaustedError
-from repos import get_firecrawl_key, record_firecrawl_key_failure
+from providers.key_pool import KeyAttempt, KeyPoolExhaustedError
+from repos import get_provider_key, record_provider_key_failure
 from services.operations import ProviderOperation
 
 
@@ -48,7 +48,7 @@ def run_on_pool(
         return Failure(502, ErrorCode.PROVIDER_UNREACHABLE, str(e)), False
 
     if reply.status_code >= 500 or reply.status_code in (401, 403):
-        record_firecrawl_key_failure(
+        record_provider_key_failure(
             db,
             attempts[-1].key_id,
             f"HTTP {reply.status_code}: {error_text(reply.content)}",
@@ -76,8 +76,8 @@ def call_job(
             reply = call_self_hosted(method, path, params)
         else:
             pool_key = (
-                get_firecrawl_key(db, job.firecrawl_key_id)
-                if job.firecrawl_key_id
+                get_provider_key(db, job.provider_key_id)
+                if job.provider_key_id
                 else None
             )
             if pool_key is None:

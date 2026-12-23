@@ -6,8 +6,10 @@ from datetime import datetime
 
 import requests
 
+from core.enums import Provider
+from providers.credits import CreditCheckError, CreditUsage
 from providers.firecrawl.fields import firecrawl_format_key
-from providers.firecrawl.key_pool import (
+from providers.key_pool import (
     KeyAttempt,
     KeyRateLimitError,
     KeySpentError,
@@ -50,19 +52,6 @@ FIRECRAWL_DEFAULT_TIMEOUT_SECONDS = float(
 
 # HTTP timeout of a credit check; it runs no scrape
 CREDIT_CHECK_TIMEOUT_SECONDS = 15
-
-
-@dataclass(frozen=True)
-class CreditUsage:
-    """Firecrawl's team credit usage, for 1 key."""
-
-    remaining: int
-    plan: int | None
-    period_end: datetime | None
-
-
-class CreditCheckError(Exception):
-    """Firecrawl gave no usable credit usage for the key."""
 
 
 @dataclass(frozen=True)
@@ -144,6 +133,7 @@ def post_with_pool(
 
     Raises KeyPoolExhaustedError when no key can run the call."""
     return call_with_key(
+        Provider.FIRECRAWL_CLOUD,
         lambda key: _send_with_pool_key(path, body, key),
         max_wait_seconds=PROXY_KEY_WAIT_SECONDS,
         attempts=attempts,

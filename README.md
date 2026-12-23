@@ -195,8 +195,8 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 
 | Install | Folder | Asks for |
 | ------- | ------ | -------- |
-| manager Docker | `/opt/scraper-manager` | image tag, `POSTGRES_PASSWORD`, `FIRECRAWL_API_KEYS`, HTTPS, port, admin user |
-| manager Native | `/opt/scraper-router` | `FIRECRAWL_API_KEYS`, HTTPS, port, `SERVER_HOST`, admin user |
+| manager Docker | `/opt/scraper-manager` | image tag, `POSTGRES_PASSWORD`, HTTPS, port, admin user |
+| manager Native | `/opt/scraper-router` | HTTPS, port, `SERVER_HOST`, admin user |
 | worker Docker | `/opt/worker-shell` | image tag, server address, worker API key, worker name, providers |
 | worker Native | `/opt/scraper-router` | server address, worker API key, worker name, providers |
 
@@ -215,7 +215,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 - `NO_COLOR=1` or `TERM=dumb` gives plain numbered prompts.
 
 ```bash
-./install.sh --manager --docker --yes --firecrawl-keys fc-key-1,fc-key-2
+./install.sh --manager --docker --yes
 SCRAPER_ADMIN_PASSWORD='a-strong-password' ./install.sh --manager --native --yes --https
 curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh \
   | SCRAPER_WORKER_API_KEY=sf_xxx bash -s -- --worker --docker --yes --server https://scraper.example.com
@@ -229,7 +229,6 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 | `--dir PATH` | install folder |
 | `--version TAG` | image version, Docker only; `latest` by default |
 | `--ref REF` | git branch or tag, `main` by default |
-| `--firecrawl-keys KEYS` | manager: Firecrawl API keys, comma separated |
 | `--https`, `--no-https` | manager: `AUTH_COOKIE_SECURE` |
 | `--port PORT` | manager: `SERVER_PORT` |
 | `--host ADDRESS` | manager, native only: `SERVER_HOST` |
@@ -269,7 +268,7 @@ Server:
 mkdir scraper-manager && cd scraper-manager
 curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/lumirank/scraper-router/main/scraper_manager/docker-compose.example.yml
 curl -fsSLo .env https://raw.githubusercontent.com/lumirank/scraper-router/main/scraper_manager/.env.example
-# Edit .env: APP_DEBUG=false, FIRECRAWL_API_KEYS, POSTGRES_PASSWORD, AUTH_COOKIE_SECURE=true behind HTTPS
+# Edit .env: APP_DEBUG=false, POSTGRES_PASSWORD, AUTH_COOKIE_SECURE=true behind HTTPS
 docker compose up -d --wait
 docker compose exec server python main.py --create-user admin
 ```
@@ -303,7 +302,7 @@ docker compose up -d
 ### After Install
 
 1. Open the dashboard at the server URL, `http://127.0.0.1:8060` by default, and sign in.
-2. Firecrawl keys tab: check the pool keys and their credits.
+2. Provider keys tab: add a key for each cloud provider, such as `firecrawl_cloud`, and check its credits.
 3. Access keys tab: create a key of kind `client` for each app.
 4. Send a request with that key; the Calls tab shows it.
 
@@ -379,7 +378,6 @@ docker compose up -d
 | `AUTH_SESSION_TTL_HOURS` | `168` | Hours a dashboard login lasts |
 | `AUTH_COOKIE_SECURE` | `false` | `true` behind HTTPS |
 | `DEFAULT_PROVIDERS` | `firecrawl,crawl4ai,firecrawl_cloud` | Provider list of a request without `providers` |
-| `FIRECRAWL_API_KEYS` | empty | Pool keys of `firecrawl_cloud`, comma separated |
 | `FIRECRAWL_BASE_URL` | `https://api.firecrawl.dev/v2` | Firecrawl API root |
 | `SELF_HOSTED_FIRECRAWL_URL` | empty | Self-hosted Firecrawl of provider `firecrawl`, after its workers |
 | `SELF_HOSTED_FIRECRAWL_API_KEY` | empty | Its bearer key, when its auth is on |
@@ -411,7 +409,7 @@ docker compose up -d
 
 | Path | What it is |
 | ---- | ---------- |
-| [`scraper_manager/`](./scraper_manager) | The server: job API, routing, Firecrawl key pool, worker websocket, Postgres, dashboard |
+| [`scraper_manager/`](./scraper_manager) | The server: job API, routing, provider key pools, worker websocket, Postgres, dashboard |
 | [`worker_shell/`](./worker_shell) | The worker: websocket client, job queue, provider containers |
 | [`docs/`](./docs) | Websocket protocol, architecture diagram, brand assets |
 | [`website/`](./website) | Landing page and docs site, published to GitHub Pages |

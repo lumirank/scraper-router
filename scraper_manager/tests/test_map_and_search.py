@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from repos import create_api_key, create_firecrawl_key
+from repos import create_api_key, create_provider_key
 from utils import hash_token
 
 CLIENT_KEY = "sc_client_test_key"
@@ -12,7 +12,7 @@ HEADERS = {"Authorization": f"Bearer {CLIENT_KEY}"}
 @pytest.fixture
 def client(db_session):
     create_api_key(db_session, "pda", "client", hash_token(CLIENT_KEY), "sc_client")
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     with TestClient(app) as test_client:
         yield test_client
 

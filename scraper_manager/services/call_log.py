@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from providers.firecrawl.key_pool import KeyAttempt
+from providers.key_pool import KeyAttempt
 from repos import finish_call, start_call, update_call
 from utils.logger import get_logger
 
@@ -66,7 +66,7 @@ def finish(
         finish_call(
             db,
             call_id,
-            firecrawl_key_id=pool_key_id,
+            provider_key_id=pool_key_id,
             key_attempts=[
                 {
                     "key_id": str(a.key_id),

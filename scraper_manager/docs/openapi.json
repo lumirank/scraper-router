@@ -424,19 +424,60 @@
         ]
       }
     },
-    "/admin/firecrawl-keys": {
+    "/admin/key-providers": {
+      "get": {
+        "tags": [
+          "Provider keys"
+        ],
+        "summary": "List key providers.",
+        "operationId": "admin_list_key_providers_admin_key_providers_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KeyProviderOut"
+                  },
+                  "title": "Response Admin List Key Providers Admin Key Providers Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "The cloud providers that take keys.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/provider-keys": {
       "post": {
         "tags": [
-          "Firecrawl keys"
+          "Provider keys"
         ],
-        "summary": "Add a Firecrawl key.",
-        "operationId": "admin_create_firecrawl_key_admin_firecrawl_keys_post",
+        "summary": "Add a provider key.",
+        "operationId": "admin_create_provider_key_admin_provider_keys_post",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FirecrawlKeyCreate"
+                "$ref": "#/components/schemas/ProviderKeyCreate"
               }
             }
           }
@@ -447,7 +488,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FirecrawlKeyOut"
+                  "$ref": "#/components/schemas/ProviderKeyOut"
                 }
               }
             }
@@ -483,7 +524,7 @@
             }
           }
         },
-        "description": "Adds a key to the pool outside `FIRECRAWL_API_KEYS`, then checks its\ncredits; a failed check shows in `credits_error`.",
+        "description": "Adds a key to its provider's pool, then checks its credits; a failed check\nshows in `credits_error`.",
         "security": [
           {
             "Session": []
@@ -492,10 +533,10 @@
       },
       "get": {
         "tags": [
-          "Firecrawl keys"
+          "Provider keys"
         ],
-        "summary": "List Firecrawl keys.",
-        "operationId": "admin_list_firecrawl_keys_admin_firecrawl_keys_get",
+        "summary": "List provider keys.",
+        "operationId": "admin_list_provider_keys_admin_provider_keys_get",
         "parameters": [
           {
             "name": "q",
@@ -515,6 +556,24 @@
               "title": "Q"
             },
             "description": "Text in the name or the full key, any case."
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Provider"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only keys of this cloud provider.",
+              "title": "Provider"
+            },
+            "description": "Only keys of this cloud provider."
           }
         ],
         "responses": {
@@ -525,9 +584,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/FirecrawlKeyOut"
+                    "$ref": "#/components/schemas/ProviderKeyOut"
                   },
-                  "title": "Response Admin List Firecrawl Keys Admin Firecrawl Keys Get"
+                  "title": "Response Admin List Provider Keys Admin Provider Keys Get"
                 }
               }
             }
@@ -553,7 +612,7 @@
             }
           }
         },
-        "description": "Pool keys with their stats and the last 4 characters of each key.",
+        "description": "Keys with their stats and the last 4 characters of each key; `provider`\nkeeps the keys of 1 provider.",
         "security": [
           {
             "Session": []
@@ -561,13 +620,13 @@
         ]
       }
     },
-    "/admin/firecrawl-keys/check-credits": {
+    "/admin/provider-keys/check-credits": {
       "post": {
         "tags": [
-          "Firecrawl keys"
+          "Provider keys"
         ],
-        "summary": "Check Firecrawl credits.",
-        "operationId": "admin_check_firecrawl_credits_admin_firecrawl_keys_check_credits_post",
+        "summary": "Check credits.",
+        "operationId": "admin_check_firecrawl_credits_admin_provider_keys_check_credits_post",
         "responses": {
           "200": {
             "description": "Success.",
@@ -576,9 +635,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/FirecrawlKeyOut"
+                    "$ref": "#/components/schemas/ProviderKeyOut"
                   },
-                  "title": "Response Admin Check Firecrawl Credits Admin Firecrawl Keys Check Credits Post"
+                  "title": "Response Admin Check Firecrawl Credits Admin Provider Keys Check Credits Post"
                 }
               }
             }
@@ -594,7 +653,7 @@
             }
           }
         },
-        "description": "Asks Firecrawl for every pool key's credits now, then lists the keys. A\nfailed check keeps the last numbers and sets `credits_error`.",
+        "description": "Asks each key's provider for its credits now, then lists the keys. A\nfailed check keeps the last numbers and sets `credits_error`.",
         "security": [
           {
             "Session": []
@@ -602,13 +661,13 @@
         ]
       }
     },
-    "/admin/firecrawl-keys/{key_id}/key": {
+    "/admin/provider-keys/{key_id}/key": {
       "get": {
         "tags": [
-          "Firecrawl keys"
+          "Provider keys"
         ],
-        "summary": "Show a Firecrawl key.",
-        "operationId": "admin_show_firecrawl_key_admin_firecrawl_keys__key_id__key_get",
+        "summary": "Show a provider key.",
+        "operationId": "admin_show_provider_key_admin_provider_keys__key_id__key_get",
         "parameters": [
           {
             "name": "key_id",
@@ -672,13 +731,13 @@
         ]
       }
     },
-    "/admin/firecrawl-keys/{key_id}": {
+    "/admin/provider-keys/{key_id}": {
       "patch": {
         "tags": [
-          "Firecrawl keys"
+          "Provider keys"
         ],
-        "summary": "Enable or disable a Firecrawl key.",
-        "operationId": "admin_update_firecrawl_key_admin_firecrawl_keys__key_id__patch",
+        "summary": "Enable or disable a provider key.",
+        "operationId": "admin_update_provider_key_admin_provider_keys__key_id__patch",
         "parameters": [
           {
             "name": "key_id",
@@ -697,7 +756,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FirecrawlKeyUpdate"
+                "$ref": "#/components/schemas/ProviderKeyUpdate"
               }
             }
           }
@@ -708,7 +767,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FirecrawlKeyOut"
+                  "$ref": "#/components/schemas/ProviderKeyOut"
                 }
               }
             }
@@ -2508,12 +2567,12 @@
             "title": "Servers",
             "description": "Workers by name, then self-hosted, the Firecrawl API, waiting, none."
           },
-          "firecrawl_keys": {
+          "provider_keys": {
             "items": {
-              "$ref": "#/components/schemas/FirecrawlKeyCallCounts"
+              "$ref": "#/components/schemas/ProviderKeyCallCounts"
             },
             "type": "array",
-            "title": "Firecrawl Keys",
+            "title": "Provider Keys",
             "description": "Pool keys with calls, by name."
           }
         },
@@ -2521,7 +2580,7 @@
         "required": [
           "clients",
           "servers",
-          "firecrawl_keys"
+          "provider_keys"
         ],
         "title": "CallCountsOut",
         "description": "Calls by status, per client key, per server, and per pool key."
@@ -2566,12 +2625,12 @@
             "title": "Client Key",
             "description": "First 10 characters of that key."
           },
-          "firecrawl_keys": {
+          "provider_keys": {
             "items": {
               "$ref": "#/components/schemas/KeyAttemptOut"
             },
             "type": "array",
-            "title": "Firecrawl Keys",
+            "title": "Provider Keys",
             "description": "Every pool key tried, in order."
           },
           "url": {
@@ -2586,7 +2645,7 @@
             "title": "Url",
             "description": "The `url` from the request body, or the `query` of a search."
           },
-          "firecrawl_key": {
+          "provider_key": {
             "anyOf": [
               {
                 "type": "string"
@@ -2595,7 +2654,7 @@
                 "type": "null"
               }
             ],
-            "title": "Firecrawl Key",
+            "title": "Provider Key",
             "description": "Name of the last pool key used; null when a worker or self-hosted served it."
           },
           "attempts": {
@@ -2787,9 +2846,9 @@
           "provider",
           "client",
           "client_key",
-          "firecrawl_keys",
+          "provider_keys",
           "url",
-          "firecrawl_key",
+          "provider_key",
           "attempts",
           "served_by",
           "served_by_instance_id",
@@ -2854,12 +2913,12 @@
             "title": "Client Key",
             "description": "First 10 characters of that key."
           },
-          "firecrawl_keys": {
+          "provider_keys": {
             "items": {
               "$ref": "#/components/schemas/KeyAttemptOut"
             },
             "type": "array",
-            "title": "Firecrawl Keys",
+            "title": "Provider Keys",
             "description": "Every pool key tried, in order."
           },
           "url": {
@@ -2874,7 +2933,7 @@
             "title": "Url",
             "description": "The `url` from the request body, or the `query` of a search."
           },
-          "firecrawl_key": {
+          "provider_key": {
             "anyOf": [
               {
                 "type": "string"
@@ -2883,7 +2942,7 @@
                 "type": "null"
               }
             ],
-            "title": "Firecrawl Key",
+            "title": "Provider Key",
             "description": "Name of the last pool key used; null when a worker or self-hosted served it."
           },
           "attempts": {
@@ -3058,9 +3117,9 @@
           "provider",
           "client",
           "client_key",
-          "firecrawl_keys",
+          "provider_keys",
           "url",
-          "firecrawl_key",
+          "provider_key",
           "attempts",
           "served_by",
           "served_by_instance_id",
@@ -3821,290 +3880,6 @@
         "title": "ErrorReply",
         "description": "A failed scraper request."
       },
-      "FirecrawlKeyCallCounts": {
-        "properties": {
-          "queued": {
-            "type": "integer",
-            "title": "Queued",
-            "description": "Calls waiting for a free worker now."
-          },
-          "running": {
-            "type": "integer",
-            "title": "Running",
-            "description": "Calls running now."
-          },
-          "completed": {
-            "type": "integer",
-            "title": "Completed",
-            "description": "Calls that ended below 400."
-          },
-          "failed": {
-            "type": "integer",
-            "title": "Failed",
-            "description": "Calls that ended 400 or above, or that a restart cut off."
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total",
-            "description": "The 4 counts summed."
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id",
-            "description": "The pool key's id."
-          },
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "The pool key's name."
-          }
-        },
-        "type": "object",
-        "required": [
-          "queued",
-          "running",
-          "completed",
-          "failed",
-          "total",
-          "id",
-          "name"
-        ],
-        "title": "FirecrawlKeyCallCounts",
-        "description": "Calls that ran on 1 pool key, by the last key each one took."
-      },
-      "FirecrawlKeyCreate": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "pattern": "^[^\\x00]*$",
-            "title": "Name",
-            "description": "Any name, 1 to 100 characters, to tell keys apart.",
-            "examples": [
-              "backup"
-            ]
-          },
-          "api_key": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "pattern": "^[^\\x00]*$",
-            "title": "Api Key",
-            "description": "The Firecrawl API key.",
-            "examples": [
-              "fc-..."
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "api_key"
-        ],
-        "title": "FirecrawlKeyCreate",
-        "description": "A Firecrawl API key for the pool."
-      },
-      "FirecrawlKeyOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id",
-            "description": "The key's id."
-          },
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "The key's name; env keys show as `env ...<last 4>`."
-          },
-          "key_hint": {
-            "type": "string",
-            "title": "Key Hint",
-            "description": "The last 4 characters of the key."
-          },
-          "enabled": {
-            "type": "boolean",
-            "title": "Enabled",
-            "description": "False when the pool skips the key."
-          },
-          "from_env": {
-            "type": "boolean",
-            "title": "From Env",
-            "description": "True when `FIRECRAWL_API_KEYS` lists the key."
-          },
-          "sleep_until": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sleep Until",
-            "description": "Rate limited until this time; null when awake."
-          },
-          "spent_until": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spent Until",
-            "description": "Out of credits until this time; the key gets 1 more try after it."
-          },
-          "calls": {
-            "type": "integer",
-            "title": "Calls",
-            "description": "Scrapes the key was taken for."
-          },
-          "failures": {
-            "type": "integer",
-            "title": "Failures",
-            "description": "Replies that counted against the key: 402, 429, 5xx, 401, 403, or no reply."
-          },
-          "last_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Error",
-            "description": "The latest failure's text."
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At",
-            "description": "When the pool last took the key."
-          },
-          "credits_remaining": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credits Remaining",
-            "description": "Credits left at the last good check; per Firecrawl team, not per key.\nNull before the first good check."
-          },
-          "plan_credits": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan Credits",
-            "description": "Credits of the plan, without coupon or pay-as-you-go credits."
-          },
-          "billing_period_end": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Billing Period End",
-            "description": "When the billing period ends and the plan credits reset."
-          },
-          "credits_checked_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credits Checked At",
-            "description": "When the last credit check ran, good or failed."
-          },
-          "credits_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credits Error",
-            "description": "Why the last credit check failed; null when it worked."
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At",
-            "description": "When the key was added."
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "key_hint",
-          "enabled",
-          "from_env",
-          "sleep_until",
-          "spent_until",
-          "calls",
-          "failures",
-          "last_error",
-          "last_used_at",
-          "credits_remaining",
-          "plan_credits",
-          "billing_period_end",
-          "credits_checked_at",
-          "credits_error",
-          "created_at"
-        ],
-        "title": "FirecrawlKeyOut",
-        "description": "A pool key with its stats, without the full key."
-      },
-      "FirecrawlKeyUpdate": {
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "title": "Enabled",
-            "description": "False takes the key out of the pool; an env key comes back at the next start.",
-            "examples": [
-              false
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "enabled"
-        ],
-        "title": "FirecrawlKeyUpdate",
-        "description": "A change to a pool key."
-      },
       "FullKey": {
         "properties": {
           "key": {
@@ -4264,6 +4039,39 @@
         ],
         "title": "KeyOutcome",
         "description": "How a pool key try ended.\n\n- `replied`: Firecrawl replied; the reply can still be an error.\n- `out_of_credits`: Firecrawl answered 402; the key rests and the next key runs.\n- `rate_limited`: Firecrawl answered 429; the key sleeps and the next key runs.\n- `error`: no reply: a connect error or timeout."
+      },
+      "KeyProviderOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "description": "The provider's name in requests."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The provider's name on the dashboard."
+          },
+          "key_example": {
+            "type": "string",
+            "title": "Key Example",
+            "description": "What its keys look like."
+          },
+          "checks_credits": {
+            "type": "boolean",
+            "title": "Checks Credits",
+            "description": "True when the server can read a key's credits."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "label",
+          "key_example",
+          "checks_credits"
+        ],
+        "title": "KeyProviderOut",
+        "description": "A cloud provider that takes keys."
       },
       "LoginRequest": {
         "properties": {
@@ -4843,6 +4651,298 @@
         ],
         "title": "Provider",
         "description": "A scraper provider; the request's `providers` list names them.\n\n- `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.\n- `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers that run Crawl4AI.\n- `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits."
+      },
+      "ProviderKeyCallCounts": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "description": "Calls waiting for a free worker now."
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running",
+            "description": "Calls running now."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Calls that ended below 400."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Calls that ended 400 or above, or that a restart cut off."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "The 4 counts summed."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The pool key's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The pool key's name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "total",
+          "id",
+          "name"
+        ],
+        "title": "ProviderKeyCallCounts",
+        "description": "Calls that ran on 1 pool key, by the last key each one took."
+      },
+      "ProviderKeyCreate": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/Provider",
+            "description": "The cloud provider the key belongs to; `GET /admin/key-providers` lists them.",
+            "examples": [
+              "firecrawl_cloud"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "description": "Any name, 1 to 100 characters, to tell keys apart.",
+            "examples": [
+              "backup"
+            ]
+          },
+          "api_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Api Key",
+            "description": "The provider's API key.",
+            "examples": [
+              "fc-..."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "name",
+          "api_key"
+        ],
+        "title": "ProviderKeyCreate",
+        "description": "A cloud provider's API key for its pool."
+      },
+      "ProviderKeyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The key's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The key's name."
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "description": "The cloud provider the key belongs to."
+          },
+          "key_hint": {
+            "type": "string",
+            "title": "Key Hint",
+            "description": "The last 4 characters of the key."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False when the pool skips the key."
+          },
+          "sleep_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Until",
+            "description": "Rate limited until this time; null when awake."
+          },
+          "spent_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Until",
+            "description": "Out of credits until this time; the key gets 1 more try after it."
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "Scrapes the key was taken for."
+          },
+          "failures": {
+            "type": "integer",
+            "title": "Failures",
+            "description": "Replies that counted against the key: 402, 429, 5xx, 401, 403, or no reply."
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error",
+            "description": "The latest failure's text."
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At",
+            "description": "When the pool last took the key."
+          },
+          "credits_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Remaining",
+            "description": "Credits left at the last good check; Firecrawl counts them per team, not per key.\nNull before the first good check, or when the provider has no check."
+          },
+          "plan_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Credits",
+            "description": "Credits of the plan, without coupon or pay-as-you-go credits."
+          },
+          "billing_period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Period End",
+            "description": "When the billing period ends and the plan credits reset."
+          },
+          "credits_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Checked At",
+            "description": "When the last credit check ran, good or failed."
+          },
+          "credits_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Error",
+            "description": "Why the last credit check failed; null when it worked."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the key was added."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "key_hint",
+          "enabled",
+          "sleep_until",
+          "spent_until",
+          "calls",
+          "failures",
+          "last_error",
+          "last_used_at",
+          "credits_remaining",
+          "plan_credits",
+          "billing_period_end",
+          "credits_checked_at",
+          "credits_error",
+          "created_at"
+        ],
+        "title": "ProviderKeyOut",
+        "description": "A pool key with its stats, without the full key."
+      },
+      "ProviderKeyUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False takes the key out of the pool.",
+            "examples": [
+              false
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "ProviderKeyUpdate",
+        "description": "A change to a pool key."
       },
       "ScrapeRequest": {
         "properties": {
@@ -6431,8 +6531,8 @@
       "description": "Keys clients and workers send; the server generates them."
     },
     {
-      "name": "Firecrawl keys",
-      "description": "The Firecrawl API key pool; `FIRECRAWL_API_KEYS` keys sync at server start."
+      "name": "Provider keys",
+      "description": "Keys of the cloud providers, 1 pool per provider."
     },
     {
       "name": "Calls",

@@ -61,11 +61,11 @@ class CallOut(DocModel):
     """Name of the client access key that sent it."""
     client_key: str
     """First 10 characters of that key."""
-    firecrawl_keys: list[KeyAttemptOut]
+    provider_keys: list[KeyAttemptOut]
     """Every pool key tried, in order."""
     url: str | None
     """The `url` from the request body, or the `query` of a search."""
-    firecrawl_key: str | None
+    provider_key: str | None
     """Name of the last pool key used; null when a worker or self-hosted served it."""
     attempts: int
     """Pool keys tried."""
@@ -229,7 +229,7 @@ class ServerCallCounts(StatusCounts):
     """The worker's name; null outside `worker`."""
 
 
-class FirecrawlKeyCallCounts(StatusCounts):
+class ProviderKeyCallCounts(StatusCounts):
     """Calls that ran on 1 pool key, by the last key each one took."""
 
     id: uuid.UUID
@@ -245,7 +245,7 @@ class CallCountsOut(DocModel):
     """Client keys with calls, by name."""
     servers: list[ServerCallCounts]
     """Workers by name, then self-hosted, the Firecrawl API, waiting, none."""
-    firecrawl_keys: list[FirecrawlKeyCallCounts]
+    provider_keys: list[ProviderKeyCallCounts]
     """Pool keys with calls, by name."""
 
 

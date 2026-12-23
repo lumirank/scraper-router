@@ -13,7 +13,7 @@ import { workers } from './lib/workers.js';
 import { accessKeysPage } from './pages/access_keys.js';
 import { callsPage } from './pages/calls.js';
 import { docsPage } from './pages/docs.js';
-import { firecrawlKeysPage } from './pages/firecrawl_keys.js';
+import { providerKeysPage } from './pages/provider_keys.js';
 import { metricsPage } from './pages/metrics.js';
 import { requestPage } from './pages/request.js';
 import { serverWindow } from './pages/server_window.js';
@@ -37,7 +37,7 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('metricsPage', metricsPage);
   Alpine.data('callsPage', callsPage);
   Alpine.data('accessKeysPage', accessKeysPage);
-  Alpine.data('firecrawlKeysPage', firecrawlKeysPage);
+  Alpine.data('providerKeysPage', providerKeysPage);
   Alpine.data('docsPage', docsPage);
   Alpine.data('requestPage', requestPage);
 

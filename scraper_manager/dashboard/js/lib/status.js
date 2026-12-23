@@ -20,7 +20,6 @@ const TONES = {
   workerTry: { ok: 'green', rejected: 'red', failed: 'red', timeout: 'red', disconnected: 'red' },
   keyTry: { replied: 'green', rate_limited: 'amber', out_of_credits: 'amber', error: 'red' },
   check: { ok: 'green', failed: 'red' },
-  source: { env: 'env', dashboard: 'neutral' },
   count: {
     queued: 'gray',
     running: 'blue',

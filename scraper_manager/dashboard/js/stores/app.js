@@ -21,7 +21,7 @@ export const NAV = [
     group: 'Manage',
     links: [
       { page: 'access', label: 'Access keys', icon: 'keys' },
-      { page: 'firecrawl', label: 'Firecrawl keys', icon: 'firecrawl' },
+      { page: 'provider-keys', label: 'Provider keys', icon: 'cloud' },
       { page: 'docs', label: 'Docs', icon: 'docs' },
     ],
   },

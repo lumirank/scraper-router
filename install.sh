@@ -15,7 +15,6 @@ OPT_PART=""
 OPT_MODE=""
 OPT_DIR=""
 OPT_VERSION=""
-OPT_FIRECRAWL_KEYS=""
 OPT_HTTPS=""
 OPT_PORT=""
 OPT_HOST=""
@@ -88,7 +87,6 @@ Common:
   --ref REF                Git branch or tag to install from (default: main)
 
 Manager:
-  --firecrawl-keys KEYS    Firecrawl API keys, separated by commas
   --https, --no-https      Serve the dashboard over HTTPS (default: no)
   --port PORT              Server port (default: 8060)
   --host ADDRESS           Listen address for native installs (default: 127.0.0.1)
@@ -109,7 +107,7 @@ Options are visible to other users in the process list. Pass secrets as env vars
   SCRAPER_DB_PASSWORD, SCRAPER_ADMIN_PASSWORD, SCRAPER_WORKER_API_KEY
 
 Examples:
-  ./install.sh --manager --docker --yes --firecrawl-keys fc-key-1,fc-key-2
+  ./install.sh --manager --docker --yes --port 8060
   SCRAPER_ADMIN_PASSWORD='a-strong-password' ./install.sh --manager --native --yes --https
   curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/install.sh \
     | SCRAPER_WORKER_API_KEY=sf_xxx bash -s -- --worker --docker --yes --server https://scraper.example.com
@@ -141,7 +139,7 @@ parse_args() {
         usage
         exit 0
         ;;
-      --dir | --version | --ref | --firecrawl-keys | --port | --host | --db-password | --admin-user | \
+      --dir | --version | --ref | --port | --host | --db-password | --admin-user | \
         --admin-password | --server | --api-key | --worker-name | --providers)
         if [ "$inline" -eq 0 ]; then
           i=$((i + 1))
@@ -153,7 +151,6 @@ parse_args() {
           --dir) OPT_DIR="$value" ;;
           --version) OPT_VERSION="$value" ;;
           --ref) REPO_REF="$value" ;;
-          --firecrawl-keys) OPT_FIRECRAWL_KEYS="$value" ;;
           --port) OPT_PORT="$value" ;;
           --host) OPT_HOST="$value" ;;
           --db-password) OPT_DB_PASSWORD="$value" ;;
@@ -631,13 +628,7 @@ create_dashboard_user() {
 
 # Manager settings both installs ask for.
 ask_manager_settings() {
-  local env_file="$1" keys cookie port
-  keys="$(env_get "$env_file" FIRECRAWL_API_KEYS)"
-  echo
-  tip "Separate keys with commas. Leave empty to add them later in the dashboard."
-  ask keys "Firecrawl API keys" "$keys" "$OPT_FIRECRAWL_KEYS" "" mask
-  env_set "$env_file" FIRECRAWL_API_KEYS "$keys"
-
+  local env_file="$1" cookie port
   cookie=n
   [ "$(env_get "$env_file" AUTH_COOKIE_SECURE)" = true ] && cookie=y
   echo
@@ -811,6 +802,7 @@ install_manager_docker() {
     "Dashboard|http://127.0.0.1:${port}/dashboard/" \
     "Folder|$dir" \
     "Settings|$dir/.env"
+  hint "Add cloud provider keys on the dashboard: Provider keys."
   hint "The server listens on 127.0.0.1. Put a reverse proxy such as Nginx or Caddy in front of it to serve a domain."
   commands \
     "View logs|cd $dir && docker compose logs -f server" \
@@ -911,6 +903,7 @@ EOF
     "Service|$MANAGER_SERVICE (starts on boot)" \
     "Folder|$part" \
     "Settings|$part/.env"
+  hint "Add cloud provider keys on the dashboard: Provider keys."
   commands \
     "View logs|journalctl -u $MANAGER_SERVICE -f" \
     "Apply .env changes|sudo systemctl restart $MANAGER_SERVICE" \

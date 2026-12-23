@@ -10,7 +10,7 @@ from db.models import (
     ApiKey,
     Call,
     CallPayload,
-    FirecrawlKey,
+    ProviderKey,
     Worker,
 )
 
@@ -74,7 +74,7 @@ def touch_calls(session: Session, call_ids: list[int]) -> int:
 def finish_call(
     session: Session,
     call_id: int,
-    firecrawl_key_id: uuid.UUID | None,
+    provider_key_id: uuid.UUID | None,
     key_attempts: list[dict],
     provider: str,
     served_by: str | None,
@@ -97,7 +97,7 @@ def finish_call(
         .values(
             status="completed" if status_code < 400 else "failed",
             queued_at=None,
-            firecrawl_key_id=firecrawl_key_id,
+            provider_key_id=provider_key_id,
             attempts=len(key_attempts),
             key_attempts=key_attempts,
             provider=provider,
@@ -169,7 +169,7 @@ def list_calls(
     queued and running, oldest first. served_by "none":
     ended calls nobody replied to. worker_name matches any worker that tried it."""
     client = aliased(ApiKey)
-    pool_key = aliased(FirecrawlKey)
+    pool_key = aliased(ProviderKey)
     is_active = Call.status.in_(CALL_ACTIVE_STATUSES)
     conditions = []
     if active:
@@ -200,7 +200,7 @@ def list_calls(
     query = (
         select(Call, client, pool_key.name, Worker.name)
         .join(client, client.id == Call.api_key_id)
-        .outerjoin(pool_key, pool_key.id == Call.firecrawl_key_id)
+        .outerjoin(pool_key, pool_key.id == Call.provider_key_id)
         .outerjoin(Worker, Worker.id == Call.worker_id)
         .where(*conditions)
     )
@@ -218,11 +218,11 @@ def get_call(
 ) -> tuple[Call, ApiKey, str | None, str | None, CallPayload | None] | None:
     """1 call with the client key, last pool key and worker names, and payload."""
     client = aliased(ApiKey)
-    pool_key = aliased(FirecrawlKey)
+    pool_key = aliased(ProviderKey)
     row = session.execute(
         select(Call, client, pool_key.name, Worker.name, CallPayload)
         .join(client, client.id == Call.api_key_id)
-        .outerjoin(pool_key, pool_key.id == Call.firecrawl_key_id)
+        .outerjoin(pool_key, pool_key.id == Call.provider_key_id)
         .outerjoin(Worker, Worker.id == Call.worker_id)
         .outerjoin(CallPayload, CallPayload.call_id == Call.id)
         .where(Call.id == call_id)

@@ -130,7 +130,7 @@ make server-create-user USERNAME=admin
   - Calls by server: each worker, self-hosted, and the Firecrawl API; click a row for its counts.
   - Each job shows its try number, start time, queue wait, and the workers that failed it.
 - Metrics tab: running calls, then counts and charts for the last 10m, 1h (default), 24h, or 7d.
-  - Calls by status: tables by client, server, and Firecrawl key, with Succeeded (completed out of total).
+  - Calls by status: tables by client, server, and provider key, with Succeeded (completed out of total).
   - Running calls refresh every 2.5s, stats every 10s.
   - Passed, failed, by worker, by Firecrawl API, retries, queue wait, duration.
   - Charts: passed and failed over time, calls by server, totals by server, worker tries.
@@ -144,12 +144,12 @@ make server-create-user USERNAME=admin
   - The eye button shows the full key, the crossed eye hides it; Copy copies it.
   - The switch enables or disables a key.
   - The search box finds keys by name or any part of the key.
-- Firecrawl keys tab: add a pool key, see its state, credits left, reset date, calls, failures, and last used.
+- Provider keys tab: pick a provider and add a key; filter by provider; see its state, credits left, reset date, calls, failures, and last used.
   - Credits refresh every 15 min (`FIRECRAWL_CREDITS_CHECK_SECONDS`); Check credits refreshes them now.
   - Credits left above the plan, from coupon or extra credits, show as "1,400 (plan 1,000)".
   - Click a key for its details: plan credits, used this period, calls by status, last error, and the credit check error.
   - Firecrawl counts credits per team, so keys of 1 team show the same numbers.
-  - The eye button shows the full Firecrawl key.
+  - The eye button shows the full key.
   - The search box finds keys by name or any part of the key.
 - Calls tab: client requests with provider, start time, queue wait, retries, failed workers, and last update.
   - 50 per page, last updated first; First, Previous, Next, and Last move between pages.
@@ -194,23 +194,20 @@ make server-create-user USERNAME=admin
 - In `/docs`, the Authorize button sets `X-API-Key` for client routes.
 - A signed in admin calls client routes with no key; calls log under the key `admin <username>`.
 
-## Firecrawl Keys
+## Provider Keys
 
-- `FIRECRAWL_API_KEYS` in `.env` holds the pool keys, separated by commas: `fc-key-1,fc-key-2`.
-  - The server syncs them at start: new keys are added, listed keys enabled.
-  - A key removed from the list gets disabled at the next start; its stats stay.
-  - Env keys show as `env ...<last 4>` with `from_env: true`.
+- Admins add keys on the dashboard, Provider keys tab; Postgres stores them.
+- Each cloud provider has its own pool; `firecrawl_cloud` is the only one today.
 - Keys rotate round robin: each call takes the enabled key used longest ago.
   - Out of credits (402): the key rests 900s, the call moves to the next key.
   - Rate limited (429): the key sleeps for `Retry-After`, the call moves to the next key.
-- `POST /admin/firecrawl-keys` with `{"name": "...", "api_key": "fc-..."}` adds a key outside the env list.
-  - A key already in the pool gets 409 with the name it has there.
-- `GET /admin/firecrawl-keys` lists keys with calls, failures, last error, and sleep or spent times.
-  - `?q=` keeps keys whose name or full key holds the text, any case.
-- `GET /admin/firecrawl-keys/{id}/key` returns the full Firecrawl key.
-- `PATCH /admin/firecrawl-keys/{id}` with `{"enabled": false}` takes a key out of the pool.
-- `POST /admin/firecrawl-keys/check-credits` asks Firecrawl for every key's credits now.
-  - An env key comes back at the next start; remove it from `FIRECRAWL_API_KEYS` to drop it for good.
+- `POST /admin/provider-keys` with `{"provider": "firecrawl_cloud", "name": "...", "api_key": "fc-..."}` adds a key.
+  - A key its provider already has gets 409 with the name it has there.
+- `GET /admin/provider-keys` lists keys with calls, failures, last error, and sleep or spent times.
+  - `?q=` keeps keys whose name or full key holds the text, any case; `?provider=` keeps 1 provider's keys.
+- `GET /admin/provider-keys/{id}/key` returns the full key.
+- `PATCH /admin/provider-keys/{id}` with `{"enabled": false}` takes a key out of the pool.
+- `POST /admin/provider-keys/check-credits` asks each key's provider for its credits now.
 - `FIRECRAWL_BASE_URL` points at the Firecrawl API, `https://api.firecrawl.dev/v2` by default.
 
 ## Workers
@@ -229,7 +226,7 @@ make server-create-user USERNAME=admin
   - A running call's row gets a write at least every `CALL_UPDATE_SECONDS`, 5 by default.
   - A restart marks calls it cut off as `failed`.
 - `GET /admin/stats?minutes=60` counts calls over 1 to 10080 minutes, 60 by default: passed, failed, by server, per worker, per time bucket.
-  - `counts`: queued, running, completed, failed, total per client, server, and Firecrawl key.
+  - `counts`: queued, running, completed, failed, total per client, server, and provider key.
 - `GET /admin/call-counts` gives the same counts over all time.
   - Each bucket also has average queue time and process time.
 - Each worker lists its providers in hello: `firecrawl`, `crawl4ai`, or both.
@@ -304,7 +301,7 @@ make server-create-user USERNAME=admin
   - `limit` and `offset` pick the page; `total` counts every match.
   - Filters: `status`, `operation`, `provider`, `served_by`, `client`, `worker`, `q` (URL text), `since`, `until`.
   - `client`, `client_key`: name and prefix of the client API key that sent it.
-  - `firecrawl_keys`: every pool key tried, in order, with its outcome.
+  - `provider_keys`: every pool key tried, in order, with its outcome.
   - Outcomes: `replied`, `out_of_credits`, `rate_limited`, `error`.
 - `GET /admin/calls/{id}` adds the request body and the reply.
   - Payloads stay `RESPONSE_RETENTION_DAYS`; 0, the default, keeps them; the call rows stay after that.

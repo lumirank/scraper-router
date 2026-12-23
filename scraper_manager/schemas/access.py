@@ -1,13 +1,14 @@
-"""Dashboard login, access keys, and the Firecrawl key pool."""
+"""Dashboard login, access keys, and the provider key pool."""
 
 import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, Field, StringConstraints, field_validator
 
-from core.enums import ApiKeyKind
-from db import FIRECRAWL_KEY_MAX_LENGTH
+from core.enums import ApiKeyKind, Provider
+from db import PROVIDER_KEY_MAX_LENGTH
+from providers import key_pools
 from schemas.common import NO_NUL_PATTERN, DocModel, KeyName, NoNulStr
 
 
@@ -89,9 +90,11 @@ class FullKey(DocModel):
     """The whole key, as clients send it."""
 
 
-class FirecrawlKeyCreate(DocModel):
-    """A Firecrawl API key for the pool."""
+class ProviderKeyCreate(DocModel):
+    """A cloud provider's API key for its pool."""
 
+    provider: Provider = Field(examples=["firecrawl_cloud"])
+    """The cloud provider the key belongs to; `GET /admin/key-providers` lists them."""
     name: KeyName = Field(examples=["backup"])
     """Any name, 1 to 100 characters, to tell keys apart."""
     api_key: Annotated[
@@ -99,21 +102,41 @@ class FirecrawlKeyCreate(DocModel):
         StringConstraints(
             strip_whitespace=True,
             min_length=1,
-            max_length=FIRECRAWL_KEY_MAX_LENGTH,
+            max_length=PROVIDER_KEY_MAX_LENGTH,
             pattern=NO_NUL_PATTERN,
         ),
     ] = Field(examples=["fc-..."])
-    """The Firecrawl API key."""
+    """The provider's API key."""
+
+    @field_validator("provider")
+    @classmethod
+    def _takes_keys(cls, value: Provider) -> Provider:
+        if value not in key_pools():
+            raise ValueError(f"{value} takes no keys; use {', '.join(key_pools())}")
+        return value
 
 
-class FirecrawlKeyUpdate(DocModel):
+class KeyProviderOut(DocModel):
+    """A cloud provider that takes keys."""
+
+    provider: str
+    """The provider's name in requests."""
+    label: str
+    """The provider's name on the dashboard."""
+    key_example: str
+    """What its keys look like."""
+    checks_credits: bool
+    """True when the server can read a key's credits."""
+
+
+class ProviderKeyUpdate(DocModel):
     """A change to a pool key."""
 
     enabled: bool = Field(examples=[False])
-    """False takes the key out of the pool; an env key comes back at the next start."""
+    """False takes the key out of the pool."""
 
 
-class FirecrawlKeyOut(DocModel):
+class ProviderKeyOut(DocModel):
     """A pool key with its stats, without the full key."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -121,13 +144,13 @@ class FirecrawlKeyOut(DocModel):
     id: uuid.UUID
     """The key's id."""
     name: str
-    """The key's name; env keys show as `env ...<last 4>`."""
+    """The key's name."""
+    provider: str
+    """The cloud provider the key belongs to."""
     key_hint: str
     """The last 4 characters of the key."""
     enabled: bool
     """False when the pool skips the key."""
-    from_env: bool
-    """True when `FIRECRAWL_API_KEYS` lists the key."""
     sleep_until: datetime | None
     """Rate limited until this time; null when awake."""
     spent_until: datetime | None
@@ -141,8 +164,8 @@ class FirecrawlKeyOut(DocModel):
     last_used_at: datetime | None
     """When the pool last took the key."""
     credits_remaining: int | None
-    """Credits left at the last good check; per Firecrawl team, not per key.
-    Null before the first good check."""
+    """Credits left at the last good check; Firecrawl counts them per team, not per key.
+    Null before the first good check, or when the provider has no check."""
     plan_credits: int | None
     """Credits of the plan, without coupon or pay-as-you-go credits."""
     billing_period_end: datetime | None
@@ -155,7 +178,7 @@ class FirecrawlKeyOut(DocModel):
     """When the key was added."""
 
     @classmethod
-    def from_row(cls, row) -> "FirecrawlKeyOut":
+    def from_row(cls, row) -> "ProviderKeyOut":
         return cls.model_validate(
             {
                 **{f: getattr(row, f) for f in cls.model_fields if f != "key_hint"},

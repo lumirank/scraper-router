@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from repos import create_api_key, create_firecrawl_key, create_user
+from repos import create_api_key, create_provider_key, create_user
 from tests.fake_firecrawl import page_reply
 from utils import hash_password, hash_token
 
@@ -42,8 +42,8 @@ def client(db_session):
 def test_crawl_polls_with_the_pool_key_that_started_it(
     client, db_session, fake_firecrawl
 ):
-    create_firecrawl_key(db_session, "a", "fc-a")
-    create_firecrawl_key(db_session, "b", "fc-b")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "b", "fc-b")
     fake_firecrawl.replies["fc-a"] = crawl_backend
     fake_firecrawl.replies["fc-b"] = crawl_backend
 
@@ -73,7 +73,7 @@ def test_crawl_polls_with_the_pool_key_that_started_it(
 def test_crawl_started_on_self_hosted_is_polled_there(
     client, db_session, fake_self_hosted, fake_firecrawl
 ):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_self_hosted.replies[""] = crawl_backend
 
     started = client.post(
@@ -95,7 +95,7 @@ def test_dashboard_session_starts_polls_and_cancels_a_crawl(
     client, db_session, fake_firecrawl
 ):
     # The New request page sends no key; the admin's own client key runs it
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_firecrawl.replies["fc-a"] = crawl_backend
     create_user(db_session, "admin", hash_password("admin-pass"))
     client.post("/auth/login", json={"username": "admin", "password": "admin-pass"})

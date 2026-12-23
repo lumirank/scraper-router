@@ -9,7 +9,7 @@ from core.enums import Operation, Provider, parse_providers
 from core.errors import ErrorCode, Failure
 from providers import PROVIDER_SPECS, unsupported_reason
 from providers.firecrawl import client as firecrawl_client
-from repos import firecrawl_pool_state
+from repos import provider_pool_state
 from services.operations import OPERATIONS, ProviderOperation
 from services.worker_hub import worker_hub
 from utils.logger import get_logger
@@ -73,7 +73,7 @@ def unavailable_reason(db: Session, run: ProviderOperation) -> str | None:
     if spec.self_hosted and firecrawl_client.SELF_HOSTED_FIRECRAWL_URL:
         return None
     if spec.pool:
-        enabled, spent, _ = firecrawl_pool_state(db, datetime.now(UTC))
+        enabled, spent, _ = provider_pool_state(db, run.provider, datetime.now(UTC))
         if enabled > spent:
             return None
         return "no enabled pool key with credits"

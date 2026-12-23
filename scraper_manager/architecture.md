@@ -122,12 +122,11 @@ Tables:
   - `key_hash`: SHA-256 of the key; each request looks the key up by it.
   - `key_prefix`: the first 10 characters.
   - Keys look like `sc_` (client) or `sf_` (worker) plus 43 url-safe characters from `secrets.token_urlsafe`.
-- `firecrawl_keys`: the Firecrawl key pool.
-  - Name, key in plain text (Firecrawl needs it), enabled.
-  - `from_env`: listed in `FIRECRAWL_API_KEYS`; the startup sync enables or disables it.
+- `provider_keys`: keys of the cloud providers, 1 pool per provider.
+  - Provider, name, key in plain text (the provider needs it), enabled; a key is unique per provider.
   - `sleep_until`: rate limited until; `spent_until`: out of credits until.
   - Stats: calls, failures, last error, last used, created at.
-  - Credits from Firecrawl's `GET /v2/team/credit-usage`, per team: `credits_remaining`, `plan_credits`, `billing_period_end`.
+  - Credits from the provider's check; Firecrawl's is `GET /v2/team/credit-usage`, per team: `credits_remaining`, `plan_credits`, `billing_period_end`.
     - `credits_checked_at` and `credits_error`; a failed check keeps the last numbers.
     - Checked when a key is added, at start, then every `FIRECRAWL_CREDITS_CHECK_SECONDS` (900 by default; 0 turns it off).
 - `calls`: 1 row per request a client sent.
@@ -199,12 +198,13 @@ Tables:
     - `?q=`: text in the name, full key, or prefix, any case.
   - `GET /admin/api-keys/{id}/key`: the full key, `Cache-Control: no-store`.
   - `PATCH /admin/api-keys/{id}`: sets `enabled`.
-  - `POST /admin/firecrawl-keys`: adds a pool key; 409 names the key that holds the same value.
-  - `GET /admin/firecrawl-keys`: pool keys with stats; shows the last 4 characters of each key.
-    - `?q=`: text in the name or full key, any case.
-  - `GET /admin/firecrawl-keys/{id}/key`: the full Firecrawl key, `Cache-Control: no-store`.
-  - `PATCH /admin/firecrawl-keys/{id}`: sets `enabled`.
-  - `POST /admin/firecrawl-keys/check-credits`: checks every pool key's credits now; returns the keys.
+  - `GET /admin/key-providers`: the cloud providers that take keys, with label, key example, and `checks_credits`.
+  - `POST /admin/provider-keys`: adds a key to the pool of its `provider`; 409 names the key that holds the same value.
+  - `GET /admin/provider-keys`: keys with stats; shows the last 4 characters of each key.
+    - `?q=`: text in the name or full key, any case; `?provider=`: 1 provider's keys.
+  - `GET /admin/provider-keys/{id}/key`: the full key, `Cache-Control: no-store`.
+  - `PATCH /admin/provider-keys/{id}`: sets `enabled`.
+  - `POST /admin/provider-keys/check-credits`: checks every pool key's credits now; returns the keys.
   - `GET /admin/calls?limit=100&offset=0`: 1 page of calls, last updated first (`updated_at`, indexed); without payloads.
     - Reply: `total` (every match), `offset`, `limit` (no upper cap), `calls`.
     - Filters, combined: `status` (repeatable), `operation`, `provider`, `served_by` (`none`: nobody replied), `client`, `worker`, `q`, `since`, `until`.
@@ -248,6 +248,7 @@ Tables:
   - `css/`: `tokens.css` holds every colour, size, and font; the other files use its variables.
   - Fonts: Inter and JetBrains Mono from Google Fonts, linked in `index.html`.
   - Icons: `favicon.svg` for tabs, `icon-192.png` for Android, `apple-touch-icon.png` for iOS.
+    - The sidebar and sign-in page show `favicon.svg` as the logo.
   - Design rules: `dashboard/design_guideline.md`.
   - Calls the `/auth` and `/admin` routes with the session cookie; all through `js/api.js`.
   - Renders values with `x-text`, `x-badge`, `x-trunc`, or `x-url`, never `x-html`; names, URLs, and errors come from clients.
@@ -266,15 +267,15 @@ Tables:
   - Server window: focus moves to Close on open, stays inside, and returns to the opener on close.
   - Charts: a tap shows the same text as hover.
   - `/dashboard` and `/api-docs` files send `Cache-Control: no-cache`: browsers revalidate by ETag, so a deploy shows at once.
-  - Firecrawl keys tab: credits left (highlighted under 10% of the plan), reset date, and a Check credits button.
+  - Provider keys tab: a provider select on the add form and as a filter; credits left (highlighted under 10% of the plan), reset date, and a Check credits button.
     - "1,234 of 3,000" within the plan; "1,400 (plan 1,000)" when coupon or extra credits top it.
     - Used this period shows only within the plan.
     - Click a key: its details open under it: credits, plan, used, reset, checks, state, counts, errors.
-    - 1 search box: name or full key, through `GET /admin/firecrawl-keys?q=`; runs 300ms after the last keystroke, or at once on Enter.
+    - 1 search box: name or full key, through `GET /admin/provider-keys?q=`; runs 300ms after the last keystroke, or at once on Enter.
   - Succeeded: completed out of total calls, as a percent.
   - Calls by status, all time, with Succeeded, in each expand:
-    - a client key row, a Firecrawl key row, a row of Calls by server, and a worker's Details and output.
-  - Metrics tab: Calls by status tables by client, server, and Firecrawl key; they follow the range.
+    - a client key row, a provider key row, a row of Calls by server, and a worker's Details and output.
+  - Metrics tab: Calls by status tables by client, server, and provider key; they follow the range.
   - Access keys tab: Client keys and Worker keys sub-tabs; the open sub-tab sets a new key's kind.
     - 1 search box: name, full key, or prefix, through `GET /admin/api-keys?q=`.
   - Metrics tab: running calls every 2.5s, stats every 10s; window 1h by default, or 10m, 24h, or 7d.
@@ -402,13 +403,14 @@ Tables:
 - A failed log write is logged; the client still gets its reply.
 - The server lifespan starts a daemon thread: deletes old payloads at start, then every hour.
 
-## Firecrawl Key Pool
+## Provider Key Pools
 
-- `FIRECRAWL_API_KEYS`: comma list in `.env`, blanks and repeats skipped.
-  - The server lifespan calls `sync_firecrawl_keys_from_env` at start.
-  - Adds new keys, enables listed ones, disables `from_env` keys no longer listed.
-  - Keys added through the admin API stay as they are; a Postgres error at start only logs.
-- `providers/firecrawl/key_pool.py`: `call_with_key(request, attempts=None)` runs `request(key)` with the next free key.
+- Keys live in Postgres only; admins add them on the dashboard or through `POST /admin/provider-keys`.
+- A provider takes keys when its `ProviderSpec` in `providers/__init__.py` has a `KeyPoolSpec`:
+  - `label` and `key_example`: what the dashboard shows
+  - `credit_usage`: reads 1 key's credits; None when the provider has no check
+- To add a cloud provider, give its spec a `KeyPoolSpec`; the page, routes, and pool then take its keys.
+- `providers/key_pool.py`: `call_with_key(provider, request, attempts=None)` runs `request(key)` with the provider's next free key.
   - Appends a `KeyAttempt` per key taken to `attempts`, with its outcome.
   - Free: enabled, not sleeping, not spent.
   - Picks the key used longest ago, so keys rotate round robin.
@@ -426,7 +428,7 @@ Tables:
 - `tests/conftest.py` creates it, migrates it to head, and empties every table before each test.
 - Every test uses the default `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search`, whatever the local `.env` says.
 - `tests/fake_firecrawl.py` is a local HTTP server with a scripted reply per key; no real key is used.
-- `test_key_pool.py` covers the pool; `test_env_keys.py` covers the `FIRECRAWL_API_KEYS` sync.
+- `test_key_pool.py` covers the pool.
 - `test_scrape.py` covers field mapping, the reply shape, error codes, and 422s.
 - `test_map_and_search.py` covers map on the self-hosted Firecrawl and search skipping it.
 - `test_crawl.py` covers crawl polls and cancel reaching the Firecrawl and pool key that started the crawl.

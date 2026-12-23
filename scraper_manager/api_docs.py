@@ -80,9 +80,8 @@ TAGS = [
         "description": "Keys clients and workers send; the server generates them.",
     },
     {
-        "name": "Firecrawl keys",
-        "description": "The Firecrawl API key pool; `FIRECRAWL_API_KEYS` keys sync at "
-        "server start.",
+        "name": "Provider keys",
+        "description": "Keys of the cloud providers, 1 pool per provider.",
     },
     {
         "name": "Calls",
@@ -475,7 +474,7 @@ def _example(schema: dict[str, Any], components: dict[str, Any]) -> dict[str, An
 # Postman variable that fills each path parameter, by path prefix
 POSTMAN_PATH_VARIABLES = {
     "/admin/api-keys/": {"key_id": "key_id"},
-    "/admin/firecrawl-keys/": {"key_id": "firecrawl_key_id"},
+    "/admin/provider-keys/": {"key_id": "provider_key_id"},
     "/admin/calls/": {"call_id": "call_id"},
     "/crawl/": {"job_id": "job_id"},
 }
@@ -488,7 +487,7 @@ POSTMAN_SAVE_IDS = [
     "  const first = Array.isArray(body) ? body[0] : body;",
     "  if (first && first.id) {",
     '    if (path.includes("/admin/api-keys")) pm.collectionVariables.set("key_id", first.id);',
-    '    if (path.includes("/admin/firecrawl-keys")) pm.collectionVariables.set("firecrawl_key_id", first.id);',
+    '    if (path.includes("/admin/provider-keys")) pm.collectionVariables.set("provider_key_id", first.id);',
     '    if (path.includes("/admin/calls")) pm.collectionVariables.set("call_id", first.id);',
     "  }",
     '  if (body.data && body.data.job_id) pm.collectionVariables.set("job_id", body.data.job_id);',
@@ -528,7 +527,7 @@ def build_postman(schema: dict[str, Any]) -> dict[str, Any]:
             {"key": "BASE", "value": schema["servers"][0]["url"], "type": "string"},
             {"key": "api_key", "value": "", "type": "string"},
             {"key": "key_id", "value": "", "type": "string"},
-            {"key": "firecrawl_key_id", "value": "", "type": "string"},
+            {"key": "provider_key_id", "value": "", "type": "string"},
             {"key": "call_id", "value": "", "type": "string"},
             {"key": "job_id", "value": "", "type": "string"},
         ],

@@ -1,5 +1,5 @@
 // All-time calls by status per client key, server, and pool key.
-// Servers, Access keys, Firecrawl keys, and the server window read it as $store.counts.
+// Servers, Access keys, Provider keys, and the server window read it as $store.counts.
 
 import { api } from '../api.js';
 
@@ -17,13 +17,13 @@ export function countsStore() {
   return {
     clients: [],
     servers: [],
-    firecrawl_keys: [],
+    provider_keys: [],
 
     async load() {
       const counts = await api('GET', '/admin/call-counts');
       this.clients = counts.clients;
       this.servers = counts.servers;
-      this.firecrawl_keys = counts.firecrawl_keys;
+      this.provider_keys = counts.provider_keys;
     },
 
     // The counts row of 1 client, worker, or pool key; zeros when it has no calls

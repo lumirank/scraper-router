@@ -1,8 +1,8 @@
 """create schema
 
-Revision ID: 6746747afb6e
+Revision ID: d4a7e9b2c613
 Revises:
-Create Date: 2026-12-21 21:10:13.526735
+Create Date: 2026-12-24 00:01:42.886812
 
 """
 
@@ -13,14 +13,14 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "6746747afb6e"
+revision: str = "d4a7e9b2c613"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
+    """Create every table."""
     op.create_table(
         "api_keys",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -45,15 +45,13 @@ def upgrade() -> None:
         sa.UniqueConstraint("key_hash"),
     )
     op.create_table(
-        "firecrawl_keys",
+        "provider_keys",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("name", sa.String(length=100), nullable=False),
+        sa.Column("provider", sa.String(length=32), nullable=False),
         sa.Column("api_key", sa.String(length=200), nullable=False),
         sa.Column(
             "enabled", sa.Boolean(), server_default=sa.text("true"), nullable=False
-        ),
-        sa.Column(
-            "from_env", sa.Boolean(), server_default=sa.text("false"), nullable=False
         ),
         sa.Column("sleep_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("spent_until", sa.DateTime(timezone=True), nullable=True),
@@ -73,7 +71,9 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("api_key"),
+        sa.UniqueConstraint(
+            "provider", "api_key", name="uq_provider_keys_provider_api_key"
+        ),
     )
     op.create_table(
         "users",
@@ -114,7 +114,7 @@ def upgrade() -> None:
         sa.Column("api_key_id", sa.Uuid(), nullable=False),
         sa.Column("firecrawl_job_id", sa.String(length=100), nullable=False),
         sa.Column("served_by", sa.String(length=16), nullable=False),
-        sa.Column("firecrawl_key_id", sa.Uuid(), nullable=True),
+        sa.Column("provider_key_id", sa.Uuid(), nullable=True),
         sa.Column(
             "status", sa.String(length=16), server_default="scraping", nullable=False
         ),
@@ -133,7 +133,7 @@ def upgrade() -> None:
             ["api_keys.id"],
         ),
         sa.ForeignKeyConstraint(
-            ["firecrawl_key_id"], ["firecrawl_keys.id"], ondelete="SET NULL"
+            ["provider_key_id"], ["provider_keys.id"], ondelete="SET NULL"
         ),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -191,7 +191,7 @@ def upgrade() -> None:
             "provider", sa.String(length=16), server_default="firecrawl", nullable=False
         ),
         sa.Column("url", sa.String(length=2000), nullable=True),
-        sa.Column("firecrawl_key_id", sa.Uuid(), nullable=True),
+        sa.Column("provider_key_id", sa.Uuid(), nullable=True),
         sa.Column("attempts", sa.Integer(), server_default="0", nullable=False),
         sa.Column(
             "key_attempts",
@@ -200,6 +200,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("served_by", sa.String(length=16), nullable=True),
+        sa.Column("served_by_instance_id", sa.String(length=200), nullable=True),
         sa.Column("worker_id", sa.Uuid(), nullable=True),
         sa.Column("worker_error", sa.Text(), nullable=True),
         sa.Column(
@@ -231,7 +232,8 @@ def upgrade() -> None:
             name="ck_calls_operation",
         ),
         sa.CheckConstraint(
-            "provider IN ('firecrawl', 'crawl4ai')", name="ck_calls_provider"
+            "provider IN ('firecrawl', 'crawl4ai', 'firecrawl_cloud')",
+            name="ck_calls_provider",
         ),
         sa.CheckConstraint(
             "served_by IN ('worker', 'self_hosted', 'firecrawl_api')",
@@ -249,7 +251,7 @@ def upgrade() -> None:
             ["api_keys.id"],
         ),
         sa.ForeignKeyConstraint(
-            ["firecrawl_key_id"], ["firecrawl_keys.id"], ondelete="SET NULL"
+            ["provider_key_id"], ["provider_keys.id"], ondelete="SET NULL"
         ),
         sa.ForeignKeyConstraint(["worker_id"], ["workers.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
@@ -283,7 +285,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
+    """Drop every table."""
     op.drop_index(op.f("ix_call_payloads_created_at"), table_name="call_payloads")
     op.drop_table("call_payloads")
     op.drop_index(op.f("ix_calls_updated_at"), table_name="calls")
@@ -300,5 +302,5 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_auth_sessions_user_id"), table_name="auth_sessions")
     op.drop_table("auth_sessions")
     op.drop_table("users")
-    op.drop_table("firecrawl_keys")
+    op.drop_table("provider_keys")
     op.drop_table("api_keys")

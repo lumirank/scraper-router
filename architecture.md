@@ -71,8 +71,8 @@ System view across all parts, plus the internals of each part.
 - Postgres 16 in Docker.
 - Data directory is a host bind mount, so data survives container removal.
 - Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
-- Tables: `users`, `auth_sessions`, `api_keys`, `firecrawl_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`.
-- Alembic migrations: 1 creates the schema; 1 adds `firecrawl_cloud` and `served_by_instance_id`.
+- Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`.
+- 1 Alembic migration creates the schema.
 
 ## Phases
 
@@ -90,8 +90,9 @@ System view across all parts, plus the internals of each part.
 - `docs/brand/`: the logo, as SVG and transparent PNG.
   - `logo-mark`: the square mark alone; PNG 1024 x 1024.
   - `logo`, `logo-dark`: mark and wordmark, for light and dark backgrounds; PNG 1232 x 256.
-  - The mark: an S of 2 arrows that leave 1 router node in opposite directions: Scraper, and a request routed 2 ways.
+  - The mark: 4 quarter-circle tiles that meet at 1 point: many providers behind 1 router.
   - `website/assets/logo.svg` is a copy of `logo-mark.svg`; the site uses it as favicon and header mark.
+  - `scraper_manager/dashboard/favicon.svg` is a copy too; `icon-192.png` and `apple-touch-icon.png` come from it.
 - `website/` holds the landing page and docs site: static HTML, CSS, and JS, no build step.
   - `.github/workflows/website.yml` publishes it to GitHub Pages.
   - It is not a uv project; it has only `README.md` beside its pages.

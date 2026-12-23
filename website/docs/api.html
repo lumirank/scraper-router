@@ -165,7 +165,7 @@ X-API-Key: sc_your_client_key</code></pre>
 
       <h3 id="provider-firecrawl-cloud" data-toc-item data-toc-label="firecrawl_cloud"><code>firecrawl_cloud</code></h3>
       <ul>
-        <li>The Firecrawl API at <code>FIRECRAWL_BASE_URL</code>, with a pool key from <code>FIRECRAWL_API_KEYS</code> or the dashboard.</li>
+        <li>The Firecrawl API at <code>FIRECRAWL_BASE_URL</code>, with a pool key from the dashboard, Provider keys tab.</li>
         <li>The pool picks the key used longest ago. <code>402</code>: the key rests 900 seconds; <code>429</code>: it sleeps for <code>Retry-After</code>; the next key runs.</li>
         <li>Supports every operation and field.</li>
         <li>Available: 1 enabled pool key that is not out of credits.</li>
@@ -257,7 +257,7 @@ X-API-Key: sc_your_client_key</code></pre>
             <tr><td><code>firecrawl</code></td><td><code>worker</code></td><td>The worker's name, its <code>WORKER_ID</code></td></tr>
             <tr><td><code>firecrawl</code></td><td><code>self_hosted</code></td><td>The host name of <code>SELF_HOSTED_FIRECRAWL_URL</code></td></tr>
             <tr><td><code>crawl4ai</code></td><td><code>worker</code></td><td>The worker's name, its <code>WORKER_ID</code></td></tr>
-            <tr><td><code>firecrawl_cloud</code></td><td><code>firecrawl_api</code></td><td>The pool key's id, as on the Firecrawl keys tab; null once that key is deleted</td></tr>
+            <tr><td><code>firecrawl_cloud</code></td><td><code>firecrawl_api</code></td><td>The pool key's id, as on the Provider keys tab; null once that key is deleted</td></tr>
           </tbody>
         </table>
       </div>
@@ -994,7 +994,7 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
   "call_id": 42,
   "error": {
     "code": "pool_out_of_credits",
-    "message": "All 2 Firecrawl keys are out of credits"
+    "message": "All 2 firecrawl_cloud keys are out of credits"
   }
 }</code></pre>
       </div>

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import app
 from repos import (
     create_api_key,
-    create_firecrawl_key,
+    create_provider_key,
     create_user,
     delete_old_call_payloads,
     start_call,
@@ -28,7 +28,7 @@ def client_key(db_session):
 
 @pytest.fixture
 def client(db_session, fake_firecrawl, client_key):
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     create_user(db_session, "admin", hash_password("admin-pass"))
     with TestClient(app) as test_client:
         test_client.post(

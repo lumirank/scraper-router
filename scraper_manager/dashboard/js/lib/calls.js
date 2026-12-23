@@ -73,8 +73,8 @@ export function tries(call) {
   } else if (call.served_by === 'self_hosted') {
     list.push({ name: 'Self-hosted Firecrawl', badge: 'replied', tone: 'green', meta: 'served this call', error: '' });
   }
-  for (const key of call.firecrawl_keys) {
-    list.push(keyTry(key));
+  for (const key of call.provider_keys) {
+    list.push(keyTry(key, call.provider));
   }
   return list.map((item, index) => ({ ...item, order: index + 1 }));
 }
@@ -93,14 +93,14 @@ function workerTry(attempt) {
   };
 }
 
-function keyTry(key) {
+function keyTry(key, provider) {
   const notes = {
     replied: 'served this call',
     rate_limited: 'moved to the next key',
     out_of_credits: 'moved to the next key',
   };
   return {
-    name: `Firecrawl API, key ${key.name}`,
+    name: `${label('provider', provider)}, key ${key.name}`,
     hint: `...${key.key_hint}`,
     badge: label('keyTry', key.outcome),
     tone: tone('keyTry', key.outcome),

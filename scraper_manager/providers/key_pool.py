@@ -1,4 +1,5 @@
-import os
+"""Key pools of the cloud providers: each provider takes only its own keys."""
+
 import time
 import uuid
 from collections.abc import Callable
@@ -6,14 +7,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TypeVar
 
-from db import FIRECRAWL_KEY_MAX_LENGTH, SessionLocal
+from core.enums import Provider
+from db import SessionLocal
 from repos import (
-    firecrawl_pool_state,
-    record_firecrawl_key_failure,
-    sleep_firecrawl_key,
-    spend_firecrawl_key,
-    sync_env_firecrawl_keys,
-    take_firecrawl_key,
+    provider_pool_state,
+    record_provider_key_failure,
+    sleep_provider_key,
+    spend_provider_key,
+    take_provider_key,
 )
 from utils.logger import get_logger
 
@@ -26,8 +27,6 @@ KEY_POOL_DEFAULT_SLEEP_SECONDS = 60
 KEY_POOL_MIN_SLEEP_SECONDS = 1
 # A key out of credits rests this long, then gets one more try in case of a top up
 KEY_POOL_SPENT_SLEEP_SECONDS = 900
-# Pool keys from .env, separated by commas; the server syncs them at start
-FIRECRAWL_API_KEYS = os.getenv("FIRECRAWL_API_KEYS", "")
 
 T = TypeVar("T")
 
@@ -73,12 +72,13 @@ class KeyPoolExhaustedError(Exception):
 
 
 def call_with_key(
+    provider: Provider,
     request: Callable[[str], T],
     max_wait_seconds: float = KEY_POOL_MAX_WAIT_SECONDS,
     attempts: list[KeyAttempt] | None = None,
     on_take: Callable[[KeyAttempt], None] | None = None,
 ) -> T:
-    """Run request(key) with the pool's next free Firecrawl key; a rate limited key sleeps.
+    """Run request(key) with the provider's next free key; a rate limited key sleeps.
 
     attempts gets 1 KeyAttempt per key taken, in order, with its outcome.
     on_take runs in this thread as each key is taken, before its request."""
@@ -86,9 +86,9 @@ def call_with_key(
     deadline = time.monotonic() + max_wait_seconds
     while True:
         with SessionLocal() as session:
-            taken = take_firecrawl_key(session, datetime.now(UTC))
+            taken = take_provider_key(session, provider, datetime.now(UTC))
         if taken is None:
-            time.sleep(_wait_for_key(deadline, max_wait_seconds))
+            time.sleep(_wait_for_key(provider, deadline, max_wait_seconds))
             continue
 
         key_id, key_name, api_key = taken
@@ -104,8 +104,8 @@ def call_with_key(
             attempt.outcome = "out_of_credits"
             until = datetime.now(UTC) + timedelta(seconds=KEY_POOL_SPENT_SLEEP_SECONDS)
             with SessionLocal() as session:
-                spend_firecrawl_key(session, key_id, until, str(e))
-            logger.warning(f"Firecrawl key {key_name} is out of credits")
+                spend_provider_key(session, key_id, until, str(e))
+            logger.warning(f"{provider} key {key_name} is out of credits")
         except KeyRateLimitError as e:
             attempt.outcome = "rate_limited"
             sleep_seconds = max(
@@ -116,60 +116,38 @@ def call_with_key(
             )
             until = datetime.now(UTC) + timedelta(seconds=sleep_seconds)
             with SessionLocal() as session:
-                sleep_firecrawl_key(session, key_id, until, str(e))
+                sleep_provider_key(session, key_id, until, str(e))
             logger.warning(
-                f"Firecrawl key {key_name} rate limited, sleeping {sleep_seconds:.0f}s"
+                f"{provider} key {key_name} rate limited, sleeping {sleep_seconds:.0f}s"
             )
         except Exception as e:
             attempt.outcome = "error"
             with SessionLocal() as session:
-                record_firecrawl_key_failure(
-                    session, key_id, f"{type(e).__name__}: {e}"
-                )
+                record_provider_key_failure(session, key_id, f"{type(e).__name__}: {e}")
             raise
 
 
-def _wait_for_key(deadline: float, max_wait_seconds: float) -> float:
+def _wait_for_key(
+    provider: Provider, deadline: float, max_wait_seconds: float
+) -> float:
     """Seconds to wait for a key to wake; raises when none will in time."""
     now = datetime.now(UTC)
     with SessionLocal() as session:
-        enabled, spent, next_wake = firecrawl_pool_state(session, now)
+        enabled, spent, next_wake = provider_pool_state(session, provider, now)
 
     if enabled == 0:
-        raise KeyPoolExhaustedError("No enabled Firecrawl keys")
+        raise KeyPoolExhaustedError(f"No enabled {provider} keys")
     if spent == enabled:
         raise KeyPoolExhaustedError(
-            f"All {enabled} Firecrawl keys are out of credits", spent=True
+            f"All {enabled} {provider} keys are out of credits", spent=True
         )
     # No wake time means free keys are locked by other workers for a moment
     wake_in = (next_wake - now).total_seconds() if next_wake else 0
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise KeyPoolExhaustedError(
-            f"All {enabled} Firecrawl keys rate limited "
+            f"All {enabled} {provider} keys rate limited "
             f"for over {max_wait_seconds:.0f}s",
             retry_after_seconds=max(wake_in, KEY_POOL_MIN_SLEEP_SECONDS),
         )
     return min(max(wake_in, KEY_POOL_MIN_SLEEP_SECONDS), remaining)
-
-
-def load_env_firecrawl_keys() -> list[str]:
-    """Read FIRECRAWL_API_KEYS as a comma list, skipping blanks and repeats."""
-    keys = [key.strip() for key in FIRECRAWL_API_KEYS.split(",") if key.strip()]
-    too_long = [key for key in keys if len(key) > FIRECRAWL_KEY_MAX_LENGTH]
-    if too_long:
-        logger.error(
-            f"Skipped {len(too_long)} FIRECRAWL_API_KEYS entries "
-            f"over {FIRECRAWL_KEY_MAX_LENGTH} characters"
-        )
-    return list(dict.fromkeys(key for key in keys if key not in too_long))
-
-
-def sync_firecrawl_keys_from_env():
-    """Store FIRECRAWL_API_KEYS in the pool; env keys no longer listed get disabled."""
-    keys = load_env_firecrawl_keys()
-    with SessionLocal() as session:
-        added, disabled = sync_env_firecrawl_keys(session, keys)
-    logger.info(
-        f"FIRECRAWL_API_KEYS: {len(keys)} keys, {added} added, {disabled} disabled"
-    )

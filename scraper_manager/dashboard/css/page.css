@@ -186,7 +186,6 @@
 .gate-head .brand-mark {
   width: 48px;
   height: 48px;
-  border-radius: var(--radius-lg);
 }
 
 .gate-head h1 {

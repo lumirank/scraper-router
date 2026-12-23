@@ -8,7 +8,7 @@ from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
 from app import app
-from repos import create_api_key, create_firecrawl_key, create_user
+from repos import create_api_key, create_provider_key, create_user
 from services import routing, worker_runner
 from services import worker_hub as hub_module
 from services.worker_hub import worker_hub
@@ -24,7 +24,7 @@ BODY = {"url": "https://example.com", "formats": ["markdown"]}
 def client(db_session):
     create_api_key(db_session, "pda", "client", hash_token(CLIENT_KEY), "sc_client")
     create_api_key(db_session, "home", "worker", hash_token(WORKER_KEY), "sf_worker")
-    create_firecrawl_key(db_session, "a", "fc-a")
+    create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     create_user(db_session, "admin", hash_password("admin-pass"))
     with TestClient(app) as test_client:
         test_client.post(
@@ -183,7 +183,7 @@ def test_worker_serves_scrape_before_the_pool(client, fake_firecrawl):
     assert skipped["served_by"] == "firecrawl_api"
     assert len(fake_firecrawl.requests) == 1
     call = calls(client)[1]
-    assert (call["served_by"], call["worker"], call["firecrawl_keys"]) == (
+    assert (call["served_by"], call["worker"], call["provider_keys"]) == (
         "worker",
         "home-pc",
         [],
@@ -248,7 +248,7 @@ def test_worker_failure_falls_back_to_pool(client, fake_firecrawl):
         assert [(r["kind"], r["name"], r["completed"]) for r in counts["servers"]] == [
             ("firecrawl_api", None, 1)
         ]
-        assert [(k["name"], k["completed"]) for k in counts["firecrawl_keys"]] == [
+        assert [(k["name"], k["completed"]) for k in counts["provider_keys"]] == [
             ("a", 1)
         ]
 
@@ -630,7 +630,7 @@ def test_providers_list_picks_and_fails_over(client, fake_firecrawl, monkeypatch
     fake_firecrawl.replies["fc-a"] = lambda method, path: (
         map_reply if path.endswith("/map") else page_reply("# From the API")
     )
-    pool_key_id = client.get("/admin/firecrawl-keys").json()[0]["id"]
+    pool_key_id = client.get("/admin/provider-keys").json()[0]["id"]
     with connect(client) as ws:
         hello(ws, "c4-pc", providers=("crawl4ai",))
         # No providers: DEFAULT_PROVIDERS; firecrawl has no worker or self-hosted URL
@@ -686,7 +686,7 @@ def test_providers_list_picks_and_fails_over(client, fake_firecrawl, monkeypatch
     assert [a["outcome"] for a in logged["worker_attempts"]] == ["failed"]
 
     # Listed providers that run it, but none can take it now: no worker, no key
-    client.patch(f"/admin/firecrawl-keys/{pool_key_id}", json={"enabled": False})
+    client.patch(f"/admin/provider-keys/{pool_key_id}", json={"enabled": False})
     none = finish(
         *scrape_async(client, {**BODY, "providers": "firecrawl,firecrawl_cloud"})
     )

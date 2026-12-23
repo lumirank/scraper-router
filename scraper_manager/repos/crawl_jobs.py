@@ -11,14 +11,14 @@ def create_crawl_job(
     api_key_id: uuid.UUID,
     firecrawl_job_id: str,
     served_by: str,
-    firecrawl_key_id: uuid.UUID | None,
+    provider_key_id: uuid.UUID | None,
 ) -> Crawl:
     """Store a started crawl, so its polls reach the Firecrawl that runs it."""
     job = Crawl(
         api_key_id=api_key_id,
         firecrawl_job_id=firecrawl_job_id,
         served_by=served_by,
-        firecrawl_key_id=firecrawl_key_id,
+        provider_key_id=provider_key_id,
     )
     session.add(job)
     session.commit()

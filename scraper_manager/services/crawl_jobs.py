@@ -16,9 +16,9 @@ from services.firecrawl_runner import call_job
 def start_finisher(db: Session, api_key: ApiKey) -> Finish:
     """Stores the crawl a start created, and returns our job id for the reply."""
 
-    def start_job(data: dict, served_by: str, firecrawl_key_id) -> dict:
+    def start_job(data: dict, served_by: str, provider_key_id) -> dict:
         job = create_crawl_job(
-            db, api_key.id, data["firecrawl_job_id"], served_by, firecrawl_key_id
+            db, api_key.id, data["firecrawl_job_id"], served_by, provider_key_id
         )
         return {"job_id": str(job.id), "status": job.status}
 
@@ -72,7 +72,7 @@ def _reply(job: Crawl, data: dict) -> dict:
         provider, instance = Provider.FIRECRAWL, self_hosted_instance()
     else:
         provider = Provider.FIRECRAWL_CLOUD
-        instance = str(job.firecrawl_key_id) if job.firecrawl_key_id else None
+        instance = str(job.provider_key_id) if job.provider_key_id else None
     return {
         "success": True,
         "provider": provider.value,

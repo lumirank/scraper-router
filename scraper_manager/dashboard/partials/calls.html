@@ -24,8 +24,8 @@
         <p x-text="filtered() ? 'No call matches the filters.' : 'No calls yet.'"></p>
       </div>
       <div class="table-scroll" x-show="calls.length > 0">
-        <table class="table w-1000">
-          <colgroup><col class="c-14" /><col class="c-6" /><col class="c-8" /><col class="c-16" /><col class="c-11" /><col class="c-9" /><col class="c-6" /><col class="c-5" /><col class="c-6" /><col class="c-5" /><col class="c-6" /><col class="c-8" /></colgroup>
+        <table class="table table-dense w-1380">
+          <colgroup><col class="c-14" /><col class="c-6" /><col class="c-10" /><col class="c-8" /><col class="c-12" /><col class="c-9" /><col class="c-8" /><col class="c-5" /><col class="c-5" /><col class="c-6" /><col class="c-4" /><col class="c-5" /><col class="c-8" /></colgroup>
           <thead>
             <tr>
               <th scope="col">Started</th><th scope="col">Type</th><th scope="col">Provider</th><th scope="col">Client</th><th scope="col">URL or query</th><th scope="col">Served by</th><th scope="col">Status</th>
@@ -45,7 +45,7 @@
                 <td class="num" x-text="$fmt.ms(c.queued_ms)"></td>
                 <td class="num" x-text="c.retries"></td>
                 <td class="danger-text"><span x-trunc="c.failed_workers.join(', ')"></span></td>
-                <td class="num" x-text="c.firecrawl_keys.length"></td>
+                <td class="num" x-text="c.provider_keys.length"></td>
                 <td class="num" x-text="$call.timeText(c)"></td>
                 <td><span x-trunc="$fmt.clock(c.updated_at)"></span></td>
               </tr>

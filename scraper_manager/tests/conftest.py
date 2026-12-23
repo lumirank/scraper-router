@@ -11,8 +11,7 @@ APP_DB_URL = os.getenv("DB_URL", "").strip() or (
 )
 TEST_DB_URL = APP_DB_URL.rsplit("/", 1)[0] + "/" + TEST_DB_NAME
 os.environ["DB_URL"] = TEST_DB_URL
-# Tests add their own pool keys and fakes; none come from .env
-os.environ["FIRECRAWL_API_KEYS"] = ""
+# No self-hosted Firecrawl from .env; tests use fakes
 os.environ["SELF_HOSTED_FIRECRAWL_URL"] = ""
 os.environ["SELF_HOSTED_FIRECRAWL_API_KEY"] = ""
 # Tests that answer as a worker turn heartbeats on themselves

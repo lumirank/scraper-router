@@ -1,21 +1,26 @@
-// Firecrawl keys page: the pool, an add form, search, credit checks, and key details.
+// Provider keys page: keys of every cloud provider, an add form, filters, credit checks,
+// and key details.
 
-import { api, withSearch } from '../api.js';
+import { api } from '../api.js';
 import { keyTools } from '../components/key_tools.js';
 import { when } from '../lib/format.js';
 
-const BASE = '/admin/firecrawl-keys/';
+const BASE = '/admin/provider-keys/';
 
-export function firecrawlKeysPage() {
+export function providerKeysPage() {
   return {
     ...keyTools(BASE),
     keys: [],
     search: '',
-    newKey: { name: '', api_key: '' },
+    // Provider filter; empty: every provider
+    provider: '',
+    // Cloud providers that take keys, from the server
+    providers: [],
+    newKey: { provider: '', name: '', api_key: '' },
     // The key whose details are open
     rowOpen: null,
     checking: false,
-    // Whole pool, from the last unfiltered list; a search leaves them as they were
+    // Every key, from the last unfiltered list; a filter leaves them as they were
     poolSize: 0,
     poolReady: 0,
     creditsAt: null,
@@ -45,14 +50,41 @@ export function firecrawlKeysPage() {
     },
 
     async load() {
-      await Promise.all([this.loadKeys(), window.Alpine.store('counts').load()]);
+      await Promise.all([this.loadProviders(), this.loadKeys(), window.Alpine.store('counts').load()]);
+    },
+
+    // The add form starts on the first provider
+    async loadProviders() {
+      this.providers = await api('GET', '/admin/key-providers');
+      if (!this.newKey.provider && this.providers.length) {
+        this.newKey.provider = this.providers[0].provider;
+      }
+    },
+
+    providerOf(name) {
+      return this.providers.find((item) => item.provider === name);
+    },
+
+    keyExample() {
+      return this.providerOf(this.newKey.provider)?.key_example || '';
+    },
+
+    filtered() {
+      return Boolean(this.search.trim() || this.provider);
     },
 
     async loadKeys() {
       const seq = ++this.seq;
-      const searching = Boolean(this.search.trim());
-      const keys = await api('GET', withSearch('/admin/firecrawl-keys', this.search));
-      if (!searching) {
+      const filtered = this.filtered();
+      const query = new URLSearchParams();
+      if (this.search.trim()) {
+        query.set('q', this.search.trim());
+      }
+      if (this.provider) {
+        query.set('provider', this.provider);
+      }
+      const keys = await api('GET', `/admin/provider-keys?${query}`);
+      if (!filtered) {
         this.notePool(keys);
       }
       if (seq === this.seq) {
@@ -77,8 +109,8 @@ export function firecrawlKeysPage() {
 
     async create() {
       try {
-        await api('POST', '/admin/firecrawl-keys', this.newKey);
-        this.newKey = { name: '', api_key: '' };
+        await api('POST', '/admin/provider-keys', this.newKey);
+        this.newKey = { provider: this.newKey.provider, name: '', api_key: '' };
         window.Alpine.store('toasts').show('Key added');
         await this.refresh();
       } catch (error) {
@@ -90,10 +122,10 @@ export function firecrawlKeysPage() {
       this.checking = true;
       try {
         const seq = ++this.seq;
-        const keys = await api('POST', '/admin/firecrawl-keys/check-credits');
+        const keys = await api('POST', '/admin/provider-keys/check-credits');
         this.notePool(keys);
-        // The reply lists every key; a search reloads to show its matches
-        if (this.search.trim()) {
+        // The reply lists every key; a filter reloads to show its matches
+        if (this.filtered()) {
           await this.loadKeys();
         } else if (seq === this.seq) {
           this.keys = keys;
@@ -106,17 +138,17 @@ export function firecrawlKeysPage() {
       }
     },
 
-    // Badge tone and text of a key's pool state
+    // Badge tone and text of a key's pool state; short: the text without its time
     state(key) {
       const now = Date.now();
       if (!key.enabled) {
         return { tone: 'gray', text: 'disabled' };
       }
       if (key.spent_until && new Date(key.spent_until) > now) {
-        return { tone: 'amber', text: `out of credits until ${when(key.spent_until)}` };
+        return { tone: 'amber', short: 'out of credits', text: `out of credits until ${when(key.spent_until)}` };
       }
       if (key.sleep_until && new Date(key.sleep_until) > now) {
-        return { tone: 'amber', text: `rate limited until ${when(key.sleep_until)}` };
+        return { tone: 'amber', short: 'rate limited', text: `rate limited until ${when(key.sleep_until)}` };
       }
       return { tone: 'green', text: 'ready' };
     },
@@ -136,6 +168,9 @@ export function firecrawlKeysPage() {
     // "1,234 of 3,000"; "1,400 (plan 1,000)" when coupon or extra credits top the plan
     creditsText(key) {
       if (key.credits_remaining === null) {
+        if (this.providerOf(key.provider)?.checks_credits === false) {
+          return 'not available';
+        }
         return key.credits_error ? 'check failed' : 'not checked';
       }
       const left = key.credits_remaining.toLocaleString();

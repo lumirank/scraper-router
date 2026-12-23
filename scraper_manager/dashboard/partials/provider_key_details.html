@@ -2,7 +2,8 @@
 <div class="panel" :class="panelClass(k)">
   <div class="panel-head">
     <div class="panel-badges grow">
-      <h3 x-text="'Firecrawl key ' + k.name"></h3>
+      <h3 x-text="'Key ' + k.name"></h3>
+      <span class="tag" x-badge="['provider', k.provider]"></span>
       <span class="pill" x-badge="state(k)"></span>
     </div>
     <button type="button" class="btn btn-md" x-on:click.stop="rowOpen = null">Minimise</button>
@@ -16,16 +17,15 @@
     <div><dt>Calls</dt><dd x-text="$fmt.number(k.calls)"></dd></div>
     <div><dt>Failures</dt><dd x-text="$fmt.number(k.failures)"></dd></div>
     <div><dt>Last used</dt><dd x-text="$fmt.when(k.last_used_at) || 'never'"></dd></div>
-    <div><dt>Source</dt><dd x-text="k.from_env ? 'FIRECRAWL_API_KEYS' : 'dashboard'"></dd></div>
     <div><dt>Added</dt><dd x-text="$fmt.when(k.created_at)"></dd></div>
   </dl>
   <div class="block">
     <h4>Calls by status, all time</h4>
-    <template x-for="counts in [$store.counts.of('firecrawl_keys', k.id)]" :key="k.id">
+    <template x-for="counts in [$store.counts.of('provider_keys', k.id)]" :key="k.id">
       <div data-partial="partials/count_chips.html"></div>
     </template>
   </div>
-  <p class="muted">Calls count under the last pool key they took. Firecrawl counts credits per team; keys of 1 team show the same numbers.</p>
+  <p class="muted">Calls count under the last pool key they took.<span x-show="k.provider === 'firecrawl_cloud'"> Firecrawl counts credits per team; keys of 1 team show the same numbers.</span></p>
   <p class="note-bad wrap" x-show="k.credits_error" x-text="'Credit check: ' + k.credits_error"></p>
   <p class="note-bad wrap" x-show="k.last_error" x-text="'Last error: ' + k.last_error"></p>
 </div>

@@ -109,8 +109,8 @@ cd scraper-router
         <table>
           <thead><tr><th>Install</th><th>Folder</th><th>Asks for</th></tr></thead>
           <tbody>
-            <tr><td>Server, Docker</td><td><code>/opt/scraper-manager</code></td><td>Image tag, <code>POSTGRES_PASSWORD</code>, <code>FIRECRAWL_API_KEYS</code>, HTTPS, port, admin user</td></tr>
-            <tr><td>Server, Native</td><td><code>/opt/scraper-router</code></td><td><code>FIRECRAWL_API_KEYS</code>, HTTPS, port, <code>SERVER_HOST</code>, admin user</td></tr>
+            <tr><td>Server, Docker</td><td><code>/opt/scraper-manager</code></td><td>Image tag, <code>POSTGRES_PASSWORD</code>, HTTPS, port, admin user</td></tr>
+            <tr><td>Server, Native</td><td><code>/opt/scraper-router</code></td><td>HTTPS, port, <code>SERVER_HOST</code>, admin user</td></tr>
             <tr><td>Worker, Docker</td><td><code>/opt/worker-shell</code></td><td>Image tag, server address, worker API key, worker name, providers</td></tr>
             <tr><td>Worker, Native</td><td><code>/opt/scraper-router</code></td><td>Server address, worker API key, worker name, providers</td></tr>
           </tbody>
@@ -130,7 +130,7 @@ cd scraper-router
       <div class="code">
         <div class="code__bar"><span class="code__title">examples</span></div>
 <pre data-lang="bash"><code># Server with Docker and 2 pool keys
-./install.sh --manager --docker --yes --firecrawl-keys fc-key-1,fc-key-2
+./install.sh --manager --docker --yes
 
 # Server, native, behind HTTPS
 SCRAPER_ADMIN_PASSWORD='a-strong-password' ./install.sh --manager --native --yes --https
@@ -150,7 +150,6 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
             <tr><td><code>--dir PATH</code></td><td>Install folder</td></tr>
             <tr><td><code>--version TAG</code></td><td>Image version, Docker only; <code>latest</code> by default</td></tr>
             <tr><td><code>--ref REF</code></td><td>Git branch or tag; <code>main</code> by default</td></tr>
-            <tr><td><code>--firecrawl-keys KEYS</code></td><td>Server: Firecrawl API keys, comma separated</td></tr>
             <tr><td><code>--https</code>, <code>--no-https</code></td><td>Server: <code>AUTH_COOKIE_SECURE</code></td></tr>
             <tr><td><code>--port PORT</code></td><td>Server: <code>SERVER_PORT</code></td></tr>
             <tr><td><code>--host ADDRESS</code></td><td>Server, Native only: <code>SERVER_HOST</code></td></tr>
@@ -169,7 +168,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
       <h2 id="first-steps">First steps</h2>
       <ol>
         <li>Open the dashboard at the server URL, <code>http://127.0.0.1:8060</code> by default, and sign in.</li>
-        <li>Firecrawl keys tab: check the pool keys and their credits.</li>
+        <li>Provider keys tab: add a key for each cloud provider, such as <code>firecrawl_cloud</code>, and check its credits.</li>
         <li>Access keys tab: create a key of kind <code>client</code> for each app.</li>
         <li>Send a request with that key; the Calls tab shows it. See the <a href="./#quickstart">Quickstart</a>.</li>
         <li>Optional: create a key of kind <code>worker</code>, then <a href="#workers">add a worker</a>.</li>
@@ -257,7 +256,6 @@ docker compose up -d</code></pre>
             <tr><td><code>DB_URL</code></td><td>local Postgres container</td><td>Postgres connection URL</td></tr>
             <tr><td><code>AUTH_SESSION_TTL_HOURS</code></td><td><code>168</code></td><td>Hours a dashboard login lasts</td></tr>
             <tr><td><code>AUTH_COOKIE_SECURE</code></td><td><code>false</code></td><td><code>true</code> behind HTTPS</td></tr>
-            <tr><td><code>FIRECRAWL_API_KEYS</code></td><td>empty</td><td>Pool keys, comma separated</td></tr>
             <tr><td><code>FIRECRAWL_BASE_URL</code></td><td><code>https://api.firecrawl.dev/v2</code></td><td>Firecrawl API root</td></tr>
             <tr><td><code>SELF_HOSTED_FIRECRAWL_URL</code></td><td>empty</td><td>Self-hosted Firecrawl of provider <code>firecrawl</code>, after its workers</td></tr>
             <tr><td><code>SELF_HOSTED_FIRECRAWL_API_KEY</code></td><td>empty</td><td>Its bearer key, when its auth is on</td></tr>
