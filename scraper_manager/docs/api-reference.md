@@ -71,7 +71,8 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -124,7 +125,8 @@ Reads the sitemap and links of a site without scraping each page. Runs on `firec
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. |
 | `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
@@ -170,7 +172,8 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of [SearchSource](#searchsource) | no | `["web"]` | Which results; every value is in `SearchSource`. |
@@ -221,7 +224,8 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -1155,7 +1159,8 @@ A site to crawl and what to read from each page. `firecrawl` (the self-hosted UR
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -1371,7 +1376,8 @@ A site whose URLs to list; unknown fields get 422. `firecrawl` or `firecrawl_clo
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. |
 | `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
@@ -1544,7 +1550,8 @@ A page to scrape and what to return.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -1604,7 +1611,8 @@ A web search, with optional scraping of each result; unknown fields get 422. `fi
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of [SearchSource](#searchsource) | no | `["web"]` | Which results; every value is in `SearchSource`. |

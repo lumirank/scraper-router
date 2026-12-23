@@ -168,11 +168,27 @@ curl -s -X POST $BASE/scrape \
 
 - A string of provider names, separated by commas; spaces around a name are ignored.
 - Each name at most once; at least 1 name; an unknown name gets `422`.
-- Only listed providers run the request. A provider not listed never runs it.
+- Only listed providers run the request, unless `provider_fallback` is `true`.
+
+### Provider fallback
+
+`provider_fallback` in the same bodies; `false` by default.
+
+- `true`: the listed providers run first, in order; then every other provider.
+  - The others follow in the order of `DEFAULT_PROVIDERS`, then any provider it leaves out.
+- It covers a listed provider that fails, is not available, or does not support the request.
+- `400 provider_rejected` and `503 job_cancelled` still end the request.
+- It can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it.
+- Each provider gets its own timeout, so a failing request can take longer.
+- The reply's `provider` names who ran it.
+
+```json
+{"url": "https://example.com", "providers": "crawl4ai", "provider_fallback": true}
+```
 
 ### Steps
 
-1. The server drops each listed provider that does not support the request.
+1. The server drops each provider in the list that does not support the request; with `provider_fallback`, the list holds every provider.
    - None left: `400 provider_unsupported`; no call is logged.
 2. The first remaining provider that is available runs it.
    - None available: `503 no_provider_available`; no call is logged.
@@ -198,6 +214,7 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | map, `"crawl4ai,firecrawl_cloud"` | `firecrawl_cloud` | `200`, `provider: firecrawl_cloud` |
 | scrape, `"crawl4ai,firecrawl_cloud"`, the worker fails | `crawl4ai`, then `firecrawl_cloud` | `200`, `provider: firecrawl_cloud` |
 | scrape, `"crawl4ai"`, the worker fails | `crawl4ai` | `502 provider_failed` |
+| the same, with `provider_fallback: true` | `crawl4ai`, then `firecrawl_cloud`; `firecrawl` is not available | `200`, `provider: firecrawl_cloud` |
 | map, `"crawl4ai"` | none | `400 provider_unsupported` |
 | scrape, `"firecrawl"` | none | `503 no_provider_available` |
 | scrape with a bad field, `"firecrawl_cloud,crawl4ai"` | `firecrawl_cloud` answers 400 | `400 provider_rejected`; `crawl4ai` does not run it |
@@ -287,6 +304,7 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 |---|---|---|---|
 | `url` | string, http or https, up to 2000 | required | The page. |
 | `providers` | string or null | `null` | Providers that may run it, comma separated, in order. See [Routing](#routing). |
+| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
 | `formats` | list of [PageFormat](#pageformat), 1 or more | `["markdown"]` | What to return. |
 | `json_schema` | object | none | JSON Schema the `json` result follows. |
 | `json_prompt` | string, up to 10000 | none | What to extract into the `json` result. |
@@ -359,6 +377,7 @@ Reply:
 |---|---|---|---|
 | `url` | string | required | The site. |
 | `providers` | string or null | `null` | As in [Routing](#routing); `crawl4ai` does not support map. |
+| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
 | `search` | string | none | Order the URLs by relevance to this text. |
 | `limit` | int, 1 to 100000 | Firecrawl's 5000 | Most URLs to return. |
 | `include_subdomains` | bool | `true` | Include URLs on subdomains. |
@@ -393,6 +412,7 @@ Reply:
 |---|---|---|---|
 | `query` | string, 1 to 500 | required | What to search for. |
 | `providers` | string or null | `null` | As in [Routing](#routing); `crawl4ai` does not support search. |
+| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
 | `limit` | int, 1 to 100 | `10` | Most results per source. |
 | `sources` | list of [SearchSource](#searchsource), 1 or more | `["web"]` | Which results. |
 | `time_range` | [TimeRange](#timerange) | none | Only results from this past period. |
@@ -424,6 +444,7 @@ Reply:
 |---|---|---|---|
 | `url` | string | required | Where the crawl starts. |
 | `providers` | string or null | `null` | As in [Routing](#routing); `crawl4ai` does not support crawl. |
+| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
 | `limit` | int, 1 to 10000 | `100` | Most pages to crawl. |
 | `include_paths` | list of regex strings | none | Only URL paths matching these. |
 | `exclude_paths` | list of regex strings | none | Skip URL paths matching these. |
@@ -718,7 +739,7 @@ How 1 worker try ended, in a call's `worker_attempts`.
 | Status | `error.code` | Meaning | Moves to the next provider | Retry? |
 |---|---|---|---|---|
 | `400` | `provider_rejected` | The provider refused a value in the request. | ❌ | No; fix the request. |
-| `400` | `provider_unsupported` | No listed provider supports this operation or these fields. | | No; change `providers` or the request. |
+| `400` | `provider_unsupported` | No listed provider supports this operation or these fields. | | No; change `providers`, set `provider_fallback`, or change the request. |
 | `401` | `invalid_key` | Missing, wrong, or disabled client key. | | No. |
 | `402` | `pool_out_of_credits` | Every pool key is out of credits. | ✅ | Later. |
 | `404` | `job_not_found` | No crawl with this id for this client key. | | No. |

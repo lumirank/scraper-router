@@ -776,3 +776,65 @@ def test_handshake_tells_the_message_limit(client):
         headers = dict(ws.extra_headers)
     limit = str(hub_module.WORKER_MAX_MESSAGE_BYTES).encode()
     assert headers[b"x-max-message-bytes"] == limit
+
+
+def test_provider_fallback_tries_every_other_provider(
+    client, fake_firecrawl, monkeypatch
+):
+    fake_firecrawl.replies["fc-a"] = page_reply("# From the API")
+    only_c4 = {**BODY, "providers": "crawl4ai"}
+    fallback = {**only_c4, "provider_fallback": True}
+    with connect(client) as ws:
+        hello(ws, "c4-pc", providers=("crawl4ai",))
+
+        def scrape(body, success):
+            thread, out = scrape_async(client, body)
+            job = ws.receive_json()
+            assert "provider_fallback" not in job["options"]
+            ws.send_json(crawl4ai_result(job, success=success))
+            return finish(thread, out)
+
+        off = scrape(only_c4, success=False)
+        served = scrape(fallback, success=True)
+        moved = scrape(fallback, success=False)
+        # crawl4ai has no map
+        no_map = {"url": BODY["url"], "providers": "crawl4ai"}
+        unsupported = finish(*scrape_async(client, no_map, "map"))
+        fake_firecrawl.replies["fc-a"] = (200, {}, {"success": True, "links": []})
+        mapped = finish(
+            *scrape_async(client, {**no_map, "provider_fallback": True}, "map")
+        )
+
+        # A bad request ends here; crawl4ai gets no job
+        fake_firecrawl.replies["fc-a"] = (400, {}, {"success": False, "error": "bad"})
+        rejected = finish(
+            *scrape_async(client, {**fallback, "providers": "firecrawl_cloud"})
+        )
+        assert pending("c4-pc") == 0
+
+    assert off["error"]["code"] == "provider_failed"
+    assert served["provider"] == "crawl4ai"
+    assert moved["provider"] == "firecrawl_cloud"
+    assert unsupported["error"]["code"] == "provider_unsupported"
+    assert mapped["provider"] == "firecrawl_cloud"
+    assert rejected["error"]["code"] == "provider_rejected"
+
+    # crawl4ai has no worker now
+    fake_firecrawl.replies["fc-a"] = page_reply("# From the API")
+    offline = finish(*scrape_async(client, fallback))
+    assert offline["provider"] == "firecrawl_cloud"
+
+
+def test_provider_fallback_order(monkeypatch):
+    monkeypatch.setattr(routing, "DEFAULT_PROVIDERS", ("firecrawl_cloud", "crawl4ai"))
+    assert routing.candidates(["crawl4ai"]) == ("crawl4ai",)
+    assert routing.candidates(["crawl4ai"], True) == (
+        "crawl4ai",
+        "firecrawl_cloud",
+        "firecrawl",
+    )
+    assert routing.candidates(None, True) == (
+        "firecrawl_cloud",
+        "crawl4ai",
+        "firecrawl",
+    )

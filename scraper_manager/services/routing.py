@@ -32,19 +32,30 @@ def _default_providers(raw: str | None) -> tuple[Provider, ...]:
 DEFAULT_PROVIDERS = _default_providers(os.getenv("DEFAULT_PROVIDERS"))
 
 
-def candidates(providers: list[Provider] | None) -> tuple[Provider, ...]:
-    """The request's list, or DEFAULT_PROVIDERS when it sent none."""
-    return tuple(providers) if providers else DEFAULT_PROVIDERS
+def candidates(
+    providers: list[Provider] | None, fallback: bool = False
+) -> tuple[Provider, ...]:
+    """The request's list, or DEFAULT_PROVIDERS when it sent none.
+
+    With fallback, every other provider follows: DEFAULT_PROVIDERS, then the rest."""
+    listed = tuple(providers) if providers else DEFAULT_PROVIDERS
+    if not fallback:
+        return listed
+    # dict keeps the first place of each name
+    return tuple(dict.fromkeys((*listed, *DEFAULT_PROVIDERS, *PROVIDER_SPECS)))
 
 
 def supported(
-    operation: Operation, fields: dict, providers: list[Provider] | None
+    operation: Operation,
+    fields: dict,
+    providers: list[Provider] | None,
+    fallback: bool = False,
 ) -> list[ProviderOperation] | Failure:
-    """The listed providers that run this operation and fields, in order.
+    """The candidate providers that run this operation and fields, in order.
 
     None does: 400 provider_unsupported, with the reason of each."""
     runs, reasons = [], []
-    for provider in candidates(providers):
+    for provider in candidates(providers, fallback):
         reason = unsupported_reason(provider, operation, fields)
         if reason is None:
             runs.append(OPERATIONS[(provider, operation)])
@@ -55,7 +66,8 @@ def supported(
     return Failure(
         400,
         ErrorCode.PROVIDER_UNSUPPORTED,
-        "No listed provider runs this request: " + "; ".join(reasons),
+        f"No {'' if fallback else 'listed '}provider runs this request: "
+        + "; ".join(reasons),
     )
 
 

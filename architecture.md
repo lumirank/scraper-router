@@ -10,6 +10,7 @@ System view across all parts, plus the internals of each part.
 - The request body's `providers` lists who may run it, comma separated, in order:
   - omitted: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default
   - only listed providers run it; a failure moves it to the next listed one
+  - `provider_fallback: true` tries every other provider after them
 
 ## Deployment
 

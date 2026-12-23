@@ -47,6 +47,7 @@ Draft. Each section firms up as its code lands.
 | `firecrawl_cloud` | all 4 | The Firecrawl API, with a pool key | nothing |
 
 - The request's `providers`: a comma-separated list of provider names, in order.
+  - `provider_fallback: true` adds every other provider after them: `DEFAULT_PROVIDERS` order, then the rest of `PROVIDER_SPECS`.
   - `core/enums.py` `parse_providers` checks it: known names, each at most once, at least 1; else `422`.
   - Omitted or null: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default; an invalid value logs a warning and uses that default.
   - Only listed providers run the request.
@@ -438,5 +439,5 @@ Tables:
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
 - `test_workers.py` covers Crawl4AI: worker-only runs, the reply mapping, per-provider heartbeat.
-- `test_workers.py` covers `providers`: list order, unsupported providers skipped, failover, a final 400, `DEFAULT_PROVIDERS`, `no_provider_available`, instance ids, 422s.
+- `test_workers.py` covers `providers`: list order, unsupported providers skipped, failover, `provider_fallback`, a final 400, `DEFAULT_PROVIDERS`, `no_provider_available`, instance ids, 422s.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.

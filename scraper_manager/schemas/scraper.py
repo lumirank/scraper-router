@@ -57,8 +57,13 @@ class ProviderField(DocModel):
         default=None, max_length=100, examples=["firecrawl,firecrawl_cloud"]
     )
     """Providers that may run the request, comma separated, in order: `firecrawl`,
-    `crawl4ai`, `firecrawl_cloud`. Only listed providers run it. Omitted or null:
-    `DEFAULT_PROVIDERS`. Each name at most once."""
+    `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless
+    `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at
+    most once."""
+    provider_fallback: bool = False
+    """True: once every listed provider failed, is not available, or does not support
+    the request, try every other provider. Can run on `firecrawl_cloud`, which spends
+    credits, even when `providers` does not list it."""
 
     @field_validator("providers")
     @classmethod

@@ -129,7 +129,8 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 | `"crawl4ai,firecrawl_cloud"` | `crawl4ai`, then `firecrawl_cloud` |
 | `"crawl4ai"` | `crawl4ai` only |
 
-- Only listed providers run the request.
+- Only listed providers run the request, unless `"provider_fallback": true` is set.
+  - It then tries every other provider after the listed ones; that can spend credits.
 - A listed provider that does not support the request is skipped; none left: `400 provider_unsupported`.
 - None can take it now: `503 no_provider_available`.
 - A failure moves it to the next listed provider; `400 provider_rejected` ends it.

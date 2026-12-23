@@ -360,7 +360,7 @@ X-API-Key: sc_your_client_key</code></pre>
         <h2 id="scrape">Scrape a page</h2>
         <div class="endpoint__route"><span class="method method--post">POST</span>/scrape</div>
         <div class="pills"><span class="pill">Client key</span><span class="pill">3 providers</span><span class="pill">Failover</span></div>
-        <p>Reads 1 page. Send <code>url</code>, <code>providers</code>, and any <a href="#page-fields">page fields</a>. <code>data</code> is 1 <a href="#page">page</a>.</p>
+        <p>Reads 1 page. Send <code>url</code>, <code>providers</code>, <code>provider_fallback</code>, and any <a href="#page-fields">page fields</a>. <code>data</code> is 1 <a href="#page">page</a>.</p>
 
         <h4>Body</h4>
         <div class="table-wrap">
@@ -369,6 +369,7 @@ X-API-Key: sc_your_client_key</code></pre>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td>The page, http or https.</td></tr>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. See <a href="#routing">Routing</a>.</td></tr>
+              <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code> by default. <code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
               <tr><td><a href="#page-fields">page fields</a></td><td class="type"></td><td><code>formats</code>, <code>json_schema</code>, <code>json_prompt</code>, <code>only_main_content</code>, <code>screenshot_options</code>, <code>include_tags</code>, <code>exclude_tags</code>, <code>wait_for_ms</code>, <code>timeout_ms</code>, <code>headers</code>.</td></tr>
             </tbody>
           </table>
@@ -475,6 +476,7 @@ console.log(page.json.price);</code></pre>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>The site.</td></tr>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
+              <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
               <tr><td><code>search</code></td><td class="type">string</td><td></td><td>Order the URLs by relevance to this text.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td>Firecrawl's 5000</td><td>Most URLs to return.</td></tr>
               <tr><td><code>include_subdomains</code></td><td class="type">boolean</td><td><code>true</code></td><td>Include URLs on subdomains.</td></tr>
@@ -572,6 +574,7 @@ data.links.forEach((link) => console.log(link.url));</code></pre>
             <tbody>
               <tr><td><code>query</code> <span class="req">required</span></td><td class="type">string, up to 500</td><td></td><td>What to search for.</td></tr>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
+              <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 100</td><td><code>10</code></td><td>Most results per source.</td></tr>
               <tr><td><code>sources</code></td><td class="type">array</td><td><code>["web"]</code></td><td>Any of <code>web</code>, <code>news</code>, <code>images</code>.</td></tr>
               <tr><td><code>time_range</code></td><td class="type">string</td><td></td><td><code>hour</code>, <code>day</code>, <code>week</code>, <code>month</code>, or <code>year</code>.</td></tr>
@@ -699,6 +702,7 @@ data.web.forEach((r) => console.log(r.title, r.url));</code></pre>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>Where the crawl starts.</td></tr>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
+              <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 10000</td><td><code>100</code></td><td>Most pages to crawl.</td></tr>
               <tr><td><code>include_paths</code></td><td class="type">array of string</td><td></td><td>Only URL paths matching these regular expressions.</td></tr>
               <tr><td><code>exclude_paths</code></td><td class="type">array of string</td><td></td><td>Skip URL paths matching these regular expressions.</td></tr>
@@ -1086,11 +1090,26 @@ if (body.success) {
       <ul>
         <li>Provider names, separated by commas; spaces around a name are ignored.</li>
         <li>Each name at most once; at least 1 name; an unknown name gets <code>422</code>.</li>
-        <li>Only listed providers run the request.</li>
+        <li>Only listed providers run the request, unless <code>provider_fallback</code> is <code>true</code>.</li>
+      </ul>
+      <h3 id="routing-fallback" data-toc-item data-toc-label="Provider fallback">Provider fallback</h3>
+      <p><code>provider_fallback</code> in the same bodies; <code>false</code> by default.</p>
+      <div class="code">
+        <div class="code__bar"><span class="code__title">body</span></div>
+<pre data-lang="json"><code>{"url": "https://example.com", "providers": "crawl4ai", "provider_fallback": true}</code></pre>
+      </div>
+      <ul>
+        <li><code>true</code>: the listed providers run first, in order; then every other provider.</li>
+        <li>The others follow in the order of <code>DEFAULT_PROVIDERS</code>, then any provider it leaves out.</li>
+        <li>It covers a listed provider that fails, is not available, or does not support the request.</li>
+        <li><code>400 provider_rejected</code> and <code>503 job_cancelled</code> still end the request.</li>
+        <li>It can run on <code>firecrawl_cloud</code>, which spends credits, even when <code>providers</code> does not list it.</li>
+        <li>Each provider gets its own timeout, so a failing request can take longer.</li>
+        <li>The reply's <code>provider</code> names who ran it.</li>
       </ul>
       <h3 id="routing-steps" data-toc-item data-toc-label="Steps">Steps</h3>
       <ol>
-        <li>The server drops each listed provider that does not support the request. None left: <code>400 provider_unsupported</code>; no call is logged.</li>
+        <li>The server drops each provider in the list that does not support the request; with <code>provider_fallback</code>, the list holds every provider. None left: <code>400 provider_unsupported</code>; no call is logged.</li>
         <li>The first remaining provider that is available runs it. None: <code>503 no_provider_available</code>; no call is logged.</li>
         <li>The provider runs it, as in <a href="#providers">Providers</a>.</li>
         <li>Success: the reply goes out.</li>

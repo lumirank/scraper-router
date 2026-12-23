@@ -257,6 +257,7 @@ make server-create-user USERNAME=admin
 - Every route takes a client key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - Bodies use our own snake_case fields; unknown fields get 422.
 - `providers`: provider names, comma separated, in order, such as `"crawl4ai,firecrawl_cloud"`.
+- `provider_fallback`: `true` tries every other provider after the listed ones; `false` by default; can spend credits.
   - Omitted or null: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default.
   - Only listed providers run the request; each name at most once; an unknown name gets 422.
   - Listed providers that do not support the operation or fields are dropped; none left: `400 provider_unsupported`.

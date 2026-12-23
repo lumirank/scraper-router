@@ -83,11 +83,13 @@ def run_request(
     body: DocModel,
     finish: Finish | None = None,
 ) -> Reply:
-    """Run the request on its listed providers in order; log each change."""
+    """Run the request on its candidate providers in order; log each change."""
     if api_key is None:
         return Reply(error_body(INVALID_KEY), INVALID_KEY)
     fields = body.model_dump(mode="json")
-    runs = routing.supported(operation, fields, body.provider_list())
+    runs = routing.supported(
+        operation, fields, body.provider_list(), body.provider_fallback
+    )
     if isinstance(runs, Failure):
         return Reply(error_body(runs), runs)
     run, skipped = routing.next_available(db, runs)
@@ -95,7 +97,8 @@ def run_request(
         failure = Failure(
             503,
             ErrorCode.NO_PROVIDER_AVAILABLE,
-            "No listed provider can run this request now: " + "; ".join(skipped),
+            f"No {'' if body.provider_fallback else 'listed '}provider can run this "
+            "request now: " + "; ".join(skipped),
         )
         return Reply(error_body(failure), failure)
 

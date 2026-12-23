@@ -27,6 +27,7 @@ export function blankForm() {
   return {
     // Providers in the order picked; empty: DEFAULT_PROVIDERS
     providers: [],
+    providerFallback: false,
     url: '',
     query: '',
     formats: ['markdown'],
@@ -91,7 +92,10 @@ function pageFields(form) {
 
 // The request body for an operation; empty fields are left out, so the API defaults apply
 export function buildBody(op, form) {
-  const common = { providers: form.providers.length ? form.providers.join(',') : undefined };
+  const common = {
+    providers: form.providers.length ? form.providers.join(',') : undefined,
+    provider_fallback: form.providerFallback || undefined,
+  };
   const bodies = {
     scrape: () => ({ url: form.url.trim(), ...common, ...pageFields(form) }),
     map: () => ({

@@ -50,7 +50,8 @@
               </template>
             </div>
           </fieldset>
-          <p class="field-note" x-text="'Runs on: ' + providersText() + '. Only listed providers run it; a failure moves it to the next one.'"></p>
+          <p class="field-note" x-text="'Runs on: ' + providersText() + (form.providerFallback ? ', then every other provider; this can spend credits.' : '. Only listed providers run it; a failure moves it to the next one.')"></p>
+          <label class="check"><input type="checkbox" x-model="form.providerFallback" />Try every other provider if these fail</label>
 
           <fieldset class="field-set" x-show="op === 'scrape' || op === 'crawl'">
             <legend>Formats</legend>
