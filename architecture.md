@@ -107,6 +107,7 @@ System view across all parts, plus the internals of each part.
   - `update` dumps the manager database to `backups/` first; a Native worker updates through `worker-shell update`
   - `remove` keeps `.env` and data unless told to delete them; it renames `docker-compose.yml` to `.bak`, so detection skips the folder
 - `.github/workflows/` holds CI; GitHub reads workflows only from the repo root.
+- `.github/workflows/scraper-manager-tests.yml` and `worker-shell-tests.yml` lint and test a part, on a push to `main` or a pull request that touches it.
 - `.github/workflows/release.yml` creates the project's GitHub Release on a `v*` tag:
   - `.github/scripts/release_notes.sh` checks the version, `X.Y.Z` or `X.Y.Z-rc.N`, and prints its section of the root `CHANGELOG.md`
   - an `-rc.N` tag creates a pre-release

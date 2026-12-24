@@ -10,10 +10,19 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/lumirank/scraper-router/releases"><img src="https://img.shields.io/github/v/release/lumirank/scraper-router?filter=v*&amp;label=release" alt="Latest release"></a>
+  <a href="https://github.com/lumirank/scraper-router/pkgs/container/scraper-manager"><img src="https://img.shields.io/github/v/tag/lumirank/scraper-router?filter=scraper-manager-v*&amp;label=scraper-manager&amp;logo=docker&amp;logoColor=white&amp;color=2496ED" alt="scraper-manager image version"></a>
+  <a href="https://github.com/lumirank/scraper-router/pkgs/container/worker-shell"><img src="https://img.shields.io/github/v/tag/lumirank/scraper-router?filter=worker-shell-v*&amp;label=worker-shell&amp;logo=docker&amp;logoColor=white&amp;color=2496ED" alt="worker-shell image version"></a>
+  <img src="https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.12+">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
-  <a href="https://github.com/lumirank/scraper-router/pkgs/container/scraper-manager"><img src="https://img.shields.io/badge/image-scraper--manager-2496ED?logo=docker&logoColor=white" alt="scraper-manager image"></a>
-  <a href="https://github.com/lumirank/scraper-router/pkgs/container/worker-shell"><img src="https://img.shields.io/badge/image-worker--shell-2496ED?logo=docker&logoColor=white" alt="worker-shell image"></a>
-  <img src="https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12+">
+</p>
+
+<p align="center">
+  <a href="https://github.com/lumirank/scraper-router/actions/workflows/scraper-manager-tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/lumirank/scraper-router/scraper-manager-tests.yml?label=manager%20tests" alt="manager tests"></a>
+  <a href="https://github.com/lumirank/scraper-router/actions/workflows/worker-shell-tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/lumirank/scraper-router/worker-shell-tests.yml?label=worker%20tests" alt="worker tests"></a>
+  <a href="https://github.com/lumirank/scraper-router/actions/workflows/scraper-manager-image.yml"><img src="https://img.shields.io/github/actions/workflow/status/lumirank/scraper-router/scraper-manager-image.yml?label=manager%20image%20build" alt="manager image build"></a>
+  <a href="https://github.com/lumirank/scraper-router/actions/workflows/worker-shell-image.yml"><img src="https://img.shields.io/github/actions/workflow/status/lumirank/scraper-router/worker-shell-image.yml?label=worker%20image%20build" alt="worker image build"></a>
+  <a href="https://github.com/lumirank/scraper-router/actions/workflows/website.yml"><img src="https://img.shields.io/github/actions/workflow/status/lumirank/scraper-router/website.yml?label=docs%20site" alt="docs site"></a>
 </p>
 
 <p align="center">

@@ -1,0 +1,37 @@
+# Lints and tests worker_shell.
+# Runs on pushes to main and pull requests that touch it, or by hand.
+name: worker_shell tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "worker_shell/**"
+      - ".github/workflows/worker-shell-tests.yml"
+  pull_request:
+    paths:
+      - "worker_shell/**"
+      - ".github/workflows/worker-shell-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker_shell
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run pytest

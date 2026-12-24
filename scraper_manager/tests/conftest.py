@@ -16,6 +16,8 @@ os.environ["SELF_HOSTED_FIRECRAWL_URL"] = ""
 os.environ["SELF_HOSTED_FIRECRAWL_API_KEY"] = ""
 # Tests that answer as a worker turn heartbeats on themselves
 os.environ["WORKER_HEARTBEAT_SECONDS"] = "0"
+# The timeout defaults to the interval; 0 fails every heartbeat
+os.environ["WORKER_HEARTBEAT_TIMEOUT_SECONDS"] = "15"
 
 import pytest
 from alembic import command

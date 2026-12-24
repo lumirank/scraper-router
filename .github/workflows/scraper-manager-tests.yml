@@ -1,0 +1,53 @@
+# Lints and tests scraper_manager.
+# Runs on pushes to main and pull requests that touch it, or by hand.
+name: scraper_manager tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scraper_manager/**"
+      - ".github/workflows/scraper-manager-tests.yml"
+  pull_request:
+    paths:
+      - "scraper_manager/**"
+      - ".github/workflows/scraper-manager-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scraper_manager
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: scraper_manager
+          POSTGRES_PASSWORD: scraper_manager
+          POSTGRES_DB: scraper_manager
+        ports: ["5436:5432"]
+        options: >-
+          --health-cmd "pg_isready -U scraper_manager"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DB_URL: postgresql+psycopg://scraper_manager:scraper_manager@localhost:5436/scraper_manager
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scraper_manager/requirements.txt
+
+      - run: pip install -r requirements.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
