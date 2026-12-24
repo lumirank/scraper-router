@@ -367,6 +367,8 @@ Tables:
 
 - `providers/crawl4ai/fields.py` maps our scrape fields to a Crawl4AI `POST /crawl` body, and 1 result back to our page.
   - `unsupported_reason`: format `json` or `headers`; the Crawl4AI server refuses request headers.
+  - `scrape_body`: `BrowserConfig` viewport 1920x1080, Firecrawl's desktop size.
+  - `scrape_body`: a screenshot without `wait_for_ms` waits `SCREENSHOT_WAIT_SECONDS` (1.5) after load, so animations finish.
   - `scrape_body`: `CrawlerRunConfig` params: `cache_mode` `bypass`, `screenshot`, `scan_full_page` for `screenshot_options.full_page`, `css_selector` from `include_tags`, `excluded_selector` from `exclude_tags`, `excluded_tags` for `only_main_content`, `delay_before_return_html`, `page_timeout`.
   - `read_scrape(result, formats)`: `markdown.raw_markdown`, `cleaned_html` as `html`, `html` as `raw_html`, link hrefs, screenshot as a data URL; None when a requested format is missing.
     - Without `quality`, a screenshot that is not a PNG counts as missing: Crawl4AI draws a capture error on a JPEG.

@@ -567,7 +567,12 @@ def test_crawl4ai_scrape_runs_only_on_a_crawl4ai_worker(client, fake_firecrawl):
             "crawl4ai",
             "https://example.com",
         )
+        assert job["options"]["browser_config"] == {
+            "type": "BrowserConfig",
+            "params": {"viewport_width": 1920, "viewport_height": 1080},
+        }
         params = job["options"]["crawler_config"]["params"]
+        assert "delay_before_return_html" not in params
         assert params["css_selector"] == "main"
         assert params["excluded_tags"] == ["header", "nav", "footer", "aside"]
         assert "urls" not in job["options"]
@@ -743,13 +748,17 @@ def test_crawl4ai_screenshot(client, fake_firecrawl):
 
         params, visible = scrape(body, png)
         full_params, _ = scrape(
-            {**body, "screenshot_options": {"full_page": True}}, png
+            {**body, "screenshot_options": {"full_page": True}, "wait_for_ms": 500},
+            png,
         )
         # Crawl4AI draws a capture error on a JPEG
         _, failed = scrape(body, "/9j/4AAQSkZJRg==")
 
     assert params["screenshot"] is True
     assert "scan_full_page" not in params
+    # A screenshot without wait_for_ms waits 1.5s; the client's value wins
+    assert params["delay_before_return_html"] == 1.5
+    assert full_params["delay_before_return_html"] == 0.5
     assert full_params["scan_full_page"] is True
     assert visible["data"]["screenshot"] == f"data:image/png;base64,{png}"
     assert failed["success"] is False

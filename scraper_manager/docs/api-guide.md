@@ -609,6 +609,8 @@ The names in `providers`, and the reply's `provider`.
 
 - With `quality`, both providers give a JPEG; without it `crawl4ai` gives a PNG.
 - `crawl4ai` keeps a PNG for a page over 65535 pixels tall, the most a JPEG holds.
+- Both providers render the page in a 1920x1080 window; without `full_page` the screenshot is that window.
+- `crawl4ai` waits 1500 ms after the page loads before the screenshot, so animations finish; `wait_for_ms` sets another wait.
 
 ```json
 {

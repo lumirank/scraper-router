@@ -8,6 +8,10 @@ MAIN_CONTENT_EXCLUDED_TAGS = ["header", "nav", "footer", "aside"]
 PNG_BASE64_PREFIX = "iVBORw0KGgo"
 # First base64 characters of every JPEG
 JPEG_BASE64_PREFIX = "/9j/"
+# Browser window: Firecrawl's desktop size, so pages and screenshots get the desktop layout
+VIEWPORT = {"viewport_width": 1920, "viewport_height": 1080}
+# Seconds a screenshot waits after load without `wait_for_ms`, so animations finish
+SCREENSHOT_WAIT_SECONDS = 1.5
 
 
 def unsupported_reason(fields: dict) -> str | None:
@@ -38,12 +42,16 @@ def scrape_body(fields: dict) -> dict:
         params["excluded_selector"] = ", ".join(fields["exclude_tags"])
     if fields["only_main_content"]:
         params["excluded_tags"] = MAIN_CONTENT_EXCLUDED_TAGS
-    if fields.get("wait_for_ms"):
-        params["delay_before_return_html"] = fields["wait_for_ms"] / 1000
+    wait_ms = fields.get("wait_for_ms")
+    if wait_ms is None and "screenshot" in fields["formats"]:
+        params["delay_before_return_html"] = SCREENSHOT_WAIT_SECONDS
+    elif wait_ms:
+        params["delay_before_return_html"] = wait_ms / 1000
     if fields.get("timeout_ms"):
         params["page_timeout"] = fields["timeout_ms"]
     body = {
         "urls": [fields["url"]],
+        "browser_config": {"type": "BrowserConfig", "params": VIEWPORT},
         "crawler_config": {"type": "CrawlerRunConfig", "params": params},
     }
     if screenshot.get("quality") is not None:

@@ -350,6 +350,8 @@ X-API-Key: sc_your_client_key</code></pre>
         <li><code>screenshot_options.full_page</code>: <code>true</code> captures the full page height; <code>false</code> by default.</li>
         <li><code>screenshot_options.quality</code>: 1 to 100, gives a JPEG; a lower value gives a smaller image. Without it <code>crawl4ai</code> gives a PNG.</li>
         <li><code>crawl4ai</code> keeps a PNG for a page over 65535 pixels tall, even with <code>quality</code>.</li>
+        <li>Both providers render the page in a 1920x1080 window; without <code>full_page</code> the screenshot is that window.</li>
+        <li><code>crawl4ai</code> waits 1500 ms after the page loads before the screenshot, so animations finish; <code>wait_for_ms</code> sets another wait.</li>
         <li>A <code>crawl4ai</code> result over <code>WORKER_MAX_MESSAGE_MB</code> fails; the next listed provider runs the request.</li>
         <li>Which provider supports which field: <a href="#provider-capabilities">Capabilities</a>. A listed provider that does not support a field is skipped.</li>
         <li><code>crawl4ai</code>: <code>html</code> is the cleaned HTML, <code>raw_html</code> the full HTML, <code>screenshot</code> a <code>data:image/</code> URL, PNG or JPEG.</li>
