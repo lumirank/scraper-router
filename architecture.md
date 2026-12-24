@@ -107,6 +107,10 @@ System view across all parts, plus the internals of each part.
   - `update` dumps the manager database to `backups/` first; a Native worker updates through `worker-shell update`
   - `remove` keeps `.env` and data unless told to delete them; it renames `docker-compose.yml` to `.bak`, so detection skips the folder
 - `.github/workflows/` holds CI; GitHub reads workflows only from the repo root.
+- `.github/workflows/release.yml` creates the project's GitHub Release on a `v*` tag:
+  - `.github/scripts/release_notes.sh` checks the version, `X.Y.Z` or `X.Y.Z-rc.N`, and prints its section of the root `CHANGELOG.md`
+  - an `-rc.N` tag creates a pre-release
+  - the image workflows run on their own tags, `scraper-manager-v*` and `worker-shell-v*`, with their own versions
 - Each part is a standalone uv project in its own folder.
 - `scraper_manager/` keeps its own `CLAUDE.md` and `architecture.md` for its internals; worker_shell internals live in this file.
 - Each part holds its own files:
@@ -266,6 +270,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
 - Socket access gives the container root on the host Docker.
 - `.github/workflows/worker-shell-image.yml` publishes the image to `ghcr.io/lumirank/worker-shell`:
   - runs on a `worker-shell-v*` tag, or by hand
+  - an `-rc.N` tag pushes no `latest` or `X.Y`
   - builds `linux/amd64` and `linux/arm64`; logs in with `GITHUB_TOKEN`
 - `worker_shell/docker-compose.example.yml` runs the published image on a host without the repo:
   - `environment:` holds `SERVER_WS_URL`, `WORKER_API_KEY`, `WORKER_ID`, `PROVIDERS`, `CRAWL4AI_API_TOKEN`; secrets come from `.env` beside it

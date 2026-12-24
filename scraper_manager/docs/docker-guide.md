@@ -101,6 +101,7 @@ git push origin scraper-manager-v0.1.0
 ```
 
 - Tag `scraper-manager-v0.1.0` gives `0.1.0`, `0.1`, `latest`, and `sha-<short>`.
+- Tag `scraper-manager-v0.1.0-rc.1` gives `0.1.0-rc.1` and `sha-<short>`.
 - A manual run gives the branch name and `sha-<short>`.
 - Builds `linux/amd64` and `linux/arm64`; logs in with `GITHUB_TOKEN`.
 - The first push creates a private package; make it public in the package settings to pull without a login.

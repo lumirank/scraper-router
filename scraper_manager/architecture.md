@@ -360,6 +360,7 @@ Tables:
   - `DB_URL` comes from `POSTGRES_PASSWORD`; Postgres publishes no port
 - `.github/workflows/scraper-manager-image.yml` publishes `ghcr.io/lumirank/scraper-manager`:
   - runs on a `scraper-manager-v*` tag, or by hand
+  - an `-rc.N` tag pushes no `latest` or `X.Y`
   - builds `linux/amd64` and `linux/arm64`
 - `docs/docker-guide.md` covers build, run, update, and publish; `.dockerignore` keeps it out of the image.
 

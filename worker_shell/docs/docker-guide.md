@@ -226,6 +226,7 @@ git push origin worker-shell-v0.1.0
 | Trigger                   | Tags pushed                             |
 | ------------------------- | --------------------------------------- |
 | Tag `worker-shell-v0.1.0` | `0.1.0`, `0.1`, `latest`, `sha-<short>` |
+| Tag `worker-shell-v0.1.0-rc.1` | `0.1.0-rc.1`, `sha-<short>` |
 | Manual run, Actions tab   | `<branch>`, `sha-<short>`               |
 
 - The workflow logs in with `GITHUB_TOKEN`; it needs no secret.

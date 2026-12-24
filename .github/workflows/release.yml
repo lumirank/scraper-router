@@ -1,0 +1,33 @@
+# Creates the project's GitHub Release from CHANGELOG.md.
+# Runs on a v* tag; the image workflows run on their own tags.
+name: project release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A rerun updates the notes of the existing release.
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          .github/scripts/release_notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+            exit 0
+          fi
+          flags=()
+          if [[ "$version" == *-rc.* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "Scraper Router $version" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"

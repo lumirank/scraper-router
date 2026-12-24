@@ -32,15 +32,17 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Tag worker-shell-v0.1.0 gives 0.1.0, 0.1, latest, and sha-<short>.
+      # Tag worker-shell-v0.1.0-rc.1 gives 0.1.0-rc.1 and sha-<short>.
       # A manual run gives the branch name and sha-<short>.
       - id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          flavor: latest=false
           tags: |
-            type=match,pattern=worker-shell-v(\d+\.\d+\.\d+),group=1
-            type=match,pattern=worker-shell-v(\d+\.\d+),group=1
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/worker-shell-v') }}
+            type=match,pattern=worker-shell-v(\d+\.\d+\.\d+(?:-rc\.\d+)?)$,group=1
+            type=match,pattern=worker-shell-v(\d+\.\d+)\.\d+$,group=1
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/worker-shell-v') && !contains(github.ref, '-rc.') }}
             type=ref,event=branch
             type=sha
 

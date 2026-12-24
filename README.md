@@ -466,6 +466,11 @@ docker compose start server
 - Websocket messages between them: [`docs/websocket_protocol.md`](./docs/websocket_protocol.md).
 - Docs site preview and publish: [`website/README.md`](./website/README.md).
 - A `scraper-manager-v*` or `worker-shell-v*` tag builds and pushes the image to GHCR.
+- A `v*` tag creates the project's GitHub Release from [`CHANGELOG.md`](./CHANGELOG.md); its version is independent of the image versions.
+- To release the project, such as 0.3.0:
+  - In `CHANGELOG.md`, rename `## Unreleased` to `## 0.3.0 - DATE`, and add a new empty `## Unreleased` above it.
+  - Merge to `main`, then push the tag `v0.3.0`.
+  - A tag such as `v0.3.0-rc.1` creates a pre-release; it needs its own `## 0.3.0-rc.1` section.
 - Run the part's `make lint` and `make test` before you open a pull request.
 
 ## License
