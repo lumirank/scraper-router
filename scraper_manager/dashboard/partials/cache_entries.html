@@ -1,0 +1,91 @@
+<!-- Cache entries: filters, 1 page of rows, the open entry's data, and the pager; needs cachePage in scope -->
+<form class="card card-pad" x-on:submit.prevent="apply()">
+  <div class="form-row">
+    <label class="field field-grow-2">URL or query contains
+      <input class="input" type="search" x-model="filters.q" placeholder="e.g. example.com" />
+    </label>
+    <label class="field">Type
+      <select class="select" x-model="filters.operation">
+        <option value="">All</option>
+        <template x-for="value in choices.operation" :key="value"><option :value="value" x-text="value"></option></template>
+      </select>
+    </label>
+    <label class="field">Provider
+      <select class="select" x-model="filters.provider">
+        <option value="">All</option>
+        <template x-for="value in choices.provider" :key="value"><option :value="value" x-text="$status.label('provider', value)"></option></template>
+      </select>
+    </label>
+    <label class="field">State
+      <select class="select" x-model="filters.expired">
+        <option value="">All</option>
+        <option value="false">fresh</option>
+        <option value="true">expired</option>
+      </select>
+    </label>
+    <div class="btn-group">
+      <button type="submit" class="btn btn-primary">Apply</button>
+      <button type="button" class="btn" x-on:click="clear()">Clear</button>
+    </div>
+  </div>
+  <p class="muted" x-show="pending()">Changes not applied yet.</p>
+</form>
+
+<section class="card card-table">
+  <div class="card-head">
+    <h2 x-text="$fmt.plural(total, 'entry', 'entries')"></h2>
+    <span class="head-note" x-show="filtered()">matching the filters</span>
+  </div>
+  <div class="empty" x-show="entries.length === 0">
+    <span class="empty-icon" x-icon.22="'list'"></span>
+    <p x-text="filtered() ? 'No entry matches the filters.' : 'Nothing cached. Send a scrape, map, or search request.'"></p>
+  </div>
+  <div class="table-scroll" x-show="entries.length > 0">
+    <table class="table w-1000">
+      <colgroup><col class="c-30" /><col class="c-8" /><col class="c-13" /><col class="c-8" /><col class="c-18" /><col class="c-11" /><col class="c-12" /></colgroup>
+      <thead>
+        <tr><th scope="col">URL or query</th><th scope="col">Type</th><th scope="col">Provider</th><th scope="col" class="num">Size</th><th scope="col">Cached</th><th scope="col">Expires in</th><th scope="col" class="num">Invalidate</th></tr>
+      </thead>
+      <template x-for="entry in entries" :key="entry.id">
+        <tbody>
+          <tr class="row-click" :class="openId === entry.id && 'row-open'" x-clickable :aria-expanded="openId === entry.id" x-on:click="openEntry(entry.id)">
+            <td><span class="mono" x-url="entry.url"></span></td>
+            <td><span class="tag" x-badge="['type', entry.operation]"></span></td>
+            <td><span class="tag" x-badge="['provider', entry.provider]"></span></td>
+            <td class="num" x-text="$fmt.bytes(entry.size_bytes)"></td>
+            <td><span x-trunc="$fmt.when(entry.created_at)"></span></td>
+            <td :class="entry.expired && 'muted'" x-text="expiresText(entry)"></td>
+            <td class="num"><button type="button" class="btn btn-sm" :disabled="busy" :aria-label="'Invalidate ' + entry.url" x-on:click.stop="invalidateEntry(entry.id)">Invalidate</button></td>
+          </tr>
+          <template x-if="openId === entry.id">
+            <tr class="details-row">
+              <td colspan="7">
+                <template x-for="item in (detail ? [detail] : [])" :key="item.id">
+                  <div class="panel">
+                    <div class="panel-head">
+                      <div class="panel-title"><h3>Cached data</h3><span class="panel-url" x-url.wrap="item.url"></span></div>
+                      <div class="btn-group">
+                        <button type="button" class="btn btn-md" x-on:click.stop="$copy($fmt.json(item.data))">Copy</button>
+                        <button type="button" class="btn btn-md" x-on:click.stop="closeEntry()">Minimise</button>
+                      </div>
+                    </div>
+                    <pre class="code code-tall" x-text="$fmt.json(item.data)"></pre>
+                  </div>
+                </template>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </template>
+    </table>
+  </div>
+  <nav class="pager" aria-label="Pages" x-show="total > pageSize">
+    <span class="muted" x-text="'Page ' + (page + 1) + ' of ' + pages() + ', entries ' + (page * pageSize + 1) + ' to ' + Math.min(total, (page + 1) * pageSize)"></span>
+    <div class="btn-group">
+      <button type="button" class="btn btn-sm" :disabled="page === 0" x-on:click="goPage(0)">First</button>
+      <button type="button" class="btn btn-sm" :disabled="page === 0" x-on:click="goPage(page - 1)">Previous</button>
+      <button type="button" class="btn btn-sm" :disabled="page >= pages() - 1" x-on:click="goPage(page + 1)">Next</button>
+      <button type="button" class="btn btn-sm" :disabled="page >= pages() - 1" x-on:click="goPage(pages() - 1)">Last</button>
+    </div>
+  </nav>
+</section>

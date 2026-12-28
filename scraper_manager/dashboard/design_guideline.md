@@ -6,6 +6,7 @@
   - A new module or partial gets a preload line in `index.html`; a test checks it.
 - `partials/<screen>.html`: 1 file per screen; shared blocks get their own file.
   - `call_details.html` needs `call` in scope and `closeCall()` on the page.
+  - `cache_entries.html` needs `cachePage` in scope.
   - `count_chips.html` needs `counts` in scope.
   - `request_page.html` needs `page` and `pageKey` in scope, inside `requestPage`.
 - `js/pages/<screen>.js`: 1 `Alpine.data` component per screen.
@@ -71,6 +72,7 @@
 
 ## States
 
+- A button that deletes many items asks first: its text turns to "Click again to confirm".
 - Every list has a loading, an empty, and an error state.
 - A block that shows a value a later action clears reads it through a 1-item `x-for`, not `x-if`.
   - Loading: "Loading..." until the first reply; the empty text waits for it.

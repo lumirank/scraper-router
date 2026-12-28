@@ -55,6 +55,7 @@ def test_fields_mapped_to_firecrawl_and_reply_in_our_shape(
                 {"type": "json", "schema": {"type": "object"}},
             ],
             "onlyMainContent": False,
+            "maxAge": 0,
             "waitFor": 500,
         },
     )

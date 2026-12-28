@@ -15,6 +15,16 @@ from schemas.access import (
     ProviderSupportOut,
     UserOut,
 )
+from schemas.cache import (
+    CacheCounts,
+    CacheEntryDetail,
+    CacheEntryOut,
+    CacheEntryPage,
+    CacheInvalidated,
+    CacheOperationStats,
+    CacheOut,
+    CacheSettingsUpdate,
+)
 from schemas.calls import (
     CallCountsOut,
     CallDetail,
@@ -46,6 +56,7 @@ from schemas.common import (
     WebUrl,
 )
 from schemas.scraper import (
+    CacheField,
     CrawlCancelled,
     CrawlJob,
     CrawlRequest,
@@ -91,6 +102,7 @@ __all__ = [
     "WebUrl",
     "ProviderField",
     "UrlField",
+    "CacheField",
     "PageOptions",
     "ScrapeRequest",
     "MapRequest",
@@ -125,6 +137,14 @@ __all__ = [
     "ProviderKeyUpdate",
     "ProviderKeyOut",
     "ProviderSupportOut",
+    "CacheCounts",
+    "CacheEntryDetail",
+    "CacheEntryOut",
+    "CacheEntryPage",
+    "CacheInvalidated",
+    "CacheOperationStats",
+    "CacheOut",
+    "CacheSettingsUpdate",
     "KeyAttemptOut",
     "WorkerAttemptOut",
     "CallOut",

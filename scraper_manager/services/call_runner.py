@@ -8,15 +8,15 @@ from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
-from core.enums import CallStatus, Operation, ServedBy, WorkerOutcome
+from core.enums import CacheStatus, CallStatus, Operation, ServedBy, WorkerOutcome
 from core.errors import INVALID_KEY, ErrorCode, Failure, error_body
-from db import ApiKey
+from db import ApiKey, CachedResponse
 from providers import PROVIDER_SPECS
 from providers.firecrawl import client as firecrawl_client
 from providers.firecrawl.client import SelfHostedError, post_self_hosted
 from providers.key_pool import KeyAttempt
 from schemas import DocModel
-from services import call_log, routing
+from services import call_log, response_cache, routing
 from services.firecrawl_runner import run_on_pool
 from services.operations import ProviderOperation
 from services.worker_hub import JobCancelledError, WorkerResult, attempt_view
@@ -92,6 +92,23 @@ def run_request(
     )
     if isinstance(runs, Failure):
         return Reply(error_body(runs), runs)
+
+    target = fields.get("url") or fields.get("query")
+    request_body = body.model_dump(mode="json", exclude_unset=True)
+    ttl = response_cache.active_ttl(db, operation)
+    cache_key, cache_status = None, None
+    if ttl > 0:
+        cache_key = response_cache.cache_key(operation, fields)
+        cache_status = CacheStatus.IGNORED
+        if not fields["ignore_cache"]:
+            providers = [r.provider.value for r in runs]
+            entry = response_cache.lookup(db, cache_key, providers, ttl)
+            if entry is not None:
+                return _cached_reply(
+                    db, api_key, operation, target, request_body, entry
+                )
+            cache_status = CacheStatus.MISS
+
     run, skipped = routing.next_available(db, runs)
     if run is None:
         failure = Failure(
@@ -108,18 +125,76 @@ def run_request(
         api_key.id,
         operation.value,
         run.provider.value,
-        fields.get("url") or fields.get("query"),
+        target,
         (CallStatus.QUEUED if use_workers else CallStatus.RUNNING).value,
         _stage(run, use_workers).value,
-        body.model_dump(mode="json", exclude_unset=True),
+        request_body,
+        cache_status.value if cache_status else None,
     )
     if call_id is not None:
         active_calls.add(call_id)
     try:
-        return _run_call(db, api_key, runs, run, fields, finish, call_id)
+        reply = _run_call(db, api_key, runs, run, fields, finish, call_id)
     finally:
         if call_id is not None:
             active_calls.remove(call_id)
+    if cache_key is not None and reply.failure is None:
+        content = reply.content
+        response_cache.store(
+            db, cache_key, operation, target, content["provider"], content["data"]
+        )
+    return reply
+
+
+def _cached_reply(
+    db: Session,
+    api_key: ApiKey,
+    operation: Operation,
+    target: str,
+    request_body: dict,
+    entry: CachedResponse,
+) -> Reply:
+    """The reply from a cache entry, with its own call row."""
+    content = {
+        "success": True,
+        "call_id": None,
+        "provider": entry.provider,
+        "served_by": ServedBy.CACHE.value,
+        "served_by_instance_id": None,
+        "cached_at": entry.created_at.isoformat(),
+        "data": entry.data,
+    }
+    call_id = call_log.start(
+        db,
+        api_key.id,
+        operation.value,
+        entry.provider,
+        target,
+        CallStatus.RUNNING.value,
+        ServedBy.CACHE.value,
+        request_body,
+        CacheStatus.HIT.value,
+    )
+    if call_id is not None and call_log.finish(
+        db,
+        call_id,
+        [],
+        None,
+        provider=entry.provider,
+        served_by=ServedBy.CACHE.value,
+        served_by_instance_id=None,
+        worker_id=None,
+        worker_error=None,
+        worker_attempts=[],
+        queued_ms=0,
+        retries=0,
+        self_hosted_error=None,
+        status_code=200,
+        error=None,
+        response_body={k: v for k, v in content.items() if k != "call_id"},
+    ):
+        content["call_id"] = call_id
+    return Reply(content)
 
 
 def _stage(run: ProviderOperation, use_workers: bool) -> ServedBy:
@@ -175,6 +250,8 @@ def _run_call(
             "served_by_instance_id": served.instance_id,
             "data": outcome,
         }
+        if run.operation in response_cache.CACHED_OPERATIONS:
+            content["cached_at"] = None
 
     worker_views = [attempt_view(r) for r in tries.workers]
     if call_id is not None and call_log.finish(

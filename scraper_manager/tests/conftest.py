@@ -79,6 +79,14 @@ def no_real_firecrawl(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def cache_off(monkeypatch):
+    """No response cache, so repeat requests reach a provider; test_cache.py sets a TTL."""
+    from services import response_cache
+
+    monkeypatch.setattr(response_cache, "CACHE_TTL_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
 def self_hosted_unsupported(monkeypatch):
     """The default SELF_HOSTED_UNSUPPORTED, whatever the local .env says."""
     from providers.firecrawl import client as firecrawl_client

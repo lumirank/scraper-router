@@ -121,6 +121,7 @@ make server-create-user USERNAME=admin
   - Runs under the client key `admin <username>`, created on first use; disabling it blocks these requests.
   - A tab per operation; a form with the main fields, or a JSON tab to edit the whole body.
   - Providers: tick them in the order to try; none ticked: `DEFAULT_PROVIDERS`.
+  - Ignore cache, under More options, sends `ignore_cache`.
   - The reply: HTTP status, time, provider, served by, instance, and the error code and message on a failure.
   - Data view: page facts and 1 tab per returned format; Raw JSON view: the reply as sent.
   - Show call log opens the call's tries, request, and reply, as on the Calls tab.
@@ -145,6 +146,11 @@ make server-create-user USERNAME=admin
   - The eye button shows the full key, the crossed eye hides it; Copy copies it.
   - The switch enables or disables a key.
   - The search box finds keys by name or any part of the key.
+- Settings tab: the cache TTL; 0 turns the cache off; Use default goes back to `CACHE_TTL_SECONDS`.
+- Cache tab: the response cache.
+  - Entries: 50 per page, newest first; filter by URL or query text, type, provider, and state; click one for its data.
+  - Stats: entries, size, and hits and misses of the last 24h, per operation too.
+  - Invalidate: 1 entry, by URL or query text, expired, 1 operation, or all.
 - Provider keys tab: pick a provider and add a key; filter by provider; see its state, credits left, reset date, calls, failures, and last used.
   - Credits refresh every 15 min (`FIRECRAWL_CREDITS_CHECK_SECONDS`); Check credits refreshes them now.
   - Credits left above the plan, from coupon or extra credits, show as "1,400 (plan 1,000)".
@@ -264,6 +270,10 @@ make server-create-user USERNAME=admin
   - Listed providers that do not support the operation or fields are dropped; none left: `400 provider_unsupported`.
   - The first remaining provider that can take it now runs it; none: `503 no_provider_available`.
   - A failure moves it to the next one that can take it; `400 provider_rejected` and `503 job_cancelled` end it.
+- `ignore_cache`: `true` skips the response cache and replaces its entry; on scrape, map, and search.
+  - Successful replies stay cached for `CACHE_TTL_SECONDS`, 3600 by default, or the TTL of the Settings tab.
+  - Every client key shares the cache; a cached reply has `served_by` `cache` and `cached_at`.
+  - See the Cache section of `docs/api-guide.md`.
 - Does not support:
   - `firecrawl`: what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default.
   - `crawl4ai`: search, crawl, `headers`, format `json`, a map URL with a port.
@@ -271,7 +281,7 @@ make server-create-user USERNAME=admin
 - Every reply has the same envelope, whoever served it:
   - Success: `{"success": true, "call_id": 42, "provider": "firecrawl", "served_by": "worker", "served_by_instance_id": "home-pc", "data": {...}}`.
   - `provider`: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`.
-  - `served_by`: `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`.
+  - `served_by`: `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`; `cache` for a cached reply.
   - `served_by_instance_id`: the worker's name, the self-hosted host name, or the pool key id.
   - Error: `{"success": false, "call_id": 42, "error": {"code": "...", "message": "..."}}`; branch on `code`.
 - Only `firecrawl_cloud` spends Firecrawl credits.

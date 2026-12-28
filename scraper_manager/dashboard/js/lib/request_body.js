@@ -28,6 +28,7 @@ export function blankForm() {
     // Providers in the order picked; empty: DEFAULT_PROVIDERS
     providers: [],
     providerFallback: false,
+    ignoreCache: false,
     url: '',
     query: '',
     formats: ['markdown'],
@@ -96,11 +97,13 @@ export function buildBody(op, form) {
     providers: form.providers.length ? form.providers.join(',') : undefined,
     provider_fallback: form.providerFallback || undefined,
   };
+  // A crawl takes no ignore_cache: the cache holds scrape, map, and search replies
+  const cached = { ...common, ignore_cache: form.ignoreCache || undefined };
   const bodies = {
-    scrape: () => ({ url: form.url.trim(), ...common, ...pageFields(form) }),
+    scrape: () => ({ url: form.url.trim(), ...cached, ...pageFields(form) }),
     map: () => ({
       url: form.url.trim(),
-      ...common,
+      ...cached,
       search: form.search.trim() || undefined,
       limit: number(form.limit),
       include_subdomains: form.includeSubdomains,
@@ -109,7 +112,7 @@ export function buildBody(op, form) {
     }),
     search: () => ({
       query: form.query.trim(),
-      ...common,
+      ...cached,
       limit: number(form.limit),
       sources: form.sources,
       time_range: form.timeRange || undefined,

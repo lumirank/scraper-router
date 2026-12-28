@@ -1,6 +1,7 @@
 """Scraper route requests and replies: scrape, map, search, crawl."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Any
 
 from pydantic import (
@@ -86,6 +87,14 @@ class UrlField(ProviderField):
     """The page or site, http or https."""
 
 
+class CacheField(DocModel):
+    """A request the response cache can answer."""
+
+    ignore_cache: bool = False
+    """True: skip the response cache and run the request now; its reply replaces the
+    cached one. No effect while the cache TTL is 0."""
+
+
 class PageOptions(DocModel):
     """What to read from each page and how; unknown fields get 422."""
 
@@ -142,7 +151,7 @@ class PageOptions(DocModel):
         return self
 
 
-class ScrapeRequest(PageOptions, UrlField):
+class ScrapeRequest(CacheField, PageOptions, UrlField):
     """A page to scrape and what to return.
 
     `crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips
@@ -150,7 +159,7 @@ class ScrapeRequest(PageOptions, UrlField):
     `firecrawl_cloud` takes every field."""
 
 
-class MapRequest(UrlField):
+class MapRequest(CacheField, UrlField):
     """A site whose URLs to list; unknown fields get 422.
 
     `crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a
@@ -173,7 +182,7 @@ class MapRequest(UrlField):
     """Give up after this long."""
 
 
-class SearchRequest(ProviderField):
+class SearchRequest(CacheField, ProviderField):
     """A web search, with optional scraping of each result; unknown fields get 422.
     `firecrawl_cloud`, or `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`."""
 
@@ -409,14 +418,17 @@ class ScrapeResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
+    """The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
     served_by: ServedBy
     """`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the
     self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl
-    API ran it; with `firecrawl_cloud`."""
+    API ran it; with `firecrawl_cloud`. `cache`: the response cache had it."""
     served_by_instance_id: str | None
     """`worker`: the worker's name. `self_hosted`: the host name of
-    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id."""
+    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null."""
+    cached_at: datetime | None
+    """When a provider gave this data, for `served_by` `cache`; null for a fresh
+    reply."""
     data: Page
     """The scraped page."""
 
@@ -429,14 +441,17 @@ class MapResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
+    """The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
     served_by: ServedBy
     """`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the
     self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl
-    API ran it; with `firecrawl_cloud`."""
+    API ran it; with `firecrawl_cloud`. `cache`: the response cache had it."""
     served_by_instance_id: str | None
     """`worker`: the worker's name. `self_hosted`: the host name of
-    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id."""
+    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null."""
+    cached_at: datetime | None
+    """When a provider gave this data, for `served_by` `cache`; null for a fresh
+    reply."""
     data: MapData
     """The URLs found."""
 
@@ -453,10 +468,14 @@ class SearchResult(DocModel):
     Firecrawl API ran it."""
     served_by: ServedBy
     """`self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`.
-    Never `worker`: workers do not run search."""
+    `cache`: the response cache had it. Never `worker`: workers do not run search."""
     served_by_instance_id: str | None
     """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
-    `firecrawl_api`: the pool key id; null when that key was deleted."""
+    `firecrawl_api`: the pool key id; null when that key was deleted.
+    `cache`: null."""
+    cached_at: datetime | None
+    """When a provider gave this data, for `served_by` `cache`; null for a fresh
+    reply."""
     data: SearchData
     """The results."""
 

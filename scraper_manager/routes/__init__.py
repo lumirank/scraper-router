@@ -3,6 +3,7 @@
 from routes import (
     access_keys,
     auth,
+    cache,
     calls,
     client,
     health,
@@ -20,6 +21,7 @@ ROUTERS = [
     provider_keys.router,
     providers.router,
     calls.router,
+    cache.router,
     workers.router,
     client.router,
     scraper.router,

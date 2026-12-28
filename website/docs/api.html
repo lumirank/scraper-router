@@ -242,8 +242,9 @@ X-API-Key: sc_your_client_key</code></pre>
             <tr><td><code>success</code></td><td class="type">boolean</td><td>Always <code>true</code>.</td></tr>
             <tr><td><code>call_id</code></td><td class="type">integer or null</td><td>The call log id; the dashboard Calls tab finds it. Null when the log write failed. Crawl polls and cancels have none.</td></tr>
             <tr><td><code>provider</code></td><td class="type">string</td><td><code>firecrawl</code>, <code>crawl4ai</code>, or <code>firecrawl_cloud</code>: the provider that ran it.</td></tr>
-            <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code>, <code>self_hosted</code>, or <code>firecrawl_api</code>: where it ran.</td></tr>
+            <tr><td><code>served_by</code></td><td class="type">string</td><td><code>worker</code>, <code>self_hosted</code>, or <code>firecrawl_api</code>: where it ran; <code>cache</code>: a cached reply.</td></tr>
             <tr><td><code>served_by_instance_id</code></td><td class="type">string or null</td><td>The exact instance; table below.</td></tr>
+            <tr><td><code>cached_at</code></td><td class="type">string or null</td><td>When a provider gave a cached reply; null for a fresh one. Crawl replies have none.</td></tr>
             <tr><td><code>data</code></td><td class="type">object</td><td>The result; the same shape whichever provider ran it.</td></tr>
           </tbody>
         </table>
@@ -372,6 +373,7 @@ X-API-Key: sc_your_client_key</code></pre>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td>The page, http or https.</td></tr>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code> by default. <code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
+              <tr><td><code>ignore_cache</code></td><td class="type">boolean</td><td><code>false</code> by default. <code>true</code>: skip the cache and run now; the reply replaces the cached one.</td></tr>
               <tr><td><a href="#page-fields">page fields</a></td><td class="type"></td><td><code>formats</code>, <code>json_schema</code>, <code>json_prompt</code>, <code>only_main_content</code>, <code>screenshot_options</code>, <code>include_tags</code>, <code>exclude_tags</code>, <code>wait_for_ms</code>, <code>timeout_ms</code>, <code>headers</code>.</td></tr>
             </tbody>
           </table>
@@ -479,6 +481,7 @@ console.log(page.json.price);</code></pre>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>The site.</td></tr>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> maps the whole domain. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
+              <tr><td><code>ignore_cache</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: skip the cache and run now; the reply replaces the cached one.</td></tr>
               <tr><td><code>search</code></td><td class="type">string</td><td></td><td>Order the URLs by relevance to this text.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td><code>10</code></td><td>Most URLs to return.</td></tr>
               <tr><td><code>include_subdomains</code></td><td class="type">boolean</td><td><code>true</code></td><td>Include URLs on subdomains.</td></tr>
@@ -577,6 +580,7 @@ data.links.forEach((link) => console.log(link.url));</code></pre>
               <tr><td><code>query</code> <span class="req">required</span></td><td class="type">string, up to 500</td><td></td><td>What to search for.</td></tr>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
+              <tr><td><code>ignore_cache</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: skip the cache and run now; the reply replaces the cached one.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 100</td><td><code>10</code></td><td>Most results per source.</td></tr>
               <tr><td><code>sources</code></td><td class="type">array</td><td><code>["web"]</code></td><td>Any of <code>web</code>, <code>news</code>, <code>images</code>.</td></tr>
               <tr><td><code>time_range</code></td><td class="type">string</td><td></td><td><code>hour</code>, <code>day</code>, <code>week</code>, <code>month</code>, or <code>year</code>.</td></tr>

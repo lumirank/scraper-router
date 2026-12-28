@@ -1,0 +1,72 @@
+<!-- Cache page: stats, invalidation, counts by operation, and the entries -->
+<template x-if="$store.app.page === 'cache'">
+  <section class="page" x-data="cachePage">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>Cache</h1>
+        <div class="page-actions">
+          <button type="button" class="btn" :disabled="busy" x-on:click="refresh()">Refresh</button>
+        </div>
+      </div>
+      <p class="page-about">Successful scrape, map, and search replies, kept in the database and reused until they expire. The Settings page sets how long.</p>
+    </header>
+
+    <p class="muted" x-show="!cache" x-text="busy ? 'Loading...' : 'The cache did not load.'"></p>
+
+    <template x-if="cache">
+      <section class="page" aria-label="Response cache">
+        <p class="note-warn" x-show="cache.ttl_seconds === 0">The cache is off. Set a TTL above 0 on the Settings page to turn it on.</p>
+
+        <section class="grid-summary" aria-label="Cache stats">
+          <div class="card tile"><span class="tile-label">Entries</span><span class="tile-value" x-text="$fmt.count(cache.entries)"></span><span class="tile-sub" x-text="$fmt.number(cache.expired) + ' expired'"></span></div>
+          <div class="card tile"><span class="tile-label">Stored size</span><span class="tile-value" x-text="$fmt.bytes(cache.size_bytes)"></span></div>
+          <div class="card tile"><span class="tile-label" x-text="'Hit rate, last ' + cache.stats_hours + 'h'"></span><span class="tile-value" x-text="hitRate(cache)"></span><span class="tile-sub" x-text="$fmt.plural(cache.hits, 'hit') + ', ' + $fmt.plural(cache.misses, 'miss', 'misses')"></span></div>
+          <div class="card tile"><span class="tile-label" x-text="'Ignored cache, last ' + cache.stats_hours + 'h'"></span><span class="tile-value" x-text="$fmt.count(cache.ignored)"></span><span class="tile-sub">calls with ignore_cache</span></div>
+        </section>
+
+        <form class="card card-pad request-form" x-on:submit.prevent="invalidateText()">
+          <div class="section-head">
+            <h2>Invalidate</h2>
+            <p>The next request for an invalidated entry runs on a provider again.</p>
+          </div>
+          <div class="form-row">
+            <label class="field field-grow-2">URL or query contains
+              <input class="input" type="search" x-model="text" placeholder="e.g. example.com" />
+            </label>
+            <div class="btn-group">
+              <button type="submit" class="btn" :disabled="busy || !text.trim()">Invalidate matches</button>
+              <button type="button" class="btn" :disabled="busy || cache.expired === 0" x-on:click="invalidate({ expired: true })">Invalidate expired</button>
+              <button type="button" class="btn btn-danger" :disabled="busy || cache.entries === 0" x-on:click="invalidateAll()" x-on:blur="confirmAll = false" x-text="confirmAll ? 'Click again to confirm' : 'Invalidate all'"></button>
+            </div>
+          </div>
+        </form>
+
+        <div class="card card-table">
+          <div class="card-head"><h3>By operation</h3></div>
+          <div class="table-scroll">
+            <table class="table w-540">
+              <thead>
+                <tr><th scope="col">Operation</th><th scope="col" class="num">Entries</th><th scope="col" class="num">Size</th><th scope="col" class="num">Hits</th><th scope="col" class="num">Misses</th><th scope="col" class="num">Hit rate</th><th scope="col" class="num">Invalidate</th></tr>
+              </thead>
+              <tbody>
+                <template x-for="row in cache.operations" :key="row.operation">
+                  <tr>
+                    <td><span class="pill" x-badge="['type', row.operation]"></span></td>
+                    <td class="num" x-text="$fmt.number(row.entries)"></td>
+                    <td class="num" x-text="$fmt.bytes(row.size_bytes)"></td>
+                    <td class="num" x-text="$fmt.number(row.hits)"></td>
+                    <td class="num" x-text="$fmt.number(row.misses)"></td>
+                    <td class="num" x-text="hitRate(row)"></td>
+                    <td class="num"><button type="button" class="btn btn-sm" :disabled="busy || row.entries === 0" :aria-label="'Invalidate ' + row.operation + ' entries'" x-on:click="invalidate({ operation: row.operation })">Invalidate</button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div data-partial="partials/cache_entries.html"></div>
+      </section>
+    </template>
+  </section>
+</template>

@@ -1277,6 +1277,482 @@
         ]
       }
     },
+    "/admin/cache": {
+      "get": {
+        "tags": [
+          "Cache"
+        ],
+        "summary": "Get cache settings and stats.",
+        "operationId": "admin_get_cache_admin_cache_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "The TTL, the stored entries and their size, and the hits and misses of the last\n`stats_hours`, in total and per operation.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Cache"
+        ],
+        "summary": "Set the cache TTL.",
+        "operationId": "admin_update_cache_admin_cache_patch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CacheSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Applies to stored entries at once. 0 turns the cache off; null goes back to\n`CACHE_TTL_SECONDS`.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Cache"
+        ],
+        "summary": "Invalidate cached replies.",
+        "operationId": "admin_invalidate_cache_admin_cache_delete",
+        "parameters": [
+          {
+            "name": "operation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Operation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries of this operation.",
+              "title": "Operation"
+            },
+            "description": "Only entries of this operation."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^\\x00]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries whose URL or search query contains this text, any case.",
+              "title": "Q"
+            },
+            "description": "Only entries whose URL or search query contains this text, any case."
+          },
+          {
+            "name": "expired",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only entries older than the TTL.",
+              "default": false,
+              "title": "Expired"
+            },
+            "description": "Only entries older than the TTL."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheInvalidated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Deletes the entries that match every filter. With no filter, deletes every\nentry.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/cache/entries": {
+      "get": {
+        "tags": [
+          "Cache"
+        ],
+        "summary": "List cached replies.",
+        "operationId": "admin_list_cache_entries_admin_cache_entries_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "Most entries per page.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Most entries per page."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Matching entries to skip: the page start.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Matching entries to skip: the page start."
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Operation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries of this operation.",
+              "title": "Operation"
+            },
+            "description": "Only entries of this operation."
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Provider"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries this provider ran.",
+              "title": "Provider"
+            },
+            "description": "Only entries this provider ran."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\\x00]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries whose URL or search query contains this text, any case.",
+              "title": "Q"
+            },
+            "description": "Only entries whose URL or search query contains this text, any case."
+          },
+          {
+            "name": "expired",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "True: only expired entries. False: only fresh ones.",
+              "title": "Expired"
+            },
+            "description": "True: only expired entries. False: only fresh ones."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheEntryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "1 page of the entries that match every filter, newest first, without their\ndata.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/cache/entries/{entry_id}": {
+      "get": {
+        "tags": [
+          "Cache"
+        ],
+        "summary": "Get a cached reply.",
+        "operationId": "admin_get_cache_entry_admin_cache_entries__entry_id__get",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            },
+            "description": "The cache entry's id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheEntryDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The entry with the data a cached reply carries.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Cache"
+        ],
+        "summary": "Invalidate a cached reply.",
+        "operationId": "admin_invalidate_cache_entry_admin_cache_entries__entry_id__delete",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            },
+            "description": "The cache entry's id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheInvalidated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Deletes 1 entry; the next request for it runs on a provider again.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
     "/admin/workers": {
       "get": {
         "tags": [
@@ -2590,6 +3066,346 @@
         "title": "ApiKeyUpdate",
         "description": "A change to an access key."
       },
+      "CacheEntryDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The entry's id."
+          },
+          "operation": {
+            "$ref": "#/components/schemas/Operation",
+            "description": "`scrape`, `map`, or `search`."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider",
+            "description": "The provider that ran it."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The `url` from the request body, or the `query` of a search."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "Bytes its data takes in Postgres, compressed."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the provider gave the data."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "When it stops being fresh, by the TTL now."
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired",
+            "description": "True once it is older than the TTL."
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "The `data` a cached reply carries."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "operation",
+          "provider",
+          "url",
+          "size_bytes",
+          "created_at",
+          "expires_at",
+          "expired",
+          "data"
+        ],
+        "title": "CacheEntryDetail",
+        "description": "1 cached reply with its data."
+      },
+      "CacheEntryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The entry's id."
+          },
+          "operation": {
+            "$ref": "#/components/schemas/Operation",
+            "description": "`scrape`, `map`, or `search`."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider",
+            "description": "The provider that ran it."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The `url` from the request body, or the `query` of a search."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "Bytes its data takes in Postgres, compressed."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the provider gave the data."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "When it stops being fresh, by the TTL now."
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired",
+            "description": "True once it is older than the TTL."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "operation",
+          "provider",
+          "url",
+          "size_bytes",
+          "created_at",
+          "expires_at",
+          "expired"
+        ],
+        "title": "CacheEntryOut",
+        "description": "1 cached reply, without its data."
+      },
+      "CacheEntryPage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Entries that match the filters, on every page."
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "description": "Matching entries skipped before this page."
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "description": "Most entries on this page."
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CacheEntryOut"
+            },
+            "type": "array",
+            "title": "Entries",
+            "description": "This page's entries, newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "offset",
+          "limit",
+          "entries"
+        ],
+        "title": "CacheEntryPage",
+        "description": "1 page of the cache entries that match the filters."
+      },
+      "CacheInvalidated": {
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted",
+            "description": "Entries deleted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "title": "CacheInvalidated",
+        "description": "The result of an invalidation."
+      },
+      "CacheOperationStats": {
+        "properties": {
+          "entries": {
+            "type": "integer",
+            "title": "Entries",
+            "description": "Stored replies, expired ones included."
+          },
+          "expired": {
+            "type": "integer",
+            "title": "Expired",
+            "description": "Entries older than the TTL; an hourly cleanup deletes them."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "Bytes the entries' data takes in Postgres, compressed."
+          },
+          "hits": {
+            "type": "integer",
+            "title": "Hits",
+            "description": "Calls the cache answered in the last `stats_hours`."
+          },
+          "misses": {
+            "type": "integer",
+            "title": "Misses",
+            "description": "Calls with no fresh entry in the last `stats_hours`."
+          },
+          "ignored": {
+            "type": "integer",
+            "title": "Ignored",
+            "description": "Calls with `ignore_cache` in the last `stats_hours`."
+          },
+          "operation": {
+            "$ref": "#/components/schemas/Operation",
+            "description": "`scrape`, `map`, or `search`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "expired",
+          "size_bytes",
+          "hits",
+          "misses",
+          "ignored",
+          "operation"
+        ],
+        "title": "CacheOperationStats",
+        "description": "The cache of 1 operation."
+      },
+      "CacheOut": {
+        "properties": {
+          "entries": {
+            "type": "integer",
+            "title": "Entries",
+            "description": "Stored replies, expired ones included."
+          },
+          "expired": {
+            "type": "integer",
+            "title": "Expired",
+            "description": "Entries older than the TTL; an hourly cleanup deletes them."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "Bytes the entries' data takes in Postgres, compressed."
+          },
+          "hits": {
+            "type": "integer",
+            "title": "Hits",
+            "description": "Calls the cache answered in the last `stats_hours`."
+          },
+          "misses": {
+            "type": "integer",
+            "title": "Misses",
+            "description": "Calls with no fresh entry in the last `stats_hours`."
+          },
+          "ignored": {
+            "type": "integer",
+            "title": "Ignored",
+            "description": "Calls with `ignore_cache` in the last `stats_hours`."
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "title": "Ttl Seconds",
+            "description": "How long a cached reply stays fresh; 0: the cache is off."
+          },
+          "default_ttl_seconds": {
+            "type": "integer",
+            "title": "Default Ttl Seconds",
+            "description": "`CACHE_TTL_SECONDS`, the TTL until an admin sets one."
+          },
+          "max_ttl_seconds": {
+            "type": "integer",
+            "title": "Max Ttl Seconds",
+            "description": "The longest TTL the server takes."
+          },
+          "stats_hours": {
+            "type": "integer",
+            "title": "Stats Hours",
+            "description": "Window of `hits`, `misses`, and `ignored`."
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/CacheOperationStats"
+            },
+            "type": "array",
+            "title": "Operations",
+            "description": "The same counts per operation."
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "expired",
+          "size_bytes",
+          "hits",
+          "misses",
+          "ignored",
+          "ttl_seconds",
+          "default_ttl_seconds",
+          "max_ttl_seconds",
+          "stats_hours",
+          "operations"
+        ],
+        "title": "CacheOut",
+        "description": "The cache settings and stats."
+      },
+      "CacheSettingsUpdate": {
+        "properties": {
+          "ttl_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2592000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttl Seconds",
+            "description": "How long a cached reply stays fresh. 0 turns the cache off. Null goes back to\n`CACHE_TTL_SECONDS`. Applies to stored entries at once.",
+            "examples": [
+              3600
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ttl_seconds"
+        ],
+        "title": "CacheSettingsUpdate",
+        "description": "The cache settings to store; unknown fields get 422."
+      },
+      "CacheStatus": {
+        "type": "string",
+        "enum": [
+          "hit",
+          "miss",
+          "ignored"
+        ],
+        "title": "CacheStatus",
+        "description": "What the response cache did for a call.\n\n- `hit`: the cache gave the reply.\n- `miss`: no fresh entry; a provider ran it.\n- `ignored`: the request set `ignore_cache`; a provider ran it."
+      },
       "CallCountsOut": {
         "properties": {
           "clients": {
@@ -2606,7 +3422,7 @@
             },
             "type": "array",
             "title": "Servers",
-            "description": "Workers by name, then self-hosted, the Firecrawl API, waiting, none."
+            "description": "Workers by name, then self-hosted, the Firecrawl API, the cache, waiting, none."
           },
           "provider_keys": {
             "items": {
@@ -2702,6 +3518,17 @@
             "type": "integer",
             "title": "Attempts",
             "description": "Pool keys tried."
+          },
+          "cache_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CacheStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the response cache did; null for a crawl, with the cache off, or for calls\nlogged before the cache."
           },
           "served_by": {
             "anyOf": [
@@ -2891,6 +3718,7 @@
           "url",
           "provider_key",
           "attempts",
+          "cache_status",
           "served_by",
           "served_by_instance_id",
           "worker",
@@ -2990,6 +3818,17 @@
             "type": "integer",
             "title": "Attempts",
             "description": "Pool keys tried."
+          },
+          "cache_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CacheStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the response cache did; null for a crawl, with the cache off, or for calls\nlogged before the cache."
           },
           "served_by": {
             "anyOf": [
@@ -3162,6 +4001,7 @@
           "url",
           "provider_key",
           "attempts",
+          "cache_status",
           "served_by",
           "served_by_instance_id",
           "worker",
@@ -3225,10 +4065,11 @@
           "worker",
           "self_hosted",
           "firecrawl_api",
+          "cache",
           "none"
         ],
         "title": "CallServedBy",
-        "description": "A `served_by` filter value.\n\n- `worker`, `self_hosted`, `firecrawl_api`: as in `ServedBy`.\n- `none`: nobody replied: the call failed before any server answered."
+        "description": "A `served_by` filter value.\n\n- `worker`, `self_hosted`, `firecrawl_api`, `cache`: as in `ServedBy`.\n- `none`: nobody replied: the call failed before any server answered."
       },
       "CallStatus": {
         "type": "string",
@@ -4242,6 +5083,12 @@
               "https://example.com"
             ]
           },
+          "ignore_cache": {
+            "type": "boolean",
+            "title": "Ignore Cache",
+            "description": "True: skip the response cache and run the request now; its reply replaces the\ncached one. No effect while the cache TTL is 0.",
+            "default": false
+          },
           "search": {
             "anyOf": [
               {
@@ -4325,11 +5172,11 @@
           },
           "provider": {
             "$ref": "#/components/schemas/Provider",
-            "description": "The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."
+            "description": "The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."
           },
           "served_by": {
             "$ref": "#/components/schemas/ServedBy",
-            "description": "`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the\nself-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl\nAPI ran it; with `firecrawl_cloud`."
+            "description": "`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the\nself-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl\nAPI ran it; with `firecrawl_cloud`. `cache`: the response cache had it."
           },
           "served_by_instance_id": {
             "anyOf": [
@@ -4341,7 +5188,20 @@
               }
             ],
             "title": "Served By Instance Id",
-            "description": "`worker`: the worker's name. `self_hosted`: the host name of\n`SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id."
+            "description": "`worker`: the worker's name. `self_hosted`: the host name of\n`SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null."
+          },
+          "cached_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached At",
+            "description": "When a provider gave this data, for `served_by` `cache`; null for a fresh\nreply."
           },
           "data": {
             "$ref": "#/components/schemas/MapData"
@@ -4353,6 +5213,7 @@
           "provider",
           "served_by",
           "served_by_instance_id",
+          "cached_at",
           "data"
         ],
         "title": "MapResult",
@@ -5201,6 +6062,12 @@
             ],
             "title": "Headers",
             "description": "HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai`\ndoes not run it."
+          },
+          "ignore_cache": {
+            "type": "boolean",
+            "title": "Ignore Cache",
+            "description": "True: skip the response cache and run the request now; its reply replaces the\ncached one. No effect while the cache TTL is 0.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -5233,11 +6100,11 @@
           },
           "provider": {
             "$ref": "#/components/schemas/Provider",
-            "description": "The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."
+            "description": "The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."
           },
           "served_by": {
             "$ref": "#/components/schemas/ServedBy",
-            "description": "`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the\nself-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl\nAPI ran it; with `firecrawl_cloud`."
+            "description": "`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the\nself-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl\nAPI ran it; with `firecrawl_cloud`. `cache`: the response cache had it."
           },
           "served_by_instance_id": {
             "anyOf": [
@@ -5249,7 +6116,20 @@
               }
             ],
             "title": "Served By Instance Id",
-            "description": "`worker`: the worker's name. `self_hosted`: the host name of\n`SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id."
+            "description": "`worker`: the worker's name. `self_hosted`: the host name of\n`SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null."
+          },
+          "cached_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached At",
+            "description": "When a provider gave this data, for `served_by` `cache`; null for a fresh\nreply."
           },
           "data": {
             "$ref": "#/components/schemas/Page",
@@ -5262,6 +6142,7 @@
           "provider",
           "served_by",
           "served_by_instance_id",
+          "cached_at",
           "data"
         ],
         "title": "ScrapeResult",
@@ -5399,6 +6280,12 @@
             "type": "boolean",
             "title": "Provider Fallback",
             "description": "True: once every listed provider failed, is not available, or does not support\nthe request, try every other provider. Can run on `firecrawl_cloud`, which spends\ncredits, even when `providers` does not list it.",
+            "default": false
+          },
+          "ignore_cache": {
+            "type": "boolean",
+            "title": "Ignore Cache",
+            "description": "True: skip the response cache and run the request now; its reply replaces the\ncached one. No effect while the cache TTL is 0.",
             "default": false
           },
           "query": {
@@ -5582,7 +6469,7 @@
           },
           "served_by": {
             "$ref": "#/components/schemas/ServedBy",
-            "description": "`self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`.\nNever `worker`: workers do not run search."
+            "description": "`self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`.\n`cache`: the response cache had it. Never `worker`: workers do not run search."
           },
           "served_by_instance_id": {
             "anyOf": [
@@ -5594,7 +6481,20 @@
               }
             ],
             "title": "Served By Instance Id",
-            "description": "`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.\n`firecrawl_api`: the pool key id; null when that key was deleted."
+            "description": "`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.\n`firecrawl_api`: the pool key id; null when that key was deleted.\n`cache`: null."
+          },
+          "cached_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached At",
+            "description": "When a provider gave this data, for `served_by` `cache`; null for a fresh\nreply."
           },
           "data": {
             "$ref": "#/components/schemas/SearchData",
@@ -5607,6 +6507,7 @@
           "provider",
           "served_by",
           "served_by_instance_id",
+          "cached_at",
           "data"
         ],
         "title": "SearchResult",
@@ -5627,10 +6528,11 @@
         "enum": [
           "worker",
           "self_hosted",
-          "firecrawl_api"
+          "firecrawl_api",
+          "cache"
         ],
         "title": "ServedBy",
-        "description": "Who ran a request and gave the reply.\n\n- `worker`: a connected worker, on the provider in `provider`. Scrape and map only.\n- `self_hosted`: the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`.\n- `firecrawl_api`: the Firecrawl API, with a pool key."
+        "description": "Who ran a request and gave the reply.\n\n- `worker`: a connected worker, on the provider in `provider`. Scrape and map only.\n- `self_hosted`: the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`.\n- `firecrawl_api`: the Firecrawl API, with a pool key.\n- `cache`: the response cache; `provider` names the provider that ran it first. Scrape, map, and search only."
       },
       "ServedByStats": {
         "properties": {
@@ -5646,6 +6548,10 @@
             "$ref": "#/components/schemas/ServedCounts",
             "description": "The Firecrawl API key pool served it."
           },
+          "cache": {
+            "$ref": "#/components/schemas/ServedCounts",
+            "description": "The response cache served it."
+          },
           "none": {
             "$ref": "#/components/schemas/ServedCounts",
             "description": "Nobody gave a reply."
@@ -5656,6 +6562,7 @@
           "worker",
           "self_hosted",
           "firecrawl_api",
+          "cache",
           "none"
         ],
         "title": "ServedByStats",
@@ -5715,11 +6622,12 @@
               "worker",
               "self_hosted",
               "firecrawl_api",
+              "cache",
               "waiting",
               "none"
             ],
             "title": "Kind",
-            "description": "`worker`: 1 worker. `self_hosted`, `firecrawl_api`: that server.\n`waiting`: queued for a worker. `none`: old rows with no stage."
+            "description": "`worker`: 1 worker. `self_hosted`, `firecrawl_api`, `cache`: that server.\n`waiting`: queued for a worker. `none`: old rows with no stage."
           },
           "id": {
             "anyOf": [
@@ -5794,6 +6702,11 @@
             "title": "Firecrawl Api",
             "description": "Calls the key pool served."
           },
+          "cache": {
+            "type": "integer",
+            "title": "Cache",
+            "description": "Calls the response cache served."
+          },
           "none": {
             "type": "integer",
             "title": "None",
@@ -5818,6 +6731,7 @@
           "worker",
           "self_hosted",
           "firecrawl_api",
+          "cache",
           "none",
           "queued_ms_avg",
           "process_ms_avg"
@@ -6638,6 +7552,10 @@
     {
       "name": "Calls",
       "description": "The log of client requests, with each request and response."
+    },
+    {
+      "name": "Cache",
+      "description": "Cached replies of scrape, map, and search: TTL, stats, and invalidation."
     },
     {
       "name": "Workers",

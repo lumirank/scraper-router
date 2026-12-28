@@ -20,6 +20,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from core.enums import (
     ApiKeyKind,
+    CacheStatus,
     CallStatus,
     Operation,
     Provider,
@@ -51,6 +52,10 @@ JOB_SERVERS = (ServedBy.SELF_HOSTED.value, ServedBy.FIRECRAWL_API.value)
 WORKER_NAME_MAX_LENGTH = 100
 # Operations a call runs
 CALL_OPERATIONS = values(Operation)
+# What the response cache did for a call
+CACHE_STATUSES = values(CacheStatus)
+# Longest name of a setting
+SETTING_NAME_MAX_LENGTH = 64
 # Longest job id a Firecrawl reply carries
 FIRECRAWL_JOB_ID_MAX_LENGTH = 100
 
@@ -203,6 +208,7 @@ class Call(Base):
         _in_check("status", CALL_STATUSES, "ck_calls_status"),
         _in_check("stage", CALL_SERVERS, "ck_calls_stage"),
         _in_check("provider", PROVIDERS, "ck_calls_provider"),
+        _in_check("cache_status", CACHE_STATUSES, "ck_calls_cache_status"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -226,7 +232,9 @@ class Call(Base):
     key_attempts: Mapped[list] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
-    # worker, self_hosted, or firecrawl_api; None when none gave a reply
+    # hit, miss, or ignored; None for a crawl or with the cache off
+    cache_status: Mapped[str | None] = mapped_column(String(16))
+    # worker, self_hosted, firecrawl_api, or cache; None when none gave a reply
     served_by: Mapped[str | None] = mapped_column(String(16))
     # Worker name, self-hosted host name, or pool key id of who replied
     served_by_instance_id: Mapped[str | None] = mapped_column(String(200))
@@ -249,7 +257,7 @@ class Call(Base):
     self_hosted_error: Mapped[str | None] = mapped_column(Text)
     # queued, running, completed, or failed
     status: Mapped[str] = mapped_column(String(16), index=True)
-    # Where it runs now or ran last: worker, self_hosted, or firecrawl_api
+    # Where it runs now or ran last: worker, self_hosted, firecrawl_api, or cache
     stage: Mapped[str | None] = mapped_column(String(16))
     # When it last joined the worker queue; None outside the queue
     queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -305,4 +313,41 @@ class CallPayload(Base):
     response: Mapped[dict | list | str | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class CachedResponse(Base):
+    """The data of a successful scrape, map, or search, reused until the cache TTL."""
+
+    __tablename__ = "response_cache"
+    __table_args__ = (
+        UniqueConstraint(
+            "cache_key", "provider", name="uq_response_cache_cache_key_provider"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # SHA-256 hex of the operation and the fields that change the result
+    cache_key: Mapped[str] = mapped_column(String(64))
+    # Provider that ran it
+    provider: Mapped[str] = mapped_column(String(16))
+    operation: Mapped[str] = mapped_column(String(16))
+    # url from the request body, or the query of a search
+    url: Mapped[str] = mapped_column(String(CALL_URL_MAX_LENGTH))
+    data: Mapped[dict] = mapped_column(JSONB)
+    # Its age against the TTL decides whether it is fresh
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class Setting(Base):
+    """A value an admin set on the Settings page; it wins over its env default."""
+
+    __tablename__ = "settings"
+    __table_args__ = (UniqueConstraint("name", name="uq_settings_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(SETTING_NAME_MAX_LENGTH))
+    value: Mapped[dict | list | str | int] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

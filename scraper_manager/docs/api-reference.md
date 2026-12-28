@@ -48,6 +48,12 @@ Authentication:
 | `GET` | `/admin/calls/{call_id}` | [Get a call](#get-a-call) |
 | `GET` | `/admin/stats` | [Get call stats](#get-call-stats) |
 | `GET` | `/admin/call-counts` | [Count calls by status](#count-calls-by-status) |
+| `GET` | `/admin/cache` | [Get cache settings and stats](#get-cache-settings-and-stats) |
+| `PATCH` | `/admin/cache` | [Set the cache TTL](#set-the-cache-ttl) |
+| `DELETE` | `/admin/cache` | [Invalidate cached replies](#invalidate-cached-replies) |
+| `GET` | `/admin/cache/entries` | [List cached replies](#list-cached-replies) |
+| `GET` | `/admin/cache/entries/{entry_id}` | [Get a cached reply](#get-a-cached-reply) |
+| `DELETE` | `/admin/cache/entries/{entry_id}` | [Invalidate a cached reply](#invalidate-a-cached-reply) |
 | `GET` | `/admin/workers` | [List workers](#list-workers) |
 | `PATCH` | `/admin/workers/{worker_id}` | [Enable or disable a worker](#enable-or-disable-a-worker) |
 | `GET` | `/admin/worker-jobs` | [List worker jobs](#list-worker-jobs) |
@@ -85,6 +91,7 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 | `wait_for_ms` | integer or null | no |  | Wait this long after a page loads, before reading it. |
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
 | `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
+| `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 
 ```json
 {
@@ -129,6 +136,7 @@ Reads the sitemap and links of a site without scraping each page. Runs on `firec
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
+| `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
 | `limit` | integer | no | `10` | Most URLs to return. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
@@ -175,6 +183,7 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 |---|---|---|---|---|
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of [SearchSource](#searchsource) | no | `["web"]` | Which results; every value is in `SearchSource`. |
@@ -786,6 +795,150 @@ Every call by status, per client key, per server, and per pool key, over all tim
 | `200` | [CallCountsOut](#callcountsout) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 
+## Cache
+
+Cached replies of scrape, map, and search: TTL, stats, and invalidation.
+
+### Get cache settings and stats
+
+`GET /admin/cache`
+
+The TTL, the stored entries and their size, and the hits and misses of the last `stats_hours`, in total and per operation.
+
+**Auth:** `Session`
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | [CacheOut](#cacheout) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+
+### Set the cache TTL
+
+`PATCH /admin/cache`
+
+Applies to stored entries at once. 0 turns the cache off; null goes back to `CACHE_TTL_SECONDS`.
+
+**Auth:** `Session`
+
+**Request body:** [`CacheSettingsUpdate`](#cachesettingsupdate)
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `ttl_seconds` | integer or null | yes |  | How long a cached reply stays fresh. 0 turns the cache off. Null goes back to `CACHE_TTL_SECONDS`. Applies to stored entries at once. |
+
+```json
+{
+  "ttl_seconds": 3600
+}
+```
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | [CacheOut](#cacheout) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+### Invalidate cached replies
+
+`DELETE /admin/cache`
+
+Deletes the entries that match every filter. With no filter, deletes every entry.
+
+**Auth:** `Session`
+
+**Query parameters**
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `operation` | [Operation](#operation) or null |  | Only entries of this operation. |
+| `q` | string or null |  | Only entries whose URL or search query contains this text, any case. |
+| `expired` | boolean | `false` | Only entries older than the TTL. |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | [CacheInvalidated](#cacheinvalidated) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+### List cached replies
+
+`GET /admin/cache/entries`
+
+1 page of the entries that match every filter, newest first, without their data.
+
+**Auth:** `Session`
+
+**Query parameters**
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `limit` | integer | `50` | Most entries per page. |
+| `offset` | integer | `0` | Matching entries to skip: the page start. |
+| `operation` | [Operation](#operation) or null |  | Only entries of this operation. |
+| `provider` | [Provider](#provider) or null |  | Only entries this provider ran. |
+| `q` | string or null |  | Only entries whose URL or search query contains this text, any case. |
+| `expired` | boolean or null |  | True: only expired entries. False: only fresh ones. |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | [CacheEntryPage](#cacheentrypage) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+### Get a cached reply
+
+`GET /admin/cache/entries/{entry_id}`
+
+The entry with the data a cached reply carries.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `entry_id` | string (uuid) | The cache entry's id. |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | [CacheEntryDetail](#cacheentrydetail) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+### Invalidate a cached reply
+
+`DELETE /admin/cache/entries/{entry_id}`
+
+Deletes 1 entry; the next request for it runs on a provider again.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `entry_id` | string (uuid) | The cache entry's id. |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | [CacheInvalidated](#cacheinvalidated) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
 ## Workers
 
 Self-hosted workers that connect over the /ws/worker websocket.
@@ -1016,6 +1169,106 @@ A change to an access key.
 |---|---|---|---|---|
 | `enabled` | boolean | yes |  | False refuses the key with 401 until it is enabled again. |
 
+### CacheEntryDetail
+
+1 cached reply with its data.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string (uuid) | yes |  | The entry's id. |
+| `operation` | [Operation](#operation) | yes |  | `scrape`, `map`, or `search`. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it. |
+| `url` | string | yes |  | The `url` from the request body, or the `query` of a search. |
+| `size_bytes` | integer | yes |  | Bytes its data takes in Postgres, compressed. |
+| `created_at` | string (date-time) | yes |  | When the provider gave the data. |
+| `expires_at` | string (date-time) | yes |  | When it stops being fresh, by the TTL now. |
+| `expired` | boolean | yes |  | True once it is older than the TTL. |
+| `data` | object | yes |  | The `data` a cached reply carries. |
+
+### CacheEntryOut
+
+1 cached reply, without its data.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string (uuid) | yes |  | The entry's id. |
+| `operation` | [Operation](#operation) | yes |  | `scrape`, `map`, or `search`. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it. |
+| `url` | string | yes |  | The `url` from the request body, or the `query` of a search. |
+| `size_bytes` | integer | yes |  | Bytes its data takes in Postgres, compressed. |
+| `created_at` | string (date-time) | yes |  | When the provider gave the data. |
+| `expires_at` | string (date-time) | yes |  | When it stops being fresh, by the TTL now. |
+| `expired` | boolean | yes |  | True once it is older than the TTL. |
+
+### CacheEntryPage
+
+1 page of the cache entries that match the filters.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `total` | integer | yes |  | Entries that match the filters, on every page. |
+| `offset` | integer | yes |  | Matching entries skipped before this page. |
+| `limit` | integer | yes |  | Most entries on this page. |
+| `entries` | array of [CacheEntryOut](#cacheentryout) | yes |  | This page's entries, newest first. |
+
+### CacheInvalidated
+
+The result of an invalidation.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `deleted` | integer | yes |  | Entries deleted. |
+
+### CacheOperationStats
+
+The cache of 1 operation.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `entries` | integer | yes |  | Stored replies, expired ones included. |
+| `expired` | integer | yes |  | Entries older than the TTL; an hourly cleanup deletes them. |
+| `size_bytes` | integer | yes |  | Bytes the entries' data takes in Postgres, compressed. |
+| `hits` | integer | yes |  | Calls the cache answered in the last `stats_hours`. |
+| `misses` | integer | yes |  | Calls with no fresh entry in the last `stats_hours`. |
+| `ignored` | integer | yes |  | Calls with `ignore_cache` in the last `stats_hours`. |
+| `operation` | [Operation](#operation) | yes |  | `scrape`, `map`, or `search`. |
+
+### CacheOut
+
+The cache settings and stats.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `entries` | integer | yes |  | Stored replies, expired ones included. |
+| `expired` | integer | yes |  | Entries older than the TTL; an hourly cleanup deletes them. |
+| `size_bytes` | integer | yes |  | Bytes the entries' data takes in Postgres, compressed. |
+| `hits` | integer | yes |  | Calls the cache answered in the last `stats_hours`. |
+| `misses` | integer | yes |  | Calls with no fresh entry in the last `stats_hours`. |
+| `ignored` | integer | yes |  | Calls with `ignore_cache` in the last `stats_hours`. |
+| `ttl_seconds` | integer | yes |  | How long a cached reply stays fresh; 0: the cache is off. |
+| `default_ttl_seconds` | integer | yes |  | `CACHE_TTL_SECONDS`, the TTL until an admin sets one. |
+| `max_ttl_seconds` | integer | yes |  | The longest TTL the server takes. |
+| `stats_hours` | integer | yes |  | Window of `hits`, `misses`, and `ignored`. |
+| `operations` | array of [CacheOperationStats](#cacheoperationstats) | yes |  | The same counts per operation. |
+
+### CacheSettingsUpdate
+
+The cache settings to store; unknown fields get 422.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `ttl_seconds` | integer or null | yes |  | How long a cached reply stays fresh. 0 turns the cache off. Null goes back to `CACHE_TTL_SECONDS`. Applies to stored entries at once. |
+
+### CacheStatus
+
+What the response cache did for a call.
+
+- `hit`: the cache gave the reply.
+- `miss`: no fresh entry; a provider ran it.
+- `ignored`: the request set `ignore_cache`; a provider ran it.
+
+One of: `hit`, `miss`, `ignored`.
+
 ### CallCountsOut
 
 Calls by status, per client key, per server, and per pool key.
@@ -1023,7 +1276,7 @@ Calls by status, per client key, per server, and per pool key.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `clients` | array of [ClientCallCounts](#clientcallcounts) | yes |  | Client keys with calls, by name. |
-| `servers` | array of [ServerCallCounts](#servercallcounts) | yes |  | Workers by name, then self-hosted, the Firecrawl API, waiting, none. |
+| `servers` | array of [ServerCallCounts](#servercallcounts) | yes |  | Workers by name, then self-hosted, the Firecrawl API, the cache, waiting, none. |
 | `provider_keys` | array of [ProviderKeyCallCounts](#providerkeycallcounts) | yes |  | Pool keys with calls, by name. |
 
 ### CallDetail
@@ -1043,6 +1296,7 @@ Calls by status, per client key, per server, and per pool key.
 | `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
 | `provider_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
 | `attempts` | integer | yes |  | Pool keys tried. |
+| `cache_status` | [CacheStatus](#cachestatus) or null | yes |  | What the response cache did; null for a crawl, with the cache off, or for calls logged before the cache. |
 | `served_by` | [ServedBy](#servedby) or null | yes |  | Who replied; null when none replied. |
 | `served_by_instance_id` | string or null | yes |  | Worker name, self-hosted host name, or pool key id of who replied; null when none replied. |
 | `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
@@ -1080,6 +1334,7 @@ Calls by status, per client key, per server, and per pool key.
 | `url` | string or null | yes |  | The `url` from the request body, or the `query` of a search. |
 | `provider_key` | string or null | yes |  | Name of the last pool key used; null when a worker or self-hosted served it. |
 | `attempts` | integer | yes |  | Pool keys tried. |
+| `cache_status` | [CacheStatus](#cachestatus) or null | yes |  | What the response cache did; null for a crawl, with the cache off, or for calls logged before the cache. |
 | `served_by` | [ServedBy](#servedby) or null | yes |  | Who replied; null when none replied. |
 | `served_by_instance_id` | string or null | yes |  | Worker name, self-hosted host name, or pool key id of who replied; null when none replied. |
 | `worker` | string or null | yes |  | Name of the last worker the call went to; null when no worker was tried. |
@@ -1113,10 +1368,10 @@ Calls by status, per client key, per server, and per pool key.
 
 A `served_by` filter value.
 
-- `worker`, `self_hosted`, `firecrawl_api`: as in `ServedBy`.
+- `worker`, `self_hosted`, `firecrawl_api`, `cache`: as in `ServedBy`.
 - `none`: nobody replied: the call failed before any server answered.
 
-One of: `worker`, `self_hosted`, `firecrawl_api`, `none`.
+One of: `worker`, `self_hosted`, `firecrawl_api`, `cache`, `none`.
 
 ### CallStatus
 
@@ -1401,6 +1656,7 @@ A site whose URLs to list; unknown fields get 422.
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
+| `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
 | `limit` | integer | no | `10` | Most URLs to return. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
@@ -1416,9 +1672,10 @@ A finished map.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. |
-| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. `cache`: the response cache had it. |
+| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null. |
+| `cached_at` | string (date-time) or null | yes |  | When a provider gave this data, for `served_by` `cache`; null for a fresh reply. |
 | `data` | [MapData](#mapdata) | yes |  |  |
 
 ### MapSitemap
@@ -1596,6 +1853,7 @@ A page to scrape and what to return.
 | `wait_for_ms` | integer or null | no |  | Wait this long after a page loads, before reading it. |
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
 | `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
+| `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 
 ### ScrapeResult
 
@@ -1605,9 +1863,10 @@ A finished scrape.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. |
-| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. `cache`: the response cache had it. |
+| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null. |
+| `cached_at` | string (date-time) or null | yes |  | When a provider gave this data, for `served_by` `cache`; null for a fresh reply. |
 | `data` | [Page](#page) | yes |  | The scraped page. |
 
 ### ScreenshotOptions
@@ -1646,6 +1905,7 @@ A web search, with optional scraping of each result; unknown fields get 422. `fi
 |---|---|---|---|---|
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
 | `sources` | array of [SearchSource](#searchsource) | no | `["web"]` | Which results; every value is in `SearchSource`. |
@@ -1668,8 +1928,9 @@ A finished search.
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
 | `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`. Never `worker`: workers do not run search. |
-| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`. `cache`: the response cache had it. Never `worker`: workers do not run search. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. `cache`: null. |
+| `cached_at` | string (date-time) or null | yes |  | When a provider gave this data, for `served_by` `cache`; null for a fresh reply. |
 | `data` | [SearchData](#searchdata) | yes |  | The results. |
 
 ### SearchSource
@@ -1689,8 +1950,9 @@ Who ran a request and gave the reply.
 - `worker`: a connected worker, on the provider in `provider`. Scrape and map only.
 - `self_hosted`: the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`.
 - `firecrawl_api`: the Firecrawl API, with a pool key.
+- `cache`: the response cache; `provider` names the provider that ran it first. Scrape, map, and search only.
 
-One of: `worker`, `self_hosted`, `firecrawl_api`.
+One of: `worker`, `self_hosted`, `firecrawl_api`, `cache`.
 
 ### ServedByStats
 
@@ -1701,6 +1963,7 @@ Calls by who served them.
 | `worker` | [ServedCounts](#servedcounts) | yes |  | A self-hosted worker served it. |
 | `self_hosted` | [ServedCounts](#servedcounts) | yes |  | The self-hosted Firecrawl URL served it. |
 | `firecrawl_api` | [ServedCounts](#servedcounts) | yes |  | The Firecrawl API key pool served it. |
+| `cache` | [ServedCounts](#servedcounts) | yes |  | The response cache served it. |
 | `none` | [ServedCounts](#servedcounts) | yes |  | Nobody gave a reply. |
 
 ### ServedCounts
@@ -1723,7 +1986,7 @@ Calls by the last server they ran on.
 | `completed` | integer | yes |  | Calls that ended below 400. |
 | `failed` | integer | yes |  | Calls that ended 400 or above, or that a restart cut off. |
 | `total` | integer | yes |  | The 4 counts summed. |
-| `kind` | one of `worker`, `self_hosted`, `firecrawl_api`, `waiting`, `none` | yes |  | `worker`: 1 worker. `self_hosted`, `firecrawl_api`: that server. `waiting`: queued for a worker. `none`: old rows with no stage. |
+| `kind` | one of `worker`, `self_hosted`, `firecrawl_api`, `cache`, `waiting`, `none` | yes |  | `worker`: 1 worker. `self_hosted`, `firecrawl_api`, `cache`: that server. `waiting`: queued for a worker. `none`: old rows with no stage. |
 | `id` | string (uuid) or null | yes |  | The worker's id; null outside `worker`. |
 | `name` | string or null | yes |  | The worker's name; null outside `worker`. |
 
@@ -1739,6 +2002,7 @@ Calls that started in 1 time bucket.
 | `worker` | integer | yes |  | Calls a worker served. |
 | `self_hosted` | integer | yes |  | Calls the self-hosted Firecrawl URL served. |
 | `firecrawl_api` | integer | yes |  | Calls the key pool served. |
+| `cache` | integer | yes |  | Calls the response cache served. |
 | `none` | integer | yes |  | Calls nobody served. |
 | `queued_ms_avg` | integer | yes |  | Average wait in the worker queue; 0 with no calls. |
 | `process_ms_avg` | integer | yes |  | Average run time after the queue: duration minus queue wait. |

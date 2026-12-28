@@ -55,6 +55,18 @@ export function number(value) {
   return value.toLocaleString();
 }
 
+// Bytes as B, KB, MB, or GB
+export function bytes(value) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let amount = value;
+  let unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) {
+    amount /= 1024;
+    unit += 1;
+  }
+  return `${Math.round(amount * 10) / 10} ${units[unit]}`;
+}
+
 // Date and time in the browser's locale and zone
 export function when(value) {
   return value ? new Date(value).toLocaleString() : '';
@@ -97,4 +109,4 @@ export function json(value) {
   return JSON.stringify(value, null, 2);
 }
 
-export const fmt = { duration, ms, tick, count, number, when, day, clock, success, successPct, plural, linkable, json };
+export const fmt = { duration, ms, tick, count, number, bytes, when, day, clock, success, successPct, plural, linkable, json };

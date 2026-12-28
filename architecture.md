@@ -41,6 +41,7 @@ System view across all parts, plus the internals of each part.
   - Accepts jobs, stores them, and returns results.
   - Runs each request on the first listed provider that supports it and can take it now; a failure moves it to the next.
   - Knows availability from worker hellos and heartbeats, the self-hosted URL, and the pool keys.
+  - Caches successful scrape, map, and search replies in Postgres; workers and providers keep no cache for it.
   - Holds a pool of Firecrawl API keys for `firecrawl_cloud`.
   - Accepts websocket connections from workers and sends each job to a worker that runs its provider.
   - Serves a dashboard behind username and password login.
@@ -72,8 +73,8 @@ System view across all parts, plus the internals of each part.
 - Postgres 16 in Docker.
 - Data directory is a host bind mount, so data survives container removal.
 - Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
-- Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`.
-- 1 Alembic migration creates the schema.
+- Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`, `response_cache`, `settings`.
+- 2 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache.
 
 ## Phases
 

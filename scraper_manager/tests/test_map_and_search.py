@@ -34,6 +34,7 @@ def test_map_runs_on_self_hosted_with_mapped_fields(
         "",
         {
             "url": "https://example.com",
+            "ignoreCache": True,
             "limit": 50,
             "includeSubdomains": False,
             "ignoreQueryParameters": True,
@@ -77,7 +78,11 @@ def test_search_skips_self_hosted_and_maps_results(
         "sources": [{"type": "web"}],
         "limit": 10,
         "tbs": "qdr:w",
-        "scrapeOptions": {"formats": ["markdown"], "onlyMainContent": True},
+        "scrapeOptions": {
+            "formats": ["markdown"],
+            "onlyMainContent": True,
+            "maxAge": 0,
+        },
     }
     data = response.json()["data"]
     assert (data["news"], data["images"]) == (None, None)

@@ -14,7 +14,7 @@ from repos import (
     set_all_workers_offline,
     touch_calls,
 )
-from services import credits
+from services import credits, response_cache
 from utils.active_calls import active_calls
 from utils.logger import get_logger
 
@@ -24,6 +24,8 @@ logger = get_logger(__name__)
 RESPONSE_RETENTION_DAYS = int(os.getenv("RESPONSE_RETENTION_DAYS", 0))
 # Seconds between cleanups of old payloads and expired sessions
 CLEANUP_INTERVAL_SECONDS = 7 * 24 * 3600
+# Seconds between cleanups of expired cache entries
+CACHE_CLEANUP_SECONDS = 3600
 # Most seconds between 2 writes of a queued or running call's row; unset or 0 or less: 5
 CALL_UPDATE_SECONDS = max(float(os.getenv("CALL_UPDATE_SECONDS") or 0), 0) or 5
 # Error of calls a server stop left unfinished
@@ -47,7 +49,13 @@ def startup_sync():
 def start_loops() -> threading.Event:
     """Start every background loop; set the returned event to stop them."""
     stop = threading.Event()
-    for loop in (purge_old_rows, touch_active_calls, credits.check_credits_loop):
+    loops = (
+        purge_old_rows,
+        purge_expired_cache,
+        touch_active_calls,
+        credits.check_credits_loop,
+    )
+    for loop in loops:
         threading.Thread(target=loop, args=(stop,), daemon=True).start()
     return stop
 
@@ -70,6 +78,20 @@ def purge_old_rows(stop: threading.Event):
         except SQLAlchemyError as e:
             logger.error(f"Cleanup skipped, Postgres unreachable: {e}")
         if stop.wait(CLEANUP_INTERVAL_SECONDS):
+            return
+
+
+def purge_expired_cache(stop: threading.Event):
+    """Delete expired cache entries now, then every CACHE_CLEANUP_SECONDS."""
+    while True:
+        try:
+            with SessionLocal() as session:
+                deleted = response_cache.invalidate(session, expired=True)
+            if deleted:
+                logger.info(f"Deleted {deleted} expired cache entries")
+        except SQLAlchemyError as e:
+            logger.error(f"Cache cleanup skipped, Postgres unreachable: {e}")
+        if stop.wait(CACHE_CLEANUP_SECONDS):
             return
 
 

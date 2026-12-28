@@ -69,6 +69,7 @@ def call_out(call, client: ApiKey, pool_key: str | None, worker: str | None) -> 
         url=call.url,
         provider_key=pool_key,
         attempts=call.attempts,
+        cache_status=call.cache_status,
         served_by=call.served_by,
         served_by_instance_id=call.served_by_instance_id,
         worker=worker,

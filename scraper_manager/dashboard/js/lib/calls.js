@@ -123,6 +123,9 @@ export function responseTitle(call) {
   if (call.served_by === 'self_hosted') {
     return 'Response from the self-hosted Firecrawl';
   }
+  if (call.served_by === 'cache') {
+    return 'Response from the cache';
+  }
   if (call.served_by === 'worker') {
     return `Response from ${servedText(call)}`;
   }

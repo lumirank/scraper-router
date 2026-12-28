@@ -21,6 +21,7 @@ const CHOICES = {
     { value: 'worker', label: 'worker' },
     { value: 'self_hosted', label: 'self-hosted' },
     { value: 'firecrawl_api', label: 'Firecrawl API' },
+    { value: 'cache', label: 'Cache' },
     { value: 'none', label: 'nobody replied' },
   ],
 };

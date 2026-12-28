@@ -21,6 +21,7 @@ Version 1. 1 HTTP API for 3 scraper providers: scrape, map, search, and crawl, w
 - [Conventions](#conventions)
 - [Routes](#routes)
 - [Reply shape](#reply-shape)
+- [Cache](#cache)
 - [Scrape](#scrape)
 - [Map](#map)
 - [Search](#search)
@@ -190,6 +191,7 @@ curl -s -X POST $BASE/scrape \
 
 1. The server drops each provider in the list that does not support the request; with `provider_fallback`, the list holds every provider.
    - None left: `400 provider_unsupported`; no call is logged.
+   - A fresh cached reply from a remaining provider ends the request here; see [Cache](#cache).
 2. The first remaining provider that is available runs it.
    - None available: `503 no_provider_available`; no call is logged.
 3. The provider runs the request, as described in [Providers](#providers).
@@ -243,8 +245,8 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 - **Enums**: a value outside its enum gets `422`; values are case sensitive.
 - **Timestamps**: ISO 8601 in UTC with an offset, such as `2026-12-03T09:30:00.123456+00:00`.
 - **IDs**: keys, workers, and crawl jobs have UUIDs; calls have integer ids.
-- **Partial updates**: `PATCH` takes only `enabled`.
-- **No deletes**: disable a key instead.
+- **Partial updates**: `PATCH` takes only `enabled`; `PATCH /admin/cache` takes `ttl_seconds`.
+- **No key deletes**: disable a key instead.
 - **Versioning**: new routes, reply fields, and enum values can appear within version 1; ignore what you do not know.
 
 ## Routes
@@ -273,6 +275,7 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
   "provider": "firecrawl",
   "served_by": "worker",
   "served_by_instance_id": "home-pc",
+  "cached_at": null,
   "data": {}
 }
 ```
@@ -282,8 +285,9 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | `success` | bool | Always `true`. |
 | `call_id` | int or null | The call log id; null when the log write failed. Crawl polls and cancels have none. |
 | `provider` | [Provider](#provider) | The provider that ran it. |
-| `served_by` | [ServedBy](#servedby) | Where it ran: `worker`, `self_hosted`, or `firecrawl_api`. |
+| `served_by` | [ServedBy](#servedby) | Where it ran: `worker`, `self_hosted`, or `firecrawl_api`; `cache` for a cached reply. |
 | `served_by_instance_id` | string or null | The exact instance; see the table below. |
+| `cached_at` | string or null | When a provider gave a cached reply; null for a fresh one. Crawl replies have none. |
 | `data` | object | The operation's data; the same shape whichever provider ran it. |
 
 | `provider` | `served_by` | `served_by_instance_id` |
@@ -292,9 +296,32 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | `firecrawl` | `self_hosted` | The host name of `SELF_HOSTED_FIRECRAWL_URL` |
 | `crawl4ai` | `worker` | The worker's name, its `WORKER_ID` |
 | `firecrawl_cloud` | `firecrawl_api` | The pool key's id, as on the Provider keys tab; null once that key is deleted |
+| the one that ran it first | `cache` | `null` |
 
 - No other pair occurs.
 - Failure: see [Errors](#errors).
+
+## Cache
+
+- The server keeps successful `/scrape`, `/map`, and `/search` replies in Postgres and reuses them until the TTL.
+- Not cached: crawls, failed requests, and pages whose own `status_code` is 400 or above.
+- A cached reply has `served_by` `cache`, the `provider` that ran it first, and `cached_at`.
+- Same request: the same operation and the same fields that change the result, `headers` included.
+  - `providers`, `provider_fallback`, `timeout_ms`, and `ignore_cache` do not count.
+  - The order of `formats` and `sources` does not count.
+- A cached reply counts only when one of the request's providers ran it.
+- Every client key shares the cache.
+- A cached reply spends no credits, and needs no provider available.
+- `ignore_cache: true`: the request runs now, and its reply replaces the cached one.
+  - Firecrawl and Crawl4AI caches stay off for every request, so a fresh reply reads the live page.
+- TTL: `CACHE_TTL_SECONDS`, 3600 by default, until an admin sets one on the Settings page.
+  - `0` turns the cache off; `ignore_cache` stays a valid field and has no effect.
+  - A new TTL applies to stored replies at once.
+- See and invalidate entries: the Cache page, or the `/admin/cache` routes.
+
+```json
+{"url": "https://example.com", "ignore_cache": true}
+```
 
 ## Scrape
 
@@ -305,6 +332,7 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | `url` | string, http or https, up to 2000 | required | The page. |
 | `providers` | string or null | `null` | Providers that may run it, comma separated, in order. See [Routing](#routing). |
 | `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
+| `ignore_cache` | bool | `false` | `true`: skip the cache and run now; the reply replaces the cached one. See [Cache](#cache). |
 | `formats` | list of [PageFormat](#pageformat), 1 or more | `["markdown"]` | What to return. |
 | `json_schema` | object | none | JSON Schema the `json` result follows. |
 | `json_prompt` | string, up to 10000 | none | What to extract into the `json` result. |
@@ -365,7 +393,7 @@ Reply:
 | Field | Values and meaning |
 |---|---|
 | `provider` | `firecrawl`, `crawl4ai`, or `firecrawl_cloud`: the provider that ran it. |
-| `served_by` | `worker` with `firecrawl` or `crawl4ai`; `self_hosted` with `firecrawl`; `firecrawl_api` with `firecrawl_cloud`. |
+| `served_by` | `worker` with `firecrawl` or `crawl4ai`; `self_hosted` with `firecrawl`; `firecrawl_api` with `firecrawl_cloud`; `cache` for a cached reply. |
 | `served_by_instance_id` | As in [Reply shape](#reply-shape). |
 | `data` | A [Page](#page); a format not in `formats` is `null`. |
 
@@ -378,6 +406,7 @@ Reply:
 | `url` | string | required | The site. |
 | `providers` | string or null | `null` | As in [Routing](#routing). |
 | `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
+| `ignore_cache` | bool | `false` | `true`: skip the cache and run now; the reply replaces the cached one. See [Cache](#cache). |
 | `search` | string | none | Order the URLs by relevance to this text. |
 | `limit` | int, 1 to 100000 | `10` | Most URLs to return. |
 | `include_subdomains` | bool | `true` | Include URLs on subdomains. |
@@ -413,7 +442,7 @@ Reply:
 | Field | Values and meaning |
 |---|---|
 | `provider` | `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
-| `served_by` | `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`. |
+| `served_by` | `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`; `cache` for a cached reply. |
 | `data.links` | List of [MapLink](#maplink); most relevant first with `search`. |
 
 ## Search
@@ -425,6 +454,7 @@ Reply:
 | `query` | string, 1 to 500 | required | What to search for. |
 | `providers` | string or null | `null` | As in [Routing](#routing); `crawl4ai` does not support search. |
 | `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
+| `ignore_cache` | bool | `false` | `true`: skip the cache and run now; the reply replaces the cached one. See [Cache](#cache). |
 | `limit` | int, 1 to 100 | `10` | Most results per source. |
 | `sources` | list of [SearchSource](#searchsource), 1 or more | `["web"]` | Which results. |
 | `time_range` | [TimeRange](#timerange) | none | Only results from this past period. |
@@ -440,7 +470,7 @@ Reply:
 | Field | Values and meaning |
 |---|---|
 | `provider` | `firecrawl_cloud`; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`. |
-| `served_by` | `firecrawl_api` with `firecrawl_cloud`; `self_hosted` with `firecrawl`. Never `worker`. |
+| `served_by` | `firecrawl_api` with `firecrawl_cloud`; `self_hosted` with `firecrawl`; `cache` for a cached reply. Never `worker`. |
 | `data.web` | List of [WebResult](#webresult); null unless `sources` has `web`. |
 | `data.news` | List of [NewsResult](#newsresult); null unless `sources` has `news`. |
 | `data.images` | List of [ImageResult](#imageresult); null unless `sources` has `images`. |
@@ -589,6 +619,7 @@ The names in `providers`, and the reply's `provider`.
 | `worker` | A connected worker ran it. | `firecrawl`, `crawl4ai` |
 | `self_hosted` | The self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL` ran it. | `firecrawl` |
 | `firecrawl_api` | The Firecrawl API ran it, with a pool key. | `firecrawl_cloud` |
+| `cache` | The response cache had it. | The provider that ran it first |
 
 - The `served_by` filter of `GET /admin/calls` also takes `none`: nobody replied.
 
@@ -798,10 +829,15 @@ How 1 worker try ended, in a call's `worker_attempts`.
 | Providers | `GET /admin/providers` |
 | Provider keys | `GET /admin/key-providers`; `POST`, `GET /admin/provider-keys`; `POST /admin/provider-keys/check-credits`; `GET .../{key_id}/key`; `PATCH .../{key_id}` |
 | Calls | `GET /admin/calls`, `GET /admin/calls/{call_id}`, `GET /admin/stats`, `GET /admin/call-counts` |
+| Cache | `GET`, `PATCH`, `DELETE /admin/cache`; `GET /admin/cache/entries`; `GET`, `DELETE /admin/cache/entries/{entry_id}` |
 | Workers | `GET /admin/workers`, `PATCH /admin/workers/{worker_id}`, `GET /admin/worker-jobs` |
 | Worker jobs | `POST /admin/worker-jobs/{id}/cancel`, `/send-to-worker`, `/send-to-cloud` |
 
 - `GET /admin/calls` filters: `status` ([CallStatus](#callstatus), repeatable), `operation` ([Operation](#operation)), `provider` ([Provider](#provider)), `served_by` ([ServedBy](#servedby) or `none`), `client`, `worker`, `q`, `since`, `until`, `active`.
+- `PATCH /admin/cache` takes `ttl_seconds`; `null` goes back to `CACHE_TTL_SECONDS`.
+- `DELETE /admin/cache` filters: `operation`, `q` (URL or query text), `expired`; none deletes every entry.
+- `GET /admin/cache/entries` filters: `operation`, `provider`, `q`, `expired`; `limit` and `offset` pick the page.
+- A call's `cache_status`: `hit`, `miss`, `ignored`, or null for a crawl or with the cache off.
 - A call's `provider` is the provider that served it, or the last one tried.
 - `send-to-cloud`: the job leaves the worker queue now.
   - A `firecrawl` job goes on to the self-hosted Firecrawl when it is set.
@@ -825,6 +861,7 @@ Server `.env` keys that change API behavior:
 | `WORKER_COOLDOWN_SECONDS` | `60` | Cooldown length. |
 | `WORKER_HEARTBEAT_SECONDS` | `15` | Seconds between worker health checks; `0` turns them off. |
 | `WORKER_MAX_MESSAGE_MB` | `64` | Largest message a worker may send, in MB; a larger job result fails the job. |
+| `CACHE_TTL_SECONDS` | `3600` | Seconds a cached reply stays fresh, until the Settings page sets a TTL; `0` turns the cache off. |
 | `RESPONSE_RETENTION_DAYS` | `0` | Days a call's request and reply stay; `0` keeps them. |
 | `AUTH_SESSION_TTL_HOURS` | `168` | Hours a dashboard login lasts. |
 | `AUTH_COOKIE_SECURE` | `false` | `true` behind HTTPS. |

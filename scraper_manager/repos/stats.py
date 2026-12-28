@@ -14,7 +14,7 @@ from db.models import (
 # Bucket edges start here, so the same window always gives the same buckets
 _BUCKET_ORIGIN = datetime(2000, 1, 1, tzinfo=UTC)
 # Who served a call; none when nobody gave a reply
-_SERVED_BY = ("worker", "self_hosted", "firecrawl_api", "none")
+_SERVED_BY = ("worker", "self_hosted", "firecrawl_api", "cache", "none")
 
 
 def call_stats(session: Session, since: datetime, bucket: timedelta) -> dict:
@@ -129,7 +129,7 @@ def call_counts(session: Session, since: datetime | None = None) -> dict:
 
     queued and running: now; completed and failed: calls that started at or
     after since, or every call when since is None. A call counts under the
-    last server it ran on: a worker, self_hosted, or firecrawl_api; waiting
+    last server it ran on: a worker, self_hosted, firecrawl_api, or cache; waiting
     while queued for a worker; none for old rows with no stage."""
     status = Call.status
     in_window = Call.started_at >= since if since else true()
@@ -202,7 +202,7 @@ def _counts(row: dict) -> dict:
 
 
 # Server rows after the workers, in this order
-_SERVER_ORDER = ("self_hosted", "firecrawl_api", "waiting", "none")
+_SERVER_ORDER = ("self_hosted", "firecrawl_api", "cache", "waiting", "none")
 
 
 def _merge_servers(rows: list[dict]) -> list[dict]:

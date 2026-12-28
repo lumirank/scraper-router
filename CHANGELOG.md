@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- Successful scrape, map, and search replies are cached in Postgres for 1 hour by default.
+  - `CACHE_TTL_SECONDS` sets the default TTL; the new dashboard Settings page overrides it; 0 turns the cache off.
+  - `ignore_cache: true` skips the cache and replaces the cached reply.
+  - A cached reply has `served_by` `cache` and `cached_at`.
+  - The new dashboard Cache page lists entries, shows stats, and invalidates them.
+- Firecrawl's own cache is off for every request; pages are read live.
 - `POST /map` runs on `crawl4ai` too, through its `DomainMapper`.
   - A map without `providers` tries `crawl4ai` before `firecrawl_cloud`.
 - `POST /map` returns 10 URLs by default; set `limit` for more.

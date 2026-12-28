@@ -103,6 +103,7 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
   "provider": "firecrawl_cloud",
   "served_by": "firecrawl_api",
   "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
+  "cached_at": null,
   "data": {"markdown": "# Example Domain ...", "metadata": {"status_code": 200}}
 }
 ```
@@ -144,6 +145,14 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 - None can take it now: `503 no_provider_available`.
 - A failure moves it to the next listed provider; `400 provider_rejected` ends it.
 - The reply names who ran it: `provider`, `served_by`, and `served_by_instance_id` (worker name, self-hosted host, or pool key id).
+
+### Cache
+
+- Successful scrape, map, and search replies stay in Postgres and serve the same request again until the TTL.
+- A cached reply has `"served_by": "cache"` and `cached_at`; it spends no credits.
+- `"ignore_cache": true` runs the request now and replaces the cached reply.
+- TTL: `CACHE_TTL_SECONDS`, 1 hour by default; the dashboard Settings page changes it.
+- The dashboard Cache page lists entries, shows stats, and invalidates them.
 
 ### Examples
 
@@ -411,6 +420,7 @@ docker compose up -d
 | `WORKER_COOLDOWN_SECONDS` | `60` | Cooldown length |
 | `WORKER_HEARTBEAT_SECONDS` | `15` | Seconds between worker health checks; `0` turns off |
 | `WORKER_MAX_MESSAGE_MB` | `64` | Largest message a worker may send, in MB; a larger job result fails the job |
+| `CACHE_TTL_SECONDS` | `3600` | Seconds a cached reply stays fresh, until the dashboard sets a TTL; `0` turns the cache off |
 | `RESPONSE_RETENTION_DAYS` | `0` | Days call payloads stay; `0` keeps them |
 | `FIRECRAWL_CREDITS_CHECK_SECONDS` | `900` | Seconds between pool credit checks; `0` turns off |
 | `PROXY_KEY_WAIT_SECONDS` | `30` | Wait for a rate limited key before `429` |

@@ -13,6 +13,7 @@ from db.models import (
     ProviderKey,
     Worker,
 )
+from repos.jsonb import jsonb_safe
 
 
 def start_call(
@@ -24,6 +25,7 @@ def start_call(
     status: str,
     stage: str | None,
     request_body: dict,
+    cache_status: str | None = None,
 ) -> int:
     """Store a call as it comes in, with its request body; returns the id."""
     now = datetime.now(UTC)
@@ -31,16 +33,17 @@ def start_call(
         api_key_id=api_key_id,
         operation=operation,
         provider=provider,
-        url=_jsonb_safe(url[:CALL_URL_MAX_LENGTH]) if url else None,
+        url=jsonb_safe(url[:CALL_URL_MAX_LENGTH]) if url else None,
         status=status,
         stage=stage,
+        cache_status=cache_status,
         queued_at=now if status == "queued" else None,
         started_at=now,
         updated_at=now,
     )
     session.add(call)
     session.flush()
-    session.add(CallPayload(call_id=call.id, request=_jsonb_safe(request_body)))
+    session.add(CallPayload(call_id=call.id, request=jsonb_safe(request_body)))
     session.commit()
     return call.id
 
@@ -48,7 +51,7 @@ def start_call(
 def update_call(session: Session, call_id: int, **fields):
     """Write a change of a call that runs; stamps updated_at."""
     if "worker_attempts" in fields:
-        fields["worker_attempts"] = _jsonb_safe(fields["worker_attempts"])
+        fields["worker_attempts"] = jsonb_safe(fields["worker_attempts"])
     session.execute(
         update(Call)
         .where(Call.id == call_id)
@@ -104,8 +107,8 @@ def finish_call(
             served_by=served_by,
             served_by_instance_id=served_by_instance_id,
             worker_id=worker_id,
-            worker_error=_jsonb_safe(worker_error),
-            worker_attempts=_jsonb_safe(worker_attempts),
+            worker_error=jsonb_safe(worker_error),
+            worker_attempts=jsonb_safe(worker_attempts),
             queued_ms=queued_ms,
             retries=retries,
             self_hosted_error=self_hosted_error,
@@ -119,7 +122,7 @@ def finish_call(
     session.execute(
         update(CallPayload)
         .where(CallPayload.call_id == call_id)
-        .values(response=_jsonb_safe(response_body))
+        .values(response=jsonb_safe(response_body))
     )
     session.commit()
 
@@ -237,14 +240,3 @@ def delete_old_call_payloads(session: Session, created_before: datetime) -> int:
     )
     session.commit()
     return result.rowcount
-
-
-def _jsonb_safe(value):
-    """Drop NUL characters, which Postgres TEXT and JSONB reject."""
-    if isinstance(value, str):
-        return value.replace("\x00", "")
-    if isinstance(value, dict):
-        return {_jsonb_safe(k): _jsonb_safe(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_jsonb_safe(item) for item in value]
-    return value

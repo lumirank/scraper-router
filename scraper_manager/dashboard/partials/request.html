@@ -153,6 +153,7 @@
                 <label class="field" x-show="op === 'scrape' || op === 'crawl'">Wait after load, ms
                   <input class="input input-short" type="number" min="0" max="60000" step="500" x-model="form.waitForMs" placeholder="none" />
                 </label>
+                <label class="check check-inline" x-show="op !== 'crawl'"><input type="checkbox" x-model="form.ignoreCache" />Ignore cache</label>
                 <label class="check check-inline" x-show="op !== 'map'"><input type="checkbox" x-model="form.onlyMainContent" />Main content only</label>
                 <label class="check check-inline" x-show="op !== 'map' && (op === 'search' ? form.searchFormats : form.formats).includes('screenshot')"><input type="checkbox" x-model="form.screenshotFullPage" />Full-page screenshot</label>
                 <label class="field" x-show="op !== 'map' && (op === 'search' ? form.searchFormats : form.formats).includes('screenshot')">Screenshot quality, 1 to 100

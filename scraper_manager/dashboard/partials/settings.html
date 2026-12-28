@@ -1,0 +1,43 @@
+<!-- Settings page: response cache TTL -->
+<template x-if="$store.app.page === 'settings'">
+  <section class="page" x-data="settingsPage">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>Settings</h1>
+        <div class="page-actions">
+          <button type="button" class="btn" :disabled="busy" x-on:click="refresh()">Refresh</button>
+        </div>
+      </div>
+      <p class="page-about">How long the server reuses scrape, map, and search replies. The Cache page shows what it holds.</p>
+    </header>
+
+    <p class="muted" x-show="!cache" x-text="busy ? 'Loading...' : 'Cache settings did not load.'"></p>
+
+    <template x-if="cache">
+      <section class="page" aria-label="Cache settings">
+        <form class="card card-pad request-form" x-on:submit.prevent="ttlProblem() || saveTtl(ttlSeconds())">
+          <div class="section-head">
+            <h2>Cache TTL</h2>
+            <p x-text="'Now: ' + ttlText(cache.ttl_seconds) + '. Default from CACHE_TTL_SECONDS: ' + ttlText(cache.default_ttl_seconds) + '.'"></p>
+          </div>
+          <div class="form-row">
+            <label class="field">Keep replies for
+              <input class="input input-short" type="number" min="0" step="any" x-model="ttl.amount" />
+            </label>
+            <label class="field">Unit
+              <select class="select" x-model.number="ttl.unit">
+                <template x-for="unit in units" :key="unit.seconds"><option :value="unit.seconds" :selected="unit.seconds === ttl.unit" x-text="unit.label"></option></template>
+              </select>
+            </label>
+            <div class="btn-group">
+              <button type="submit" class="btn btn-primary" :disabled="busy || ttlProblem() !== ''">Save</button>
+              <button type="button" class="btn" :disabled="busy" x-on:click="saveTtl(null)">Use default</button>
+            </div>
+          </div>
+          <p class="note-bad" x-show="ttlProblem()" x-text="ttlProblem()"></p>
+          <p class="field-note">0 turns the cache off. A new TTL applies to stored entries at once; an hourly cleanup deletes expired ones.</p>
+        </form>
+      </section>
+    </template>
+  </section>
+</template>

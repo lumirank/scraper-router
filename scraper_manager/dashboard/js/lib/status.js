@@ -15,8 +15,8 @@ const TONES = {
     offline: 'gray',
   },
   // Where a running call is now
-  stage: { queued: 'gray', worker: 'blue', self_hosted: 'blue', firecrawl_api: 'api' },
-  served: { worker: 'neutral', self_hosted: 'neutral', firecrawl_api: 'api', none: 'red' },
+  stage: { queued: 'gray', worker: 'blue', self_hosted: 'blue', firecrawl_api: 'api', cache: 'green' },
+  served: { worker: 'neutral', self_hosted: 'neutral', firecrawl_api: 'api', cache: 'green', none: 'red' },
   workerTry: { ok: 'green', rejected: 'red', failed: 'red', timeout: 'red', disconnected: 'red' },
   keyTry: { replied: 'green', rate_limited: 'amber', out_of_credits: 'amber', error: 'red' },
   check: { ok: 'green', failed: 'red' },
@@ -34,7 +34,7 @@ const TONES = {
 const LABELS = {
   workerTry: { ok: 'replied', rejected: 'refused', timeout: 'timed out' },
   keyTry: { rate_limited: 'rate limited', out_of_credits: 'out of credits' },
-  served: { self_hosted: 'self-hosted', firecrawl_api: 'Firecrawl API', none: 'nobody replied' },
+  served: { self_hosted: 'self-hosted', firecrawl_api: 'Firecrawl API', cache: 'cache', none: 'nobody replied' },
   stage: { self_hosted: 'self-hosted', firecrawl_api: 'Firecrawl API' },
   provider: { firecrawl: 'Firecrawl', crawl4ai: 'Crawl4AI', firecrawl_cloud: 'Firecrawl Cloud' },
 };

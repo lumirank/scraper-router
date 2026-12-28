@@ -22,6 +22,8 @@ export const NAV = [
     links: [
       { page: 'access', label: 'Access keys', icon: 'keys' },
       { page: 'provider-keys', label: 'Provider keys', icon: 'cloud' },
+      { page: 'cache', label: 'Cache', icon: 'cache' },
+      { page: 'settings', label: 'Settings', icon: 'settings' },
       { page: 'docs', label: 'Docs', icon: 'docs' },
     ],
   },

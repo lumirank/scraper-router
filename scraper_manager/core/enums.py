@@ -52,22 +52,37 @@ class ServedBy(StrEnum):
 
     - `worker`: a connected worker, on the provider in `provider`. Scrape and map only.
     - `self_hosted`: the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`.
-    - `firecrawl_api`: the Firecrawl API, with a pool key."""
+    - `firecrawl_api`: the Firecrawl API, with a pool key.
+    - `cache`: the response cache; `provider` names the provider that ran it first. Scrape, map, and search only."""
 
     WORKER = "worker"
     SELF_HOSTED = "self_hosted"
     FIRECRAWL_API = "firecrawl_api"
+    CACHE = "cache"
+
+
+class CacheStatus(StrEnum):
+    """What the response cache did for a call.
+
+    - `hit`: the cache gave the reply.
+    - `miss`: no fresh entry; a provider ran it.
+    - `ignored`: the request set `ignore_cache`; a provider ran it."""
+
+    HIT = "hit"
+    MISS = "miss"
+    IGNORED = "ignored"
 
 
 class CallServedBy(StrEnum):
     """A `served_by` filter value.
 
-    - `worker`, `self_hosted`, `firecrawl_api`: as in `ServedBy`.
+    - `worker`, `self_hosted`, `firecrawl_api`, `cache`: as in `ServedBy`.
     - `none`: nobody replied: the call failed before any server answered."""
 
     WORKER = "worker"
     SELF_HOSTED = "self_hosted"
     FIRECRAWL_API = "firecrawl_api"
+    CACHE = "cache"
     NONE = "none"
 
 

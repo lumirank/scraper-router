@@ -11,6 +11,7 @@ import { fmt } from './lib/format.js';
 import { status } from './lib/status.js';
 import { workers } from './lib/workers.js';
 import { accessKeysPage } from './pages/access_keys.js';
+import { cachePage } from './pages/cache.js';
 import { callsPage } from './pages/calls.js';
 import { docsPage } from './pages/docs.js';
 import { providerKeysPage } from './pages/provider_keys.js';
@@ -18,6 +19,7 @@ import { metricsPage } from './pages/metrics.js';
 import { requestPage } from './pages/request.js';
 import { serverWindow } from './pages/server_window.js';
 import { serversPage } from './pages/servers.js';
+import { settingsPage } from './pages/settings.js';
 import { signInPage } from './pages/sign_in.js';
 import { loadPartials } from './partials.js';
 import { appStore } from './stores/app.js';
@@ -38,6 +40,8 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('callsPage', callsPage);
   Alpine.data('accessKeysPage', accessKeysPage);
   Alpine.data('providerKeysPage', providerKeysPage);
+  Alpine.data('cachePage', cachePage);
+  Alpine.data('settingsPage', settingsPage);
   Alpine.data('docsPage', docsPage);
   Alpine.data('requestPage', requestPage);
 

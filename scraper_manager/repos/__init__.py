@@ -37,6 +37,20 @@ from repos.provider_keys import (
     spend_provider_key,
     take_provider_key,
 )
+from repos.response_cache import (
+    cache_call_counts,
+    cache_entry_stats,
+    delete_cache_entry,
+    delete_cached_responses,
+    get_cache_entry,
+    get_cached_response,
+    list_cached_responses,
+    save_cached_response,
+)
+from repos.settings import (
+    get_setting,
+    set_setting,
+)
 from repos.stats import (
     call_counts,
     call_stats,
@@ -88,6 +102,16 @@ __all__ = [
     "sleep_provider_key",
     "spend_provider_key",
     "take_provider_key",
+    "cache_call_counts",
+    "cache_entry_stats",
+    "delete_cache_entry",
+    "get_cache_entry",
+    "list_cached_responses",
+    "delete_cached_responses",
+    "get_cached_response",
+    "save_cached_response",
+    "get_setting",
+    "set_setting",
     "call_counts",
     "call_stats",
     "create_auth_session",

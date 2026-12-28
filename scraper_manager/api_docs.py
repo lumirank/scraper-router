@@ -92,6 +92,11 @@ TAGS = [
         "description": "The log of client requests, with each request and response.",
     },
     {
+        "name": "Cache",
+        "description": "Cached replies of scrape, map, and search: TTL, stats, and "
+        "invalidation.",
+    },
+    {
         "name": "Workers",
         "description": "Self-hosted workers that connect over the /ws/worker websocket.",
     },
@@ -101,6 +106,7 @@ TAGS = [
 # Path parameters recur across routes, so they are described once here
 PATH_PARAMS = {
     "key_id": "The key's id (`id` from the list or create reply).",
+    "entry_id": "The cache entry's id.",
     "call_id": "The call's id (`id` from List calls).",
     "job_id": "The crawl's id (`data.job_id` from Start a crawl).",
     "worker_job_id": "The job's id (`id` from List worker jobs).",

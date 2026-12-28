@@ -66,7 +66,12 @@ def scrape_body(fields: dict) -> dict:
 
 def map_body(fields: dict) -> dict:
     """Our map fields as Firecrawl's /map body."""
-    return {"url": fields["url"], **_renamed(fields, MAP_FIELD_NAMES)}
+    return {
+        "url": fields["url"],
+        # Firecrawl keeps sitemaps up to 7 days; only our cache reuses results
+        "ignoreCache": True,
+        **_renamed(fields, MAP_FIELD_NAMES),
+    }
 
 
 def search_body(fields: dict) -> dict:
@@ -115,7 +120,12 @@ def scrape_options(fields: dict) -> dict:
         if fields.get("json_prompt"):
             json_format["prompt"] = fields["json_prompt"]
         formats.append(json_format)
-    options = {"formats": formats, "onlyMainContent": fields["only_main_content"]}
+    options = {
+        "formats": formats,
+        "onlyMainContent": fields["only_main_content"],
+        # Firecrawl reuses pages up to 2 days old by default; only our cache does
+        "maxAge": 0,
+    }
     options.update(_renamed(fields, PAGE_OPTION_NAMES))
     return options
 

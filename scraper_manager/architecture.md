@@ -105,10 +105,26 @@ Draft. Each section firms up as its code lands.
     - A worker that answers `unsupported` stays healthy.
   - The call id is the job id on every worker try, over every provider.
 
+## Response Cache
+
+- `services/response_cache.py`: TTL, key, lookup, store, invalidation, stats; `repos/response_cache.py` holds its SQL.
+- Takes successful `scrape`, `map`, and `search` replies; a page whose `status_code` is 400 or above stays out.
+- Key: SHA-256 of the operation and the request fields.
+  - Left out: `providers`, `provider_fallback`, `timeout_ms`, `ignore_cache`.
+  - `formats` and `sources` are sorted first.
+- `call_runner.run_request` looks it up after `routing.supported`, before `routing.next_available`.
+  - A hit is the newest fresh entry that a supported provider of the request ran.
+  - A hit writes its own call row: `served_by` and `stage` `cache`, the entry's `provider`.
+  - `ignore_cache: true` skips the lookup; the reply still replaces the entry.
+- TTL: the `cache_ttl_seconds` setting, else `CACHE_TTL_SECONDS`, 3600 by default; 0 turns the cache off.
+  - Freshness is the entry's `created_at` against the TTL now, so a new TTL applies at once.
+- A database error in the cache only logs; the request runs without it.
+- `background.purge_expired_cache` deletes expired entries at start, then every hour.
+- Provider caches stay off: `maxAge: 0` and `ignoreCache: true` on Firecrawl, `cache_mode: bypass` on Crawl4AI.
+
 ## Data Model
 
-- Migrations: `6746747afb6e` creates the schema; `b3f1c2d4e5a6` adds `firecrawl_cloud` and `served_by_instance_id`.
-  - `b3f1c2d4e5a6` moves `firecrawl` calls the pool served or last ran on to `firecrawl_cloud`.
+- Migrations: `d4a7e9b2c613` creates the schema; `ec491824b8d8` adds `response_cache`, `settings`, and `cache_status`.
 
 Tables:
 
@@ -135,7 +151,7 @@ Tables:
     - The provider that served it, or the last one tried.
   - Written when the request comes in, on each change while it runs, and when it ends.
   - `status`: `queued`, `running`, `completed` (status below 400), or `failed`; checked by a constraint; indexed.
-  - `stage`: where it runs now or ran last: `worker`, `self_hosted`, or `firecrawl_api`.
+  - `stage`: where it runs now or ran last: `worker`, `self_hosted`, `firecrawl_api`, or `cache`.
   - `queued_at`: when it last joined the worker queue; null outside the queue.
   - `updated_at`: last write; `CALL_UPDATE_SECONDS` (5 by default) caps the gap for a queued or running call.
   - At start, the server marks rows still `queued` or `running` as `failed`: "Server restarted before the call ended".
@@ -143,7 +159,8 @@ Tables:
   - Client key, `operation` (`scrape`, `search`, `map`, `crawl`, checked by a constraint), `url` from the body or the search query, last pool key used (`ON DELETE SET NULL`), written as the pool takes each key.
   - `key_attempts`: JSONB list of each pool key tried, in order: key id, name, last 4 characters, outcome.
     - `call_with_key` fills it; outcome is `replied`, `out_of_credits`, `rate_limited`, or `error`.
-  - `served_by`: `worker`, `self_hosted`, or `firecrawl_api`, checked by a constraint; null when none replied.
+  - `cache_status`: `hit`, `miss`, or `ignored`, checked by a constraint; null for a crawl or with the cache off.
+  - `served_by`: `worker`, `self_hosted`, `firecrawl_api`, or `cache`, checked by a constraint; null when none replied.
   - `served_by_instance_id`: the worker name, self-hosted host name, or pool key id of who replied.
   - `worker_id`: last worker tried (`ON DELETE SET NULL`); `worker_error`: errors of the workers that failed it.
   - `self_hosted_error`: why the self-hosted try failed, or `Skipped: ...` when `SELF_HOSTED_UNSUPPORTED` skipped it.
@@ -163,6 +180,10 @@ Tables:
   - Deleted after `RESPONSE_RETENTION_DAYS`, never when it is 0; the `calls` row stays.
   - A cleanup thread runs at start, then every 7 days.
 
+- `response_cache`: 1 row per cache key and provider.
+  - `cache_key`, `provider`, `operation`, `url` (or search query), `data` (JSONB), `created_at`, indexed.
+- `settings`: 1 row per value an admin set: unique `name`, `value` (JSONB), `updated_at`.
+  - `cache_ttl_seconds`: no row means `CACHE_TTL_SECONDS`.
 - `workers`: 1 row per worker key and `worker_id` from hello, unique on both.
   - `online`: true while its websocket is open; the server sets every worker offline at start.
   - `enabled`: false when an admin disabled it; survives reconnects and restarts.
@@ -225,9 +246,14 @@ Tables:
     - `running` and `queued`: rows with that status now.
     - `counts`: calls by status per client key, per server, and per pool key.
       - `queued` and `running` now; `completed` and `failed` in the window; `total` sums them.
-      - Server: the last one a call ran on: each worker, `self_hosted`, `firecrawl_api`, `waiting` (queued), `none` (old rows).
+      - Server: the last one a call ran on: each worker, `self_hosted`, `firecrawl_api`, `cache`, `waiting` (queued), `none` (old rows).
       - Pool key: the last key a call took.
   - `GET /admin/call-counts`: the same `counts` over all time.
+  - `GET /admin/cache`: TTL, its env default, entries, expired, bytes, and hits, misses, and ignored of the last 24h; per operation too.
+  - `PATCH /admin/cache`: sets `ttl_seconds`, 0 to 30 days; null goes back to `CACHE_TTL_SECONDS`.
+  - `GET /admin/cache/entries`: 1 page of entries, newest first, without `data`; filters `operation`, `provider`, `q`, `expired`.
+  - `GET /admin/cache/entries/{id}`: 1 entry with its `data`; `DELETE` deletes it; 404 when gone.
+  - `DELETE /admin/cache`: deletes entries by `operation`, `q`, and `expired`; no filter deletes all.
   - `GET /admin/workers`: every worker that sent a hello, online first, with its counts.
     - Live state from the hub: `status` (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), `pending`, `failures_in_row`, `cooldown_seconds`.
     - Heartbeat: `health_error`, `checked_at`, and `status_report`, the latest `worker_status_result`.
@@ -255,8 +281,10 @@ Tables:
   - Calls the `/auth` and `/admin` routes with the session cookie; all through `js/api.js`.
   - Renders values with `x-text`, `x-badge`, `x-trunc`, or `x-url`, never `x-html`; names, URLs, and errors come from clients.
   - URLs: an http or https value is a link that opens in a new tab, in rows and details.
-  - Pages by hash route: `#/request`, `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/firecrawl`, `#/docs`.
+  - Pages by hash route: `#/request`, `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/provider-keys`, `#/cache`, `#/settings`, `#/docs`.
     - Menu groups: Run (New request), Monitor, Manage; `#/servers` stays the start page.
+  - Settings page: `js/pages/settings.js`, `partials/settings.html`: cache TTL.
+  - Cache page: `js/pages/cache.js`, `partials/cache.html`, `partials/cache_entries.html`: stats, invalidation, and 50 entries per page.
   - New request page: `js/pages/request.js`, `js/lib/request_body.js`, `partials/request*.html`, `css/request.css`.
     - It shows only the providers that run the operation and options, from `GET /admin/providers`.
     - Send stays off while every picked provider is hidden.
@@ -442,6 +470,7 @@ Tables:
 - `tests/conftest.py` creates it, migrates it to head, and empties every table before each test.
 - Every test uses the default `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search`, whatever the local `.env` says.
 - `tests/fake_firecrawl.py` is a local HTTP server with a scripted reply per key; no real key is used.
+- `conftest.py` turns the response cache off; `test_cache.py` turns it on and covers it.
 - `test_key_pool.py` covers the pool.
 - `test_scrape.py` covers field mapping, the reply shape, error codes, and 422s.
 - `test_map_and_search.py` covers map on the self-hosted Firecrawl and search skipping it.

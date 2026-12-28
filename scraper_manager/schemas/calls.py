@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from core.enums import (
+    CacheStatus,
     CallStatus,
     KeyOutcome,
     Operation,
@@ -69,6 +70,9 @@ class CallOut(DocModel):
     """Name of the last pool key used; null when a worker or self-hosted served it."""
     attempts: int
     """Pool keys tried."""
+    cache_status: CacheStatus | None
+    """What the response cache did; null for a crawl, with the cache off, or for calls
+    logged before the cache."""
     served_by: ServedBy | None
     """Who replied; null when none replied."""
     served_by_instance_id: str | None
@@ -149,6 +153,8 @@ class ServedByStats(DocModel):
     """The self-hosted Firecrawl URL served it."""
     firecrawl_api: ServedCounts
     """The Firecrawl API key pool served it."""
+    cache: ServedCounts
+    """The response cache served it."""
     none: ServedCounts
     """Nobody gave a reply."""
 
@@ -168,6 +174,8 @@ class StatsBucket(DocModel):
     """Calls the self-hosted Firecrawl URL served."""
     firecrawl_api: int
     """Calls the key pool served."""
+    cache: int
+    """Calls the response cache served."""
     none: int
     """Calls nobody served."""
     queued_ms_avg: int
@@ -220,8 +228,8 @@ class ClientCallCounts(StatusCounts):
 class ServerCallCounts(StatusCounts):
     """Calls by the last server they ran on."""
 
-    kind: Literal["worker", "self_hosted", "firecrawl_api", "waiting", "none"]
-    """`worker`: 1 worker. `self_hosted`, `firecrawl_api`: that server.
+    kind: Literal["worker", "self_hosted", "firecrawl_api", "cache", "waiting", "none"]
+    """`worker`: 1 worker. `self_hosted`, `firecrawl_api`, `cache`: that server.
     `waiting`: queued for a worker. `none`: old rows with no stage."""
     id: uuid.UUID | None
     """The worker's id; null outside `worker`."""
@@ -244,7 +252,7 @@ class CallCountsOut(DocModel):
     clients: list[ClientCallCounts]
     """Client keys with calls, by name."""
     servers: list[ServerCallCounts]
-    """Workers by name, then self-hosted, the Firecrawl API, waiting, none."""
+    """Workers by name, then self-hosted, the Firecrawl API, the cache, waiting, none."""
     provider_keys: list[ProviderKeyCallCounts]
     """Pool keys with calls, by name."""
 
