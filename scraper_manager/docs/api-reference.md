@@ -117,7 +117,7 @@ List the URLs of a site without scraping them.
 
 `POST /map`
 
-Reads the sitemap and links of a site without scraping each page. Runs on `firecrawl` (its workers, then the self-hosted Firecrawl) or `firecrawl_cloud`, in the order `providers` lists them; `crawl4ai` does not run it.
+Reads the sitemap and links of a site without scraping each page. Runs on `firecrawl` (its workers, then the self-hosted Firecrawl), `crawl4ai` (its workers), or `firecrawl_cloud`, in the order `providers` lists them.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -128,8 +128,8 @@ Reads the sitemap and links of a site without scraping each page. Runs on `firec
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `search` | string or null | no |  | Order the URLs by relevance to this text. |
-| `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
+| `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads the title of every URL, which takes longer. |
+| `limit` | integer or null | no |  | Most URLs to return; the default is 5000. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
 | `ignore_query_parameters` | boolean | no | `true` | Treat URLs that differ only by query string as 1. |
 | `sitemap` | [MapSitemap](#mapsitemap) | no | `"include"` | How to use the sitemap; every value is in `MapSitemap`. |
@@ -1367,20 +1367,22 @@ The URLs found.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `url` | string | yes |  | The URL. |
-| `title` | string or null | yes |  | The page title, when known. |
-| `description` | string or null | yes |  | The page description, when known. |
+| `title` | string or null | yes |  | The page title, when known; `crawl4ai` knows it only with `search`. |
+| `description` | string or null | yes |  | The page description, when known; `crawl4ai` knows it only with `search`. |
 
 ### MapRequest
 
-A site whose URLs to list; unknown fields get 422. `firecrawl` or `firecrawl_cloud`.
+A site whose URLs to list; unknown fields get 422.
+
+`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a port.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `search` | string or null | no |  | Order the URLs by relevance to this text. |
-| `limit` | integer or null | no |  | Most URLs to return; Firecrawl's default is 5000. |
+| `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads the title of every URL, which takes longer. |
+| `limit` | integer or null | no |  | Most URLs to return; the default is 5000. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
 | `ignore_query_parameters` | boolean | no | `true` | Treat URLs that differ only by query string as 1. |
 | `sitemap` | [MapSitemap](#mapsitemap) | no | `"include"` | How to use the sitemap; every value is in `MapSitemap`. |
@@ -1394,8 +1396,8 @@ A finished map.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a Firecrawl worker ran it; with `firecrawl`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. |
 | `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. |
 | `data` | [MapData](#mapdata) | yes |  |  |
 
@@ -1481,7 +1483,7 @@ Facts about a scraped page.
 A scraper provider; the request's `providers` list names them.
 
 - `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.
-- `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers that run Crawl4AI.
+- `crawl4ai`: Crawl4AI. Runs `scrape` and `map`, on workers that run Crawl4AI.
 - `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits.
 
 One of: `firecrawl`, `crawl4ai`, `firecrawl_cloud`.

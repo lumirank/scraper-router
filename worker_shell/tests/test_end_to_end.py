@@ -37,10 +37,10 @@ async def test_fetch_round_trip():
         received.append(json.loads(await ws.recv()))
         for job_id, url in [("ok", "https://a.io"), ("bad", "https://fail.io"), ("ok", "x")]:
             await ws.send(
-                json.dumps({"type": "fetch", "version": 5, **FC, "job_id": job_id, "url": url})
+                json.dumps({"type": "fetch", "version": 6, **FC, "job_id": job_id, "url": url})
             )
         await ws.send("garbage")
-        await ws.send(json.dumps({"type": "fetch", "version": 5, **FC, "job_id": "z"}))
+        await ws.send(json.dumps({"type": "fetch", "version": 6, **FC, "job_id": "z"}))
         while len(received) < 5:
             received.append(json.loads(await ws.recv()))
         done.set()
@@ -83,7 +83,7 @@ async def test_worker_restart_sends_reply_then_exits(monkeypatch, tmp_path):
 
     async def server(ws):
         received.append(json.loads(await ws.recv()))
-        await ws.send(json.dumps({"type": "worker_restart", "version": 5, "request_id": "r1"}))
+        await ws.send(json.dumps({"type": "worker_restart", "version": 6, "request_id": "r1"}))
         received.append(json.loads(await ws.recv()))
         await ws.wait_closed()
 
@@ -125,7 +125,7 @@ async def test_map_jobs_share_the_fetch_queue():
             {"type": "map", "job_id": "bad"},
         ]
         for job in jobs:
-            await ws.send(json.dumps({"version": 5, **FC, **job}))
+            await ws.send(json.dumps({"version": 6, **FC, **job}))
         while len(received) < 6:
             received.append(json.loads(await ws.recv()))
             if sum(m["type"] == "map_rejected" for m in received) == 2:
@@ -200,13 +200,12 @@ async def test_crawl4ai_jobs_and_provider_checks():
             {**c4, "job_id": "c1", "url": "https://a.io", "options": {"crawler_config": {}}},
             {**c4, "job_id": "c2", "url": "https://fail.io"},
             {**c4, "job_id": "c3", "url": "https://refused.io"},
-            {"type": "map", "provider": "crawl4ai", "job_id": "m1", "url": "https://a.io"},
             {"type": "fetch", "provider": "firecrawl", "job_id": "f1", "url": "https://a.io"},
             {"type": "fetch", "job_id": "f2", "url": "https://a.io"},
         ]
         for job in jobs:
-            await ws.send(json.dumps({"version": 5, **job}))
-        while len(received) < 7:
+            await ws.send(json.dumps({"version": 6, **job}))
+        while len(received) < 6:
             received.append(json.loads(await ws.recv()))
         done.set()
         await asyncio.sleep(1)
@@ -236,7 +235,6 @@ async def test_crawl4ai_jobs_and_provider_checks():
     assert by_key[("fetch_result", "c2")]["error"] == "Page.goto: Timeout"
     assert by_key[("fetch_result", "c3")]["error"] == "URL blocked"
     assert by_key[("fetch_result", "c3")]["status_code"] == 400
-    assert "does not run 'map'" in by_key[("map_rejected", "m1")]["detail"]
     assert "not enabled" in by_key[("fetch_rejected", "f1")]["detail"]
     assert "'provider'" in by_key[("fetch_rejected", "f2")]["detail"]
     # `options` pass through as the /crawl body; `urls` holds the job URL alone.

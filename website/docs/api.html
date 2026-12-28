@@ -94,7 +94,7 @@ const KEY = process.env.SCRAPER_KEY;</code></pre>
           <thead><tr><th>Route</th><th>What it does</th><th>Providers</th><th>Self-hosted first</th></tr></thead>
           <tbody>
             <tr><td><span class="method method--post">POST</span> <a href="#scrape"><code>/scrape</code></a></td><td>Scrape 1 page</td><td><code>firecrawl</code>, <code>crawl4ai</code>, <code>firecrawl_cloud</code></td><td>Yes</td></tr>
-            <tr><td><span class="method method--post">POST</span> <a href="#map"><code>/map</code></a></td><td>List a site's URLs</td><td><code>firecrawl</code>, <code>firecrawl_cloud</code></td><td>Yes</td></tr>
+            <tr><td><span class="method method--post">POST</span> <a href="#map"><code>/map</code></a></td><td>List a site's URLs</td><td><code>firecrawl</code>, <code>crawl4ai</code>, <code>firecrawl_cloud</code></td><td>Yes</td></tr>
             <tr><td><span class="method method--post">POST</span> <a href="#search"><code>/search</code></a></td><td>Search the web; scrape results with <code>formats</code></td><td><code>firecrawl_cloud</code></td><td>No</td></tr>
             <tr><td><span class="method method--post">POST</span> <a href="#crawl"><code>/crawl</code></a></td><td>Start a crawl; returns a <code>job_id</code></td><td><code>firecrawl</code>, <code>firecrawl_cloud</code></td><td>Yes</td></tr>
             <tr><td><span class="method method--get">GET</span> <a href="#crawl-status"><code>/crawl/{job_id}</code></a></td><td>Crawl progress and pages</td><td><code>firecrawl</code>, <code>firecrawl_cloud</code></td><td>Where it started</td></tr>
@@ -157,9 +157,9 @@ X-API-Key: sc_your_client_key</code></pre>
 
       <h3 id="provider-crawl4ai" data-toc-item data-toc-label="crawl4ai"><code>crawl4ai</code></h3>
       <ul>
-        <li>Upstream: <a href="https://github.com/unclecode/crawl4ai" target="_blank" rel="noopener">unclecode/crawl4ai</a>, its Docker API <code>POST /crawl</code>.</li>
+        <li>Upstream: <a href="https://github.com/unclecode/crawl4ai" target="_blank" rel="noopener">unclecode/crawl4ai</a>, its Docker API <code>POST /crawl</code> and its <code>DomainMapper</code>.</li>
         <li>Runs on Crawl4AI workers, round robin; a failed worker moves the job to the next one.</li>
-        <li>Supports scrape only; does not support <code>headers</code> or format <code>json</code>.</li>
+        <li>Supports scrape and map; does not support <code>headers</code>, format <code>json</code>, or a map URL with a port.</li>
         <li>Available: a usable Crawl4AI worker. A worker needs <code>crawl4ai</code> in <code>PROVIDERS</code> and <code>CRAWL4AI_API_TOKEN</code>.</li>
       </ul>
 
@@ -181,7 +181,7 @@ X-API-Key: sc_your_client_key</code></pre>
           <thead><tr><th>Capability</th><th><code>firecrawl</code></th><th><code>crawl4ai</code></th><th><code>firecrawl_cloud</code></th></tr></thead>
           <tbody>
             <tr><td><code>POST /scrape</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
-            <tr><td><code>POST /map</code></td><td><span class="yes">&#10003;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
+            <tr><td><code>POST /map</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
             <tr><td><code>POST /search</code></td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
             <tr><td><code>POST /crawl</code>, polls, cancel</td><td><span class="yes">&#10003;</span> self-hosted server only</td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
             <tr><td>Formats <code>markdown</code>, <code>html</code>, <code>raw_html</code>, <code>links</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
@@ -193,7 +193,7 @@ X-API-Key: sc_your_client_key</code></pre>
             <tr><td><code>only_main_content</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
             <tr><td><code>wait_for_ms</code>, <code>timeout_ms</code></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td><td><span class="yes">&#10003;</span></td></tr>
             <tr><td><code>metadata.language</code> filled</td><td><span class="yes">&#10003;</span></td><td><span class="no">&#10007;</span> always <code>null</code></td><td><span class="yes">&#10003;</span></td></tr>
-            <tr><td>Runs on workers</td><td><span class="yes">&#10003;</span> scrape, map</td><td><span class="yes">&#10003;</span> scrape</td><td><span class="no">&#10007;</span></td></tr>
+            <tr><td>Runs on workers</td><td><span class="yes">&#10003;</span> scrape, map</td><td><span class="yes">&#10003;</span> scrape, map</td><td><span class="no">&#10007;</span></td></tr>
             <tr><td>Runs on the self-hosted server</td><td><span class="yes">&#10003;</span></td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td></tr>
             <tr><td>Runs on the Firecrawl API</td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
             <tr><td>Spends Firecrawl credits</td><td><span class="no">&#10007;</span></td><td><span class="no">&#10007;</span></td><td><span class="yes">&#10003;</span></td></tr>
@@ -477,10 +477,10 @@ console.log(page.json.price);</code></pre>
             <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>The site.</td></tr>
-              <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> does not support this route. See <a href="#routing">Routing</a>.</td></tr>
+              <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> maps the whole domain and fills titles only with <code>search</code>. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
               <tr><td><code>search</code></td><td class="type">string</td><td></td><td>Order the URLs by relevance to this text.</td></tr>
-              <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td>Firecrawl's 5000</td><td>Most URLs to return.</td></tr>
+              <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td>5000</td><td>Most URLs to return.</td></tr>
               <tr><td><code>include_subdomains</code></td><td class="type">boolean</td><td><code>true</code></td><td>Include URLs on subdomains.</td></tr>
               <tr><td><code>ignore_query_parameters</code></td><td class="type">boolean</td><td><code>true</code></td><td>Treat URLs that differ only by query string as 1.</td></tr>
               <tr><td><code>sitemap</code></td><td class="type">string</td><td><code>include</code></td><td><code>include</code> the sitemap, <code>skip</code> it, or use <code>only</code> the sitemap.</td></tr>
@@ -1137,7 +1137,7 @@ if (body.success) {
             <tr><td>scrape with <code>headers</code>, <code>"crawl4ai,firecrawl_cloud"</code></td><td><code>crawl4ai</code> does not support <code>headers</code>; <code>firecrawl_cloud</code></td><td><code>200</code>, <code>provider: firecrawl_cloud</code></td></tr>
             <tr><td>scrape, <code>"crawl4ai,firecrawl_cloud"</code>, the worker fails</td><td><code>crawl4ai</code>, then <code>firecrawl_cloud</code></td><td><code>200</code>, <code>provider: firecrawl_cloud</code></td></tr>
             <tr><td>scrape, <code>"crawl4ai"</code>, the worker fails</td><td><code>crawl4ai</code></td><td><code>502 provider_failed</code></td></tr>
-            <tr><td>map, <code>"crawl4ai"</code></td><td>none</td><td><code>400 provider_unsupported</code></td></tr>
+            <tr><td>search, <code>"crawl4ai"</code></td><td>none</td><td><code>400 provider_unsupported</code></td></tr>
             <tr><td>scrape, <code>"firecrawl"</code></td><td>none</td><td><code>503 no_provider_available</code></td></tr>
           </tbody>
         </table>

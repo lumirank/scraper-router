@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- `POST /map` runs on `crawl4ai` too, through its `DomainMapper`.
+  - A map without `providers` tries `crawl4ai` before `firecrawl_cloud`.
+- Websocket protocol 6: update the server and every worker together.
+
 ## 0.1.0 - 2026-12-24
 
 **1 API for all your scraper providers, on your own machines first.**

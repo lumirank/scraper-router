@@ -3,7 +3,7 @@
 Takes scrape requests from clients on its own API and runs each on the providers it lists.
 
 - `firecrawl`: self-hosted; Firecrawl workers, then the self-hosted Firecrawl.
-- `crawl4ai`: Crawl4AI workers; scrape only.
+- `crawl4ai`: Crawl4AI workers; scrape and map.
 - `firecrawl_cloud`: the Firecrawl API with a pool of keys; spends credits.
 - The body's `providers` lists who may run it, in order; a failure moves it to the next one.
 - The reply has the same shape whichever provider ran it.
@@ -231,7 +231,7 @@ make server-create-user USERNAME=admin
   - Each bucket also has average queue time and process time.
 - Each worker lists its providers in hello: `firecrawl`, `crawl4ai`, or both.
 - A job goes only to a worker that runs its provider, with that provider's API up at the last heartbeat.
-- Workers run `firecrawl` scrape and map, and `crawl4ai` scrape, round robin; search and crawl skip workers.
+- Workers run scrape and map, on `firecrawl` and `crawl4ai`, round robin; search and crawl skip workers.
   - A worker takes up to `concurrency` jobs at once; extra jobs wait in a queue.
   - A failed, timed out, refused, or lost job moves to the next worker.
   - Every worker failed it: `firecrawl` goes on to the self-hosted Firecrawl when set; then the next listed provider runs it.
@@ -248,7 +248,7 @@ make server-create-user USERNAME=admin
 | Route | What it does | Providers that support it |
 |---|---|---|
 | `POST /scrape` | Scrape 1 page. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /map` | List a site's URLs. | `firecrawl`, `firecrawl_cloud` |
+| `POST /map` | List a site's URLs. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
 | `POST /search` | Search the web; scrape the results with `formats`. | `firecrawl_cloud`; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED` |
 | `POST /crawl` | Start a crawl; returns a `job_id` at once. | `firecrawl` (self-hosted server), `firecrawl_cloud` |
 | `GET /crawl/{job_id}` | Crawl progress and pages; `?skip=` for more pages. | The provider that started it |
@@ -265,7 +265,7 @@ make server-create-user USERNAME=admin
   - A failure moves it to the next one that can take it; `400 provider_rejected` and `503 job_cancelled` end it.
 - Does not support:
   - `firecrawl`: what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default.
-  - `crawl4ai`: map, search, crawl, `headers`, format `json`.
+  - `crawl4ai`: search, crawl, `headers`, format `json`, a map URL with a port.
   - `firecrawl_cloud`: nothing.
 - Every reply has the same envelope, whoever served it:
   - Success: `{"success": true, "call_id": 42, "provider": "firecrawl", "served_by": "worker", "served_by_instance_id": "home-pc", "data": {...}}`.
@@ -276,7 +276,7 @@ make server-create-user USERNAME=admin
 - Only `firecrawl_cloud` spends Firecrawl credits.
 - The self-hosted Firecrawl: a connect error, timeout, 4xx, 5xx, non-JSON reply, `"success": false`, no data, or a missing requested format fails it; the next listed provider runs it.
 - A crawl's polls and cancel go to whichever Firecrawl started it, with the same pool key.
-- `providers/crawl4ai/fields.py` maps the fields to a Crawl4AI `/crawl` body and its result back to our page.
+- `providers/crawl4ai/fields.py` maps the fields to a Crawl4AI `/crawl` body or a `DomainMapper` job, and a scrape result back to our page.
 - Field lists per route: `docs/api-guide.md` and `/docs`.
 
 | Status | `code` | Meaning |

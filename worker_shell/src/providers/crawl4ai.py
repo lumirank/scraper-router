@@ -1,5 +1,12 @@
-"""HTTP client for the local Crawl4AI server, image `unclecode/crawl4ai`."""
+"""Client for the local Crawl4AI container, image `unclecode/crawl4ai`.
 
+Scrape uses its HTTP API; map runs DomainMapper inside the container."""
+
+import asyncio
+import json
+import math
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -7,6 +14,11 @@ import httpx
 from worker_shell.providers.base import ScrapeOutcome, transport_error
 
 ERROR_MAX_LENGTH = 2000
+MAP_SCRIPT = Path(__file__).with_name("crawl4ai_map_script.py")
+# Extra seconds `docker compose exec` gets to start and to stop a scan
+EXEC_MARGIN_SECONDS = 10
+# Exit codes of `timeout`: time ran out, or it killed the scan
+TIMEOUT_EXIT_CODES = (124, 137)
 # Result fields the server reads, sent unchanged
 RESULT_FIELDS = (
     "url",
@@ -31,12 +43,18 @@ class Crawl4aiClient:
         api_token: str = "",
         transport: httpx.AsyncBaseTransport | None = None,
         crawl_path: str = "/crawl",
+        exec_cmd: Sequence[str] = (),
+        exec_cwd: Path | None = None,
     ) -> None:
         headers = {"Authorization": f"Bearer {api_token}"} if api_token else {}
         self.base_url = base_url
         # `/health` needs no token.
         self.health_url = base_url.rstrip("/") + "/health"
         self._crawl_path = crawl_path
+        self._timeout_seconds = timeout_seconds
+        # Runs a command in the Crawl4AI container, stdin attached.
+        self._exec_cmd = tuple(exec_cmd)
+        self._exec_cwd = exec_cwd
         self._http = httpx.AsyncClient(
             base_url=base_url, headers=headers, timeout=timeout_seconds, transport=transport
         )
@@ -45,7 +63,9 @@ class Crawl4aiClient:
         await self._http.aclose()
 
     async def run(self, job_type: str, url: str, options: dict[str, Any]) -> ScrapeOutcome:
-        """Crawl4AI runs `fetch` only."""
+        """`fetch` runs scrape, `map` runs map."""
+        if job_type == "map":
+            return await self.map(url, options)
         return await self.scrape(url, options)
 
     async def scrape(self, url: str, options: dict[str, Any]) -> ScrapeOutcome:
@@ -78,6 +98,51 @@ class Crawl4aiClient:
                 False, resp.status_code, None, str(error or "crawl failed")[:ERROR_MAX_LENGTH]
             )
         return ScrapeOutcome(True, resp.status_code, trim_result(result), None)
+
+    async def map(self, url: str, options: dict[str, Any]) -> ScrapeOutcome:
+        """DomainMapper scan of the URL's domain; `data` is `{"links": [...]}`."""
+        seconds = min(options.get("timeout_seconds") or math.inf, self._timeout_seconds)
+        # `timeout` stops the scan inside the container, even when this side is gone.
+        cmd = [*self._exec_cmd, "timeout", "-k", "5", str(seconds), "python", "-"]
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *cmd,
+                json.dumps({**options, "url": url}),
+                cwd=self._exec_cwd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:
+            return transport_error(exc)
+        try:
+            async with asyncio.timeout(seconds + EXEC_MARGIN_SECONDS):
+                stdout, stderr = await process.communicate(MAP_SCRIPT.read_bytes())
+        except TimeoutError:
+            return map_failure(f"map timed out after {seconds:g}s")
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+
+        if process.returncode in TIMEOUT_EXIT_CODES:
+            return map_failure(f"map timed out after {seconds:g}s")
+        if process.returncode != 0:
+            detail = stderr.decode(errors="replace").strip()[-ERROR_MAX_LENGTH:]
+            return map_failure(detail or f"map exited with {process.returncode}")
+        try:
+            reply = json.loads(stdout)
+        except ValueError:
+            return map_failure("map returned no JSON")
+        if reply.get("error"):
+            return map_failure(reply["error"])
+        if not reply.get("links"):
+            return map_failure("map found no URLs")
+        return ScrapeOutcome(True, None, {"links": reply["links"]}, None)
+
+
+def map_failure(error: str) -> ScrapeOutcome:
+    return ScrapeOutcome(False, None, None, error[:ERROR_MAX_LENGTH])
 
 
 def trim_result(result: dict[str, Any]) -> dict[str, Any]:

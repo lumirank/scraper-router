@@ -70,7 +70,7 @@ The server picks a provider and a machine for each request.
 | Provider | Operations | Runs on | Spends Firecrawl credits |
 | -------- | ---------- | ------- | ------------------------ |
 | `firecrawl` | scrape, map, crawl | Firecrawl workers, then your self-hosted Firecrawl | ❌ |
-| `crawl4ai` | scrape | Crawl4AI workers | ❌ |
+| `crawl4ai` | scrape, map | Crawl4AI workers | ❌ |
 | `firecrawl_cloud` | scrape, map, search, crawl | The Firecrawl API, with a pool key | ✅ |
 
 - Every field and format each provider takes: [Providers](./scraper_manager/docs/api-guide.md#providers).
@@ -116,7 +116,7 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 | Route | What it does | Providers |
 | ----- | ------------ | --------- |
 | `POST /scrape` | Scrape 1 page | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /map` | List the URLs of a site | `firecrawl`, `firecrawl_cloud` |
+| `POST /map` | List the URLs of a site | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
 | `POST /search` | Search the web; optionally scrape results | `firecrawl_cloud` |
 | `POST /crawl` | Start a crawl; returns a `job_id` | `firecrawl`, `firecrawl_cloud` |
 | `GET /crawl/{job_id}` | Crawl progress and pages | The provider that started it |

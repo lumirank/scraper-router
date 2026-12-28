@@ -5,12 +5,12 @@ import logging
 import time
 from dataclasses import replace
 
-from worker_shell import protocol, service
-from worker_shell.config import STATUS_FILE, Settings
+from worker_shell import containers, protocol, service
+from worker_shell.config import PROJECT_DIR, STATUS_FILE, Settings
 from worker_shell.connection import Outbox, ServerConnection
 from worker_shell.control import ControlHandler
 from worker_shell.protocol import Job
-from worker_shell.providers import Crawl4aiClient, FirecrawlClient, ProviderClient
+from worker_shell.providers import CRAWL4AI, Crawl4aiClient, FirecrawlClient, ProviderClient
 from worker_shell.queue_service import QueueService
 from worker_shell.screenshots import to_jpeg
 from worker_shell.status import StatusFile
@@ -92,6 +92,8 @@ def build_clients(settings: Settings) -> dict[str, ProviderClient]:
                 base_url=settings.crawl4ai_url,
                 timeout_seconds=settings.crawl4ai_timeout_seconds,
                 api_token=settings.crawl4ai_api_token,
+                exec_cmd=containers.compose_cmd("exec", "-T", CRAWL4AI.service, profiles=[name]),
+                exec_cwd=PROJECT_DIR,
             )
     return clients
 

@@ -1863,7 +1863,7 @@
             }
           }
         },
-        "description": "Reads the sitemap and links of a site without scraping each page. Runs on\n`firecrawl` (its workers, then the self-hosted Firecrawl) or `firecrawl_cloud`,\nin the order `providers` lists them; `crawl4ai` does not run it.",
+        "description": "Reads the sitemap and links of a site without scraping each page. Runs on\n`firecrawl` (its workers, then the self-hosted Firecrawl), `crawl4ai` (its\nworkers), or `firecrawl_cloud`, in the order `providers` lists them.",
         "security": [
           {
             "ApiKey": []
@@ -4143,7 +4143,7 @@
               }
             ],
             "title": "Title",
-            "description": "The page title, when known."
+            "description": "The page title, when known; `crawl4ai` knows it only with `search`."
           },
           "description": {
             "anyOf": [
@@ -4155,7 +4155,7 @@
               }
             ],
             "title": "Description",
-            "description": "The page description, when known."
+            "description": "The page description, when known; `crawl4ai` knows it only with `search`."
           }
         },
         "type": "object",
@@ -4212,7 +4212,7 @@
               }
             ],
             "title": "Search",
-            "description": "Order the URLs by relevance to this text."
+            "description": "Order the URLs by relevance to this text. `crawl4ai` then reads the title of every\nURL, which takes longer."
           },
           "limit": {
             "anyOf": [
@@ -4226,7 +4226,7 @@
               }
             ],
             "title": "Limit",
-            "description": "Most URLs to return; Firecrawl's default is 5000."
+            "description": "Most URLs to return; the default is 5000."
           },
           "include_subdomains": {
             "type": "boolean",
@@ -4266,7 +4266,7 @@
           "url"
         ],
         "title": "MapRequest",
-        "description": "A site whose URLs to list; unknown fields get 422. `firecrawl` or\n`firecrawl_cloud`."
+        "description": "A site whose URLs to list; unknown fields get 422.\n\n`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a\nport."
       },
       "MapResult": {
         "properties": {
@@ -4290,11 +4290,11 @@
           },
           "provider": {
             "$ref": "#/components/schemas/Provider",
-            "description": "`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the\nFirecrawl API ran it."
+            "description": "The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."
           },
           "served_by": {
             "$ref": "#/components/schemas/ServedBy",
-            "description": "`worker`: a Firecrawl worker ran it; with `firecrawl`. `self_hosted`: the\nself-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl\nAPI ran it; with `firecrawl_cloud`."
+            "description": "`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the\nself-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl\nAPI ran it; with `firecrawl_cloud`."
           },
           "served_by_instance_id": {
             "anyOf": [
@@ -4662,7 +4662,7 @@
           "firecrawl_cloud"
         ],
         "title": "Provider",
-        "description": "A scraper provider; the request's `providers` list names them.\n\n- `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.\n- `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers that run Crawl4AI.\n- `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits."
+        "description": "A scraper provider; the request's `providers` list names them.\n\n- `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.\n- `crawl4ai`: Crawl4AI. Runs `scrape` and `map`, on workers that run Crawl4AI.\n- `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits."
       },
       "ProviderKeyCallCounts": {
         "properties": {

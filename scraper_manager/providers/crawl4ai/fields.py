@@ -1,4 +1,8 @@
-"""Our scrape fields to a Crawl4AI /crawl body, and a Crawl4AI result back to our page."""
+"""Our fields to Crawl4AI's: scrape to a /crawl body, map to a DomainMapper job.
+
+A Crawl4AI scrape result goes back to our page here."""
+
+from urllib.parse import urlsplit
 
 # Formats a Crawl4AI result fills
 CRAWL4AI_FORMATS = ("markdown", "html", "raw_html", "links", "screenshot")
@@ -12,6 +16,16 @@ JPEG_BASE64_PREFIX = "/9j/"
 VIEWPORT = {"viewport_width": 1920, "viewport_height": 1080}
 # Seconds a screenshot waits after load without `wait_for_ms`, so animations finish
 SCREENSHOT_WAIT_SECONDS = 1.5
+# DomainMapper sources of each `sitemap` value
+MAP_SOURCES = {
+    "include": "sitemap+homepage+probe",
+    "skip": "homepage+probe",
+    "only": "sitemap",
+}
+# URLs a map returns when the request sets no limit; the same as Firecrawl
+MAP_DEFAULT_LIMIT = 5000
+# Longest 1 DomainMapper source may take, in seconds
+MAP_SOURCE_TIMEOUT_SECONDS = 30
 
 
 def unsupported_reason(fields: dict) -> str | None:
@@ -23,6 +37,44 @@ def unsupported_reason(fields: dict) -> str | None:
         # The Crawl4AI server refuses headers from a request
         return "crawl4ai does not take headers"
     return None
+
+
+def map_unsupported_reason(fields: dict) -> str | None:
+    """Why Crawl4AI cannot map this URL; None when it can."""
+    if urlsplit(fields["url"]).port not in (None, 80, 443):
+        # DomainMapper takes a host name alone
+        return "crawl4ai does not map a URL with a port"
+    return None
+
+
+def map_body(fields: dict) -> dict:
+    """Our map fields as the job of the worker's DomainMapper script."""
+    source = MAP_SOURCES[fields["sitemap"]]
+    if fields["include_subdomains"]:
+        # Certificate logs and common names find the subdomains
+        source += "+crt"
+    config: dict = {
+        "source": source,
+        "include_subdomains": fields["include_subdomains"],
+        "source_timeout": MAP_SOURCE_TIMEOUT_SECONDS,
+        "force": True,
+        # Titles cost 1 request per URL; only a search needs them
+        "extract_head": bool(fields.get("search")),
+    }
+    if fields.get("search"):
+        config["query"] = fields["search"]
+    body = {
+        "url": fields["url"],
+        "mapper_config": config,
+        "limit": fields.get("limit") or MAP_DEFAULT_LIMIT,
+        "ignore_query_parameters": fields["ignore_query_parameters"],
+    }
+    if fields.get("timeout_ms"):
+        seconds = fields["timeout_ms"] / 1000
+        body["timeout_seconds"] = seconds
+        # A slow source ends before the whole map does
+        config["source_timeout"] = min(MAP_SOURCE_TIMEOUT_SECONDS, seconds / 3)
+    return body
 
 
 def scrape_body(fields: dict) -> dict:

@@ -149,15 +149,18 @@ class ScrapeRequest(PageOptions, UrlField):
 
 
 class MapRequest(UrlField):
-    """A site whose URLs to list; unknown fields get 422. `firecrawl` or
-    `firecrawl_cloud`."""
+    """A site whose URLs to list; unknown fields get 422.
+
+    `crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a
+    port."""
 
     model_config = ConfigDict(extra="forbid")
 
     search: NoNulStr | None = None
-    """Order the URLs by relevance to this text."""
+    """Order the URLs by relevance to this text. `crawl4ai` then reads the title of every
+    URL, which takes longer."""
     limit: int | None = Field(default=None, ge=1, le=100_000)
-    """Most URLs to return; Firecrawl's default is 5000."""
+    """Most URLs to return; the default is 5000."""
     include_subdomains: bool = True
     """Include URLs on subdomains of the site."""
     ignore_query_parameters: bool = True
@@ -292,9 +295,9 @@ class MapLink(DocModel):
     url: str
     """The URL."""
     title: str | None
-    """The page title, when known."""
+    """The page title, when known; `crawl4ai` knows it only with `search`."""
     description: str | None
-    """The page description, when known."""
+    """The page description, when known; `crawl4ai` knows it only with `search`."""
 
 
 class MapData(DocModel):
@@ -424,10 +427,9 @@ class MapResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
-    Firecrawl API ran it."""
+    """The provider that ran it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
     served_by: ServedBy
-    """`worker`: a Firecrawl worker ran it; with `firecrawl`. `self_hosted`: the
+    """`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the
     self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl
     API ran it; with `firecrawl_cloud`."""
     served_by_instance_id: str | None

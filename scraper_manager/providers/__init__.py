@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from core.enums import Operation, Provider
-from providers.crawl4ai.fields import unsupported_reason as crawl4ai_unsupported
+from providers.crawl4ai import fields as crawl4ai_fields
 from providers.credits import CreditUsage
 from providers.firecrawl import client as firecrawl_client
 
@@ -24,7 +24,9 @@ def _firecrawl_check(operation: Operation, fields: dict) -> str | None:
 
 
 def _crawl4ai_check(operation: Operation, fields: dict) -> str | None:
-    return crawl4ai_unsupported(fields)
+    if operation == Operation.MAP:
+        return crawl4ai_fields.map_unsupported_reason(fields)
+    return crawl4ai_fields.unsupported_reason(fields)
 
 
 @dataclass(frozen=True)
@@ -64,9 +66,9 @@ PROVIDER_SPECS = {
     ),
     Provider.CRAWL4AI: ProviderSpec(
         Provider.CRAWL4AI,
-        frozenset({Operation.SCRAPE}),
+        frozenset({Operation.SCRAPE, Operation.MAP}),
         _crawl4ai_check,
-        frozenset({Operation.SCRAPE}),
+        frozenset({Operation.SCRAPE, Operation.MAP}),
     ),
     Provider.FIRECRAWL_CLOUD: ProviderSpec(
         Provider.FIRECRAWL_CLOUD,

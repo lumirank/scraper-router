@@ -7,7 +7,12 @@ from core.enums import Operation, Provider
 from providers.crawl4ai import fields as crawl4ai_fields
 from providers.firecrawl import fields as firecrawl_fields
 from providers.firecrawl.client import missing_formats
-from services.worker_hub import crawl4ai_scrape_message, map_message, scrape_message
+from services.worker_hub import (
+    crawl4ai_map_message,
+    crawl4ai_scrape_message,
+    map_message,
+    scrape_message,
+)
 
 
 @dataclass(frozen=True)
@@ -103,5 +108,14 @@ OPERATIONS = {
         lambda data: data,
         crawl4ai_scrape_message,
         lambda data, fields, body: crawl4ai_fields.read_scrape(data, fields),
+    ),
+    (Provider.CRAWL4AI, Operation.MAP): ProviderOperation(
+        Operation.MAP,
+        Provider.CRAWL4AI,
+        crawl4ai_fields.map_body,
+        lambda data: data,
+        crawl4ai_map_message,
+        # The worker sends {"links": [...]}, the shape of Firecrawl's reply
+        lambda data, fields, body: firecrawl_fields.read_map(data),
     ),
 }

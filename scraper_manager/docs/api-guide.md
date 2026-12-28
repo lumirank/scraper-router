@@ -92,9 +92,9 @@ curl -s -X POST $BASE/scrape \
 
 ### crawl4ai
 
-- Crawl4AI. Upstream: [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai), its Docker API `POST /crawl`.
+- Crawl4AI. Upstream: [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai), its Docker API `POST /crawl` and its `DomainMapper`.
 - Runs on workers that run Crawl4AI; round robin; a failed worker moves the job to the next one.
-- Supports `scrape` only; does not support `headers` or format `json`.
+- Supports `scrape` and `map`; does not support `headers`, format `json`, or a map URL with a port.
 - Available: a usable Crawl4AI worker.
 - A worker needs `crawl4ai` in `PROVIDERS` and `CRAWL4AI_API_TOKEN` set.
 
@@ -121,7 +121,7 @@ curl -s -X POST $BASE/scrape \
 | Capability | `firecrawl` | `crawl4ai` | `firecrawl_cloud` |
 |---|---|---|---|
 | `POST /scrape` | ✅ | ✅ | ✅ |
-| `POST /map` | ✅ | ❌ | ✅ |
+| `POST /map` | ✅ | ✅ | ✅ |
 | `POST /search` | ❌ | ❌ | ✅ |
 | `POST /crawl`, polls, cancel | ✅ self-hosted server only | ❌ | ✅ |
 | Formats `markdown`, `html`, `raw_html`, `links` | ✅ | ✅ | ✅ |
@@ -133,7 +133,7 @@ curl -s -X POST $BASE/scrape \
 | `only_main_content` | ✅ | ✅ | ✅ |
 | `wait_for_ms`, `timeout_ms` | ✅ | ✅ | ✅ |
 | `metadata.language` filled | ✅ | ❌ always `null` | ✅ |
-| Runs on workers | ✅ scrape, map | ✅ scrape | ❌ |
+| Runs on workers | ✅ scrape, map | ✅ scrape, map | ❌ |
 | Runs on the self-hosted server | ✅ | ❌ | ❌ |
 | Runs on the Firecrawl API | ❌ | ❌ | ✅ |
 | Spends Firecrawl credits | ❌ | ❌ | ✅ |
@@ -211,11 +211,11 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | scrape, no `providers` | `firecrawl` is not available; `crawl4ai` runs it | `200`, `provider: crawl4ai`, `served_by: worker` |
 | scrape, `"firecrawl_cloud,crawl4ai"` | `firecrawl_cloud` | `200`, `provider: firecrawl_cloud`, `served_by: firecrawl_api` |
 | scrape with `headers`, `"crawl4ai,firecrawl_cloud"` | `crawl4ai` does not support `headers`; `firecrawl_cloud` | `200`, `provider: firecrawl_cloud` |
-| map, `"crawl4ai,firecrawl_cloud"` | `firecrawl_cloud` | `200`, `provider: firecrawl_cloud` |
+| map, `"crawl4ai,firecrawl_cloud"` | `crawl4ai` | `200`, `provider: crawl4ai` |
 | scrape, `"crawl4ai,firecrawl_cloud"`, the worker fails | `crawl4ai`, then `firecrawl_cloud` | `200`, `provider: firecrawl_cloud` |
 | scrape, `"crawl4ai"`, the worker fails | `crawl4ai` | `502 provider_failed` |
 | the same, with `provider_fallback: true` | `crawl4ai`, then `firecrawl_cloud`; `firecrawl` is not available | `200`, `provider: firecrawl_cloud` |
-| map, `"crawl4ai"` | none | `400 provider_unsupported` |
+| search, `"crawl4ai"` | none | `400 provider_unsupported` |
 | scrape, `"firecrawl"` | none | `503 no_provider_available` |
 | scrape with a bad field, `"firecrawl_cloud,crawl4ai"` | `firecrawl_cloud` answers 400 | `400 provider_rejected`; `crawl4ai` does not run it |
 
@@ -252,7 +252,7 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | Route | Operation | Providers that support it |
 |---|---|---|
 | `POST /scrape` | Scrape 1 page. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /map` | List a site's URLs. | `firecrawl`, `firecrawl_cloud` |
+| `POST /map` | List a site's URLs. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
 | `POST /search` | Search the web; scrape the results with `formats`. | `firecrawl_cloud`; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED` |
 | `POST /crawl` | Start a crawl; returns a `job_id` at once. | `firecrawl` (self-hosted server), `firecrawl_cloud` |
 | `GET /crawl/{job_id}` | Crawl progress and pages. | The provider that started it |
@@ -376,14 +376,23 @@ Reply:
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `url` | string | required | The site. |
-| `providers` | string or null | `null` | As in [Routing](#routing); `crawl4ai` does not support map. |
+| `providers` | string or null | `null` | As in [Routing](#routing). |
 | `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
 | `search` | string | none | Order the URLs by relevance to this text. |
-| `limit` | int, 1 to 100000 | Firecrawl's 5000 | Most URLs to return. |
+| `limit` | int, 1 to 100000 | 5000 | Most URLs to return. |
 | `include_subdomains` | bool | `true` | Include URLs on subdomains. |
 | `ignore_query_parameters` | bool | `true` | Treat URLs that differ only by query string as 1. |
 | `sitemap` | [MapSitemap](#mapsitemap) | `include` | How to use the sitemap. |
 | `timeout_ms` | int, 1000 to 300000 | none | Give up after this long. |
+
+On `crawl4ai`:
+
+- It maps the URL's whole domain: `https://example.com/blog` maps `example.com`.
+- `sitemap`: `include` reads the sitemap, homepage links, and common paths; `skip` leaves the sitemap out; `only` reads the sitemap alone.
+- `include_subdomains` finds subdomains in certificate logs and by common names; `false` is faster.
+- `title` and `description` are `null` without `search`.
+- `search` reads the title of every URL found, even with a small `limit`; a large site takes longer.
+- No URLs found counts as a failure; the next listed provider runs it.
 
 Reply:
 
@@ -400,8 +409,8 @@ Reply:
 
 | Field | Values and meaning |
 |---|---|
-| `provider` | `firecrawl` or `firecrawl_cloud`. |
-| `served_by` | `worker` or `self_hosted` with `firecrawl`; `firecrawl_api` with `firecrawl_cloud`. |
+| `provider` | `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
+| `served_by` | `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`. |
 | `data.links` | List of [MapLink](#maplink); most relevant first with `search`. |
 
 ## Search
@@ -567,7 +576,7 @@ The names in `providers`, and the reply's `provider`.
 | Value | Meaning |
 |---|---|
 | `firecrawl` | Self-hosted Firecrawl: its workers, then `SELF_HOSTED_FIRECRAWL_URL`. |
-| `crawl4ai` | Crawl4AI on its workers; scrape only. |
+| `crawl4ai` | Crawl4AI on its workers; scrape and map. |
 | `firecrawl_cloud` | The Firecrawl API with a pool key; spends credits. |
 
 ### ServedBy

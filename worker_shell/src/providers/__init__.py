@@ -39,7 +39,7 @@ CRAWL4AI = ProviderSpec(
     url_key="CRAWL4AI_URL",
     default_url="http://localhost:11235",
     tag_key="CRAWL4AI_TAG",
-    job_types=frozenset({"fetch"}),
+    job_types=frozenset({"fetch", "map"}),
     required_keys=("CRAWL4AI_API_TOKEN",),
 )
 PROVIDERS: dict[str, ProviderSpec] = {p.name: p for p in (FIRECRAWL, CRAWL4AI)}

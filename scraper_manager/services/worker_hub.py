@@ -13,7 +13,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 # Websocket protocol version; spec in docs/websocket_protocol.md
-PROTOCOL_VERSION = 5
+PROTOCOL_VERSION = 6
 # Failed jobs in a row that put a worker in cooldown
 WORKER_MAX_FAILURES = int(os.getenv("WORKER_MAX_FAILURES") or 3)
 # Seconds a worker sits out after WORKER_MAX_FAILURES failed jobs
@@ -268,6 +268,12 @@ def map_message(body: dict) -> dict:
     """A Firecrawl map body as a protocol map message."""
     options = {k: v for k, v in body.items() if k != "url"}
     return _job_message("map", "firecrawl", body["url"], options)
+
+
+def crawl4ai_map_message(body: dict) -> dict:
+    """A DomainMapper job as a protocol map message."""
+    options = {k: v for k, v in body.items() if k != "url"}
+    return _job_message("map", "crawl4ai", body["url"], options)
 
 
 def crawl4ai_scrape_message(body: dict) -> dict:
@@ -672,7 +678,9 @@ class WorkerHub:
         if not isinstance(worker_ms, int) or isinstance(worker_ms, bool):
             worker_ms = None
         if msg.get("success") is not True:
-            error = f"HTTP {msg.get('status_code')}: {msg.get('error')}"
+            status = msg.get("status_code")
+            # No status: no provider API answered, as in a Crawl4AI map
+            error = f"HTTP {status}: {msg.get('error')}" if status else msg.get("error")
             return self._result(conn, "failed", error, worker_ms)
         data = read(msg.get("data") or {})
         if data is None:

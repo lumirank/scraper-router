@@ -9,7 +9,7 @@ class Provider(StrEnum):
     """A scraper provider; the request's `providers` list names them.
 
     - `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.
-    - `crawl4ai`: Crawl4AI. Runs `scrape` only, on workers that run Crawl4AI.
+    - `crawl4ai`: Crawl4AI. Runs `scrape` and `map`, on workers that run Crawl4AI.
     - `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits."""
 
     FIRECRAWL = "firecrawl"

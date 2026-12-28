@@ -4,7 +4,7 @@ Worker that runs scraper providers on its machine and takes jobs from `scraper_m
 
 - Providers, picked with `PROVIDERS` in `.env`:
   - `firecrawl`: self-hosted Firecrawl; runs `fetch` (scrape) and `map` jobs.
-  - `crawl4ai`: Crawl4AI server, official image `unclecode/crawl4ai`; runs `fetch` jobs.
+  - `crawl4ai`: Crawl4AI server, official image `unclecode/crawl4ai`; runs `fetch` and `map` jobs.
 - Each provider is a compose profile in `docker-compose.yml`; the worker starts only the enabled ones.
 - Ships the `worker-shell` command to install, update, check, and configure the worker.
 - The server controls the worker over the websocket: health status, provider containers, `.env` settings, restart.
@@ -102,12 +102,18 @@ Run from `worker_shell/`:
 | `fetch` | `firecrawl` | `POST /v2/scrape` | `fetch_result` or `fetch_rejected` |
 | `map`   | `firecrawl` | `POST /v2/map`    | `map_result` or `map_rejected`     |
 | `fetch` | `crawl4ai`  | `POST /crawl`     | `fetch_result` or `fetch_rejected` |
+| `map`   | `crawl4ai`  | `DomainMapper`    | `map_result` or `map_rejected`     |
 
 - Each job names its `provider`; `options` pass through as that provider's request body.
-- A job for a provider not in `PROVIDERS`, or a `map` for `crawl4ai`, gets `<type>_rejected` with reason `invalid`.
+- A job for a provider not in `PROVIDERS` gets `<type>_rejected` with reason `invalid`.
 - `crawl4ai`: the worker sets `urls` to the job URL and sends `CRAWL4AI_API_TOKEN` as Bearer.
   - Result `data`: the first entry of the `/crawl` reply `results`, with only the fields the server reads.
   - A result with `success: false` fails the job with its `error_message`.
+- `crawl4ai` map: the worker runs `src/providers/crawl4ai_map_script.py` in the Crawl4AI container with `docker compose exec`.
+  - The image holds the `crawl4ai` package; `CRAWL4AI_TAG` is 0.8.7 or later.
+  - The container runs on the worker's machine; the worker user reaches Docker.
+  - The scan connects to public addresses only.
+  - No URLs found fails the job.
 - A `crawl4ai` job with `screenshot_quality` gets its PNG screenshot turned into a JPEG.
 - A job result over the server's message limit goes out as a failed result with the size in `error`.
 - Every job type shares 1 queue, `QUEUE_CAPACITY`, and `QUEUE_CONCURRENCY`.

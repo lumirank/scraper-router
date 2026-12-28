@@ -52,8 +52,8 @@ def map_site(body: MapRequest, db: DbSession, api_key: ClientKeyOrNone):
     """List a site's URLs.
 
     Reads the sitemap and links of a site without scraping each page. Runs on
-    `firecrawl` (its workers, then the self-hosted Firecrawl) or `firecrawl_cloud`,
-    in the order `providers` lists them; `crawl4ai` does not run it."""
+    `firecrawl` (its workers, then the self-hosted Firecrawl), `crawl4ai` (its
+    workers), or `firecrawl_cloud`, in the order `providers` lists them."""
     return scraper.map_site(db, api_key, body)
 
 

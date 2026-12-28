@@ -127,7 +127,7 @@
           <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
           <tbody>
             <tr><td><strong>Operation</strong></td><td>Scrape, map, search, or crawl. Each has its own route: <code>/scrape</code>, <code>/map</code>, <code>/search</code>, <code>/crawl</code>.</td></tr>
-            <tr><td><strong>Provider</strong></td><td>Who runs a request: <code>firecrawl</code> (self-hosted: workers, then your Firecrawl server), <code>crawl4ai</code> (workers, scrape only), or <code>firecrawl_cloud</code> (the Firecrawl API, spends credits).</td></tr>
+            <tr><td><strong>Provider</strong></td><td>Who runs a request: <code>firecrawl</code> (self-hosted: workers, then your Firecrawl server), <code>crawl4ai</code> (workers, scrape and map), or <code>firecrawl_cloud</code> (the Firecrawl API, spends credits).</td></tr>
             <tr><td><strong>Provider list</strong></td><td>The body's <code>providers</code>: provider names, comma separated, in order. Omitted: <code>DEFAULT_PROVIDERS</code>, <code>firecrawl,crawl4ai,firecrawl_cloud</code> by default. Only listed providers run it.</td></tr>
             <tr><td><strong>Client key</strong></td><td>Lets an app call the API. Starts with <code>sc_</code>. Created in the dashboard.</td></tr>
             <tr><td><strong>Worker key</strong></td><td>Lets a worker connect. Starts with <code>sf_</code>. API routes refuse it.</td></tr>

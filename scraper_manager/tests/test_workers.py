@@ -33,7 +33,7 @@ def client(db_session):
         yield test_client
 
 
-def connect(client, key=WORKER_KEY, version="5"):
+def connect(client, key=WORKER_KEY, version="6"):
     return client.websocket_connect(
         "/ws/worker",
         headers={"Authorization": f"Bearer {key}", "X-Protocol-Version": version},
@@ -45,7 +45,7 @@ def hello(ws, name, concurrency=1, queued=0, providers=("firecrawl",)):
     ws.send_json(
         {
             "type": "hello",
-            "version": 5,
+            "version": 6,
             "worker_id": name,
             "queue_capacity": 10,
             "concurrency": concurrency,
@@ -92,7 +92,7 @@ def finish(thread, out) -> dict:
 def result(fetch, success=True, markdown="# From the worker", error=None):
     return {
         "type": "fetch_result",
-        "version": 5,
+        "version": 6,
         "job_id": fetch["job_id"],
         "success": success,
         "status_code": 200 if success else 500,
@@ -121,11 +121,11 @@ def active(client) -> list[dict]:
     return client.get("/admin/calls", params={"active": True}).json()["calls"]
 
 
-def test_handshake_needs_worker_key_and_version_5(client):
+def test_handshake_needs_worker_key_and_version_6(client):
     for key, version, status in (
-        (CLIENT_KEY, "5", 401),
-        ("sf_wrong", "5", 401),
-        (WORKER_KEY, "4", 400),
+        (CLIENT_KEY, "6", 401),
+        ("sf_wrong", "6", 401),
+        (WORKER_KEY, "5", 400),
     ):
         with pytest.raises(WebSocketDenialResponse) as denied:
             with connect(client, key, version):
@@ -164,7 +164,7 @@ def test_worker_serves_scrape_before_the_pool(client, fake_firecrawl):
             fetch["options"],
         ) == (
             "fetch",
-            5,
+            6,
             "firecrawl",
             "https://example.com",
             {"formats": ["markdown"], "onlyMainContent": True},
@@ -425,7 +425,7 @@ def status_reply(msg, api_up=True, crawl4ai_up=None):
         providers["crawl4ai"] = {"url": "http://localhost:11235", "api_up": crawl4ai_up}
     return {
         "type": "worker_status_result",
-        "version": 5,
+        "version": 6,
         "request_id": msg["request_id"],
         "success": True,
         "reason": None,
@@ -616,7 +616,7 @@ def test_provider_that_cannot_run_the_fields_is_skipped(client):
     for path, body in (
         ("scrape", {**C4_BODY, "headers": {"Cookie": "a=b"}}),
         ("scrape", {**C4_BODY, "formats": ["json"], "json_prompt": "price"}),
-        ("map", C4_BODY),
+        ("map", {**C4_BODY, "url": "https://example.com:8443"}),
         ("search", {"query": "pricing", "providers": "crawl4ai"}),
         # SELF_HOSTED_UNSUPPORTED lists search and json
         ("search", {"query": "pricing", "providers": "firecrawl"}),
@@ -647,13 +647,15 @@ def test_providers_list_picks_and_fails_over(client, fake_firecrawl, monkeypatch
         cloud_first = finish(
             *scrape_async(client, {**BODY, "providers": "firecrawl_cloud,crawl4ai"})
         )
-        # crawl4ai takes no headers and no map: the next listed provider runs it
+        # crawl4ai takes no headers and no port in a map: the next listed provider runs it
         listed = "crawl4ai,firecrawl_cloud"
         headers = finish(
             *scrape_async(client, {**BODY, "headers": {"A": "b"}, "providers": listed})
         )
         mapped = finish(
-            *scrape_async(client, {"url": BODY["url"], "providers": listed}, "map")
+            *scrape_async(
+                client, {"url": "https://example.com:8443", "providers": listed}, "map"
+            )
         )
         # A failure moves the request to the next listed provider
         thread, out = scrape_async(client, {**BODY, "providers": listed})
@@ -780,6 +782,71 @@ def test_crawl4ai_screenshot_quality(client, fake_firecrawl):
     assert reply["data"]["screenshot"] == "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
 
 
+def test_crawl4ai_map_runs_on_a_crawl4ai_worker(client, fake_firecrawl):
+    c4_map = {"url": "https://example.com/blog", "providers": "crawl4ai"}
+    links = [{"url": "https://example.com/a", "title": "A", "description": None}]
+
+    def run(body, **reply):
+        thread, out = scrape_async(client, body, "map")
+        job = ws.receive_json()
+        base = {"type": "map_result", "version": 6, "job_id": job["job_id"]}
+        ws.send_json({**base, "status_code": None, "duration_ms": 5, **reply})
+        return job, finish(thread, out)
+
+    ok = {"success": True, "data": {"links": links}, "error": None}
+    with connect(client) as ws:
+        hello(ws, "c4-pc", providers=("crawl4ai",))
+        job, reply = run(c4_map, **ok)
+        narrow, _ = run(
+            {
+                **c4_map,
+                "search": "pricing",
+                "limit": 7,
+                "include_subdomains": False,
+                "ignore_query_parameters": False,
+                "sitemap": "only",
+                "timeout_ms": 30_000,
+            },
+            **ok,
+        )
+        _, failed = run(c4_map, success=False, data=None, error="map found no URLs")
+
+    assert (job["type"], job["provider"], job["url"]) == (
+        "map",
+        "crawl4ai",
+        "https://example.com/blog",
+    )
+    assert job["options"] == {
+        "mapper_config": {
+            "source": "sitemap+homepage+probe+crt",
+            "include_subdomains": True,
+            "source_timeout": 30,
+            "force": True,
+            "extract_head": False,
+        },
+        "limit": 5000,
+        "ignore_query_parameters": True,
+    }
+    assert narrow["options"] == {
+        "mapper_config": {
+            "source": "sitemap",
+            "include_subdomains": False,
+            "source_timeout": 10,
+            "force": True,
+            "extract_head": True,
+            "query": "pricing",
+        },
+        "limit": 7,
+        "ignore_query_parameters": False,
+        "timeout_seconds": 30,
+    }
+    assert (reply["provider"], reply["served_by"]) == ("crawl4ai", "worker")
+    assert reply["data"]["links"] == links
+    assert failed["error"]["code"] == "provider_failed"
+    assert failed["error"]["message"].endswith("failed map found no URLs")
+    assert fake_firecrawl.requests == []
+
+
 def test_handshake_tells_the_message_limit(client):
     with connect(client) as ws:
         headers = dict(ws.extra_headers)
@@ -806,8 +873,8 @@ def test_provider_fallback_tries_every_other_provider(
         off = scrape(only_c4, success=False)
         served = scrape(fallback, success=True)
         moved = scrape(fallback, success=False)
-        # crawl4ai has no map
-        no_map = {"url": BODY["url"], "providers": "crawl4ai"}
+        # crawl4ai has no map for a URL with a port
+        no_map = {"url": "https://example.com:8443", "providers": "crawl4ai"}
         unsupported = finish(*scrape_async(client, no_map, "map"))
         fake_firecrawl.replies["fc-a"] = (200, {}, {"success": True, "links": []})
         mapped = finish(

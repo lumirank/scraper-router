@@ -5,7 +5,7 @@ System view across all parts, plus the internals of each part.
 - Scraper Router routes each client request to a scraper provider.
 - Providers:
   - `firecrawl`: self-hosted Firecrawl; Firecrawl workers, then the self-hosted Firecrawl server.
-  - `crawl4ai`: scrape; Crawl4AI workers, image `unclecode/crawl4ai`.
+  - `crawl4ai`: scrape and map; Crawl4AI workers, image `unclecode/crawl4ai`.
   - `firecrawl_cloud`: the Firecrawl API, with the server's key pool; spends credits.
 - The request body's `providers` lists who may run it, comma separated, in order:
   - omitted: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default
@@ -135,7 +135,7 @@ scraper_manager --fetch, map--> ServerConnection --enqueue--> QueueService
                                                        |                     |
                                           Firecrawl (profile firecrawl)  Crawl4AI (profile crawl4ai)
                                           scrape: /v2/scrape             scrape: POST /crawl
-                                          map: /v2/map
+                                          map: /v2/map                   map: DomainMapper, docker compose exec
 scraper_manager <--fetch_result, map_result-- ServerConnection <-- Outbox
 
 scraper_manager --docker_up, ...--> ServerConnection --> ControlHandler --> containers (docker compose --profile ...)
@@ -150,7 +150,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `Settings` reads env vars and `worker_shell/.env`.
   - `SERVER_WS_URL` defaults to `ws://127.0.0.1:8060/ws/worker` when empty or unset.
 - `protocol.py`
-  - Protocol v5 message names, builders, and the job and control request parsers.
+  - Protocol v6 message names, builders, and the job and control request parsers.
   - `Job`: `job_id`, `url`, `options`, `type` (`fetch` or `map`), `provider`, `screenshot_quality`.
   - `hello` carries `providers`.
   - `job_result` and `job_rejected` build `<type>_result` and `<type>_rejected`.
@@ -178,6 +178,14 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
     - Result data is `results[0]`, trimmed by `trim_result` to the fields the server reads.
     - A result with `success: false` fails with its `error_message`; a 4xx with `detail`.
     - Health: `GET /health`, no token.
+    - `map` runs `crawl4ai_map_script.py` in the Crawl4AI container through `docker compose exec`, script on stdin.
+      - The Crawl4AI HTTP API has no map route; the image holds the `crawl4ai` package.
+      - `timeout` ends the scan inside the container; no URLs found is a failure.
+      - It needs the container on the worker's machine; `CRAWL4AI_URL` does not affect it.
+      - The scan's cache goes to a temporary folder in the container, removed after the scan.
+  - `crawl4ai_map_script.py`: `DomainMapper` scan of 1 domain; prints `{"links": [...]}` or `{"error": ...}`.
+    - `PublicOnlyLoop` refuses connections to private addresses, on every host and redirect.
+    - `build_links` keeps URLs on the site, drops repeats, and applies `limit`.
   - Every client has `run(job_type, url, options)`, `base_url`, `health_url`; never raises on HTTP or transport errors.
 - `connection.py`
   - `ServerConnection.run_forever`: connect, send `hello`, read frames, reconnect on loss.
@@ -315,4 +323,4 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - every route but `GET /health` needs it as Bearer
   - both installers generate one when `crawl4ai` is enabled
 - The image ships its own healthcheck; `restart: unless-stopped` brings it back on boot.
-- Runs `fetch` jobs only; it has no map, search, or Firecrawl-style crawl.
+- Runs `fetch` and `map` jobs; map uses the image's `crawl4ai` package, 0.8.7 or later.

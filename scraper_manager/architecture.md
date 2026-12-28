@@ -8,7 +8,7 @@ Draft. Each section firms up as its code lands.
 - Run each request on the providers its `providers` list names, in order; a failure moves it to the next one.
 - Map each request to the provider body: `providers/firecrawl/fields.py`, `providers/crawl4ai/fields.py`.
 - `firecrawl`: self-hosted; Firecrawl workers, then the self-hosted Firecrawl.
-- `crawl4ai`: Crawl4AI workers; scrape only.
+- `crawl4ai`: Crawl4AI workers; scrape and map.
 - `firecrawl_cloud`: the Firecrawl API with the key pool.
 - Map the provider reply back to our own reply shape; the server does no page parsing.
 - Log each call and per key stats in Postgres.
@@ -43,7 +43,7 @@ Draft. Each section firms up as its code lands.
 | Provider | Operations | Runs on, in order | Does not support |
 |---|---|---|---|
 | `firecrawl` | all 4 | Firecrawl workers (scrape, map), then `SELF_HOSTED_FIRECRAWL_URL` | what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default |
-| `crawl4ai` | scrape | Crawl4AI workers | `headers`, format `json` |
+| `crawl4ai` | scrape, map | Crawl4AI workers | `headers`, format `json`, a map URL with a port |
 | `firecrawl_cloud` | all 4 | The Firecrawl API, with a pool key | nothing |
 
 - The request's `providers`: a comma-separated list of provider names, in order.
@@ -308,7 +308,7 @@ Tables:
   - Its server URL is `PUBLIC_URL` from `.env`; unset: `http://127.0.0.1:8060`.
   - `python main.py --api-docs` writes `docs/openapi.json`, `docs/api-reference.md`, and a Postman collection.
     - They hold `PUBLIC_URL` of the machine that wrote them; the docs test renders with that URL.
-- Worker: `WS /ws/worker`, protocol v5 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
+- Worker: `WS /ws/worker`, protocol v6 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
   - Handshake: `X-Protocol-Version: 5`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
   - The first message must be a valid `hello` within 10s, else close 1008.
   - A newer connection of the same worker replaces the old one, which closes with 4000.
@@ -376,6 +376,12 @@ Tables:
     - With `quality`, the worker sends a JPEG and drops capture errors.
 - `services/worker_hub.py` `crawl4ai_scrape_message` turns the body into a `fetch` with `provider: crawl4ai`.
   - `screenshot_options.quality` goes as the job's `screenshot_quality`.
+- `map_body` maps our map fields to a `DomainMapper` job; `crawl4ai_map_message` turns it into a `map`.
+  - `sitemap`: `include` is `sitemap+homepage+probe`, `skip` is `homepage+probe`, `only` is `sitemap`.
+  - `include_subdomains` adds `crt`: certificate logs and common subdomain names.
+  - `search` sets `query` and `extract_head`: 1 request per URL for its title.
+  - `source_timeout`: 30 seconds, or a third of `timeout_ms` when shorter.
+  - The worker's reply has the shape of Firecrawl's; `firecrawl_fields.read_map` reads it.
 - Wait for a worker reply: `timeout_ms` plus `FIRECRAWL_TIMEOUT_MARGIN_SECONDS`, else `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS`.
 
 ## Firecrawl Requests
@@ -441,6 +447,6 @@ Tables:
 - `test_dashboard.py` covers full key display and its login check.
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
-- `test_workers.py` covers Crawl4AI: worker-only runs, the reply mapping, per-provider heartbeat.
+- `test_workers.py` covers Crawl4AI: worker-only runs, map jobs, the reply mapping, per-provider heartbeat.
 - `test_workers.py` covers `providers`: list order, unsupported providers skipped, failover, `provider_fallback`, a final 400, `DEFAULT_PROVIDERS`, `no_provider_available`, instance ids, 422s.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.

@@ -3,7 +3,7 @@
 
 export const OPERATIONS = [
   { op: 'scrape', label: 'Scrape', path: '/scrape', about: 'Read 1 page. Firecrawl or Crawl4AI.' },
-  { op: 'map', label: 'Map', path: '/map', about: "List a site's URLs without scraping them. Firecrawl only." },
+  { op: 'map', label: 'Map', path: '/map', about: "List a site's URLs without scraping them. Firecrawl or Crawl4AI." },
   { op: 'search', label: 'Search', path: '/search', about: 'Search the web; scrape each result with formats. Firecrawl only.' },
   { op: 'crawl', label: 'Crawl', path: '/crawl', about: 'Crawl a site in the background; this page polls it. Firecrawl only.' },
 ];
@@ -11,7 +11,7 @@ export const OPERATIONS = [
 // Providers a request may list, in DEFAULT_PROVIDERS order
 export const PROVIDERS = [
   { value: 'firecrawl', label: 'firecrawl', about: 'Self-hosted Firecrawl: its workers, then SELF_HOSTED_FIRECRAWL_URL.' },
-  { value: 'crawl4ai', label: 'crawl4ai', about: 'Crawl4AI workers; scrape only.' },
+  { value: 'crawl4ai', label: 'crawl4ai', about: 'Crawl4AI workers; scrape and map.' },
   { value: 'firecrawl_cloud', label: 'firecrawl_cloud', about: 'The Firecrawl API with a pool key; spends credits.' },
 ];
 
