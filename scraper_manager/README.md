@@ -117,6 +117,7 @@ make server-create-user USERNAME=admin
 
 - Sign in with a user from `--create-user`.
 - New request tab: send a scrape, map, search, or crawl request from the browser.
+  - The form shows only the providers that run the operation and options.
   - Runs under the client key `admin <username>`, created on first use; disabling it blocks these requests.
   - A tab per operation; a form with the main fields, or a JSON tab to edit the whole body.
   - Providers: tick them in the order to try; none ticked: `DEFAULT_PROVIDERS`.

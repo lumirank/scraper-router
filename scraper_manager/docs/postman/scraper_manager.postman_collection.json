@@ -732,6 +732,54 @@
       ]
     },
     {
+      "name": "Providers",
+      "item": [
+        {
+          "name": "List what each provider can run",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/providers",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "providers"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/provider-keys\")) pm.collectionVariables.set(\"provider_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Provider keys",
       "item": [
         {

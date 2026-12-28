@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from core.enums import Operation, Provider
+from core.enums import Operation, PageFormat, Provider
 from providers.crawl4ai import fields as crawl4ai_fields
 from providers.credits import CreditUsage
 from providers.firecrawl import client as firecrawl_client
@@ -97,11 +97,38 @@ def unsupported_reason(
     return spec.field_check(operation, fields)
 
 
+@dataclass(frozen=True)
+class ProviderSupport:
+    """The operations, page formats, and map URLs 1 provider takes."""
+
+    provider: Provider
+    operations: list[Operation]
+    formats: list[PageFormat]
+    map_ports: bool
+
+
+def provider_support(provider: Provider) -> ProviderSupport:
+    """What the provider can run, from the same checks that route a request."""
+
+    def runs(operation: Operation, url="https://example.com", formats=()) -> bool:
+        fields = {"url": url, "formats": list(formats)}
+        return unsupported_reason(provider, operation, fields) is None
+
+    return ProviderSupport(
+        provider,
+        [op for op in Operation if runs(op)],
+        [f for f in PageFormat if runs(Operation.SCRAPE, formats=[f])],
+        runs(Operation.MAP, url="https://example.com:8443"),
+    )
+
+
 __all__ = [
     "PROVIDER_SPECS",
     "KeyPoolSpec",
     "ProviderSpec",
+    "ProviderSupport",
     "key_pools",
+    "provider_support",
     "request_formats",
     "unsupported_reason",
 ]

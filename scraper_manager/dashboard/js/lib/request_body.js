@@ -137,6 +137,27 @@ export function buildBody(op, form) {
   return JSON.parse(JSON.stringify(bodies[op]()));
 }
 
+// True for a URL with a port other than 80 and 443; false while the URL is incomplete
+function hasPort(url) {
+  try {
+    return !['', '80', '443'].includes(new URL(url.trim()).port);
+  } catch {
+    return false;
+  }
+}
+
+// Whether a provider runs this form; support: its row from GET /admin/providers
+export function runsForm(support, op, form) {
+  if (!support.operations.includes(op)) {
+    return false;
+  }
+  if (op === 'map') {
+    return support.map_ports || !hasPort(form.url);
+  }
+  const formats = op === 'search' ? form.searchFormats : form.formats;
+  return formats.every((name) => support.formats.includes(name));
+}
+
 // Toggles a value in a list field
 export function toggle(items, value) {
   return items.includes(value) ? items.filter((item) => item !== value) : [...items, value];

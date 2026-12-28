@@ -792,6 +792,7 @@ How 1 worker try ended, in a call's `worker_attempts`.
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /admin/me` |
 | Access keys | `POST`, `GET /admin/api-keys`; `GET /admin/api-keys/{key_id}/key`; `PATCH /admin/api-keys/{key_id}` |
+| Providers | `GET /admin/providers` |
 | Provider keys | `GET /admin/key-providers`; `POST`, `GET /admin/provider-keys`; `POST /admin/provider-keys/check-credits`; `GET .../{key_id}/key`; `PATCH .../{key_id}` |
 | Calls | `GET /admin/calls`, `GET /admin/calls/{call_id}`, `GET /admin/stats`, `GET /admin/call-counts` |
 | Workers | `GET /admin/workers`, `PATCH /admin/workers/{worker_id}`, `GET /admin/worker-jobs` |

@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import ConfigDict, Field, StringConstraints, field_validator
 
-from core.enums import ApiKeyKind, Provider
+from core.enums import ApiKeyKind, Operation, PageFormat, Provider
 from db import PROVIDER_KEY_MAX_LENGTH
 from providers import key_pools
 from schemas.common import NO_NUL_PATTERN, DocModel, KeyName, NoNulStr
@@ -127,6 +127,19 @@ class KeyProviderOut(DocModel):
     """What its keys look like."""
     checks_credits: bool
     """True when the server can read a key's credits."""
+
+
+class ProviderSupportOut(DocModel):
+    """What a provider can run, whether or not it is available now."""
+
+    provider: Provider
+    """The provider."""
+    operations: list[Operation]
+    """The operations it runs."""
+    formats: list[PageFormat]
+    """The page formats it returns."""
+    map_ports: bool
+    """True when it maps a URL with a port, such as `https://example.com:8443`."""
 
 
 class ProviderKeyUpdate(DocModel):

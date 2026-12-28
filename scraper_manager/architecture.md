@@ -200,6 +200,7 @@ Tables:
   - `GET /admin/api-keys/{id}/key`: the full key, `Cache-Control: no-store`.
   - `PATCH /admin/api-keys/{id}`: sets `enabled`.
   - `GET /admin/key-providers`: the cloud providers that take keys, with label, key example, and `checks_credits`.
+  - `GET /admin/providers`: operations, page formats, and map URLs each provider takes, from the routing checks in `providers/__init__.py`.
   - `POST /admin/provider-keys`: adds a key to the pool of its `provider`; 409 names the key that holds the same value.
   - `GET /admin/provider-keys`: keys with stats; shows the last 4 characters of each key.
     - `?q=`: text in the name or full key, any case; `?provider=`: 1 provider's keys.
@@ -257,6 +258,8 @@ Tables:
   - Pages by hash route: `#/request`, `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/firecrawl`, `#/docs`.
     - Menu groups: Run (New request), Monitor, Manage; `#/servers` stays the start page.
   - New request page: `js/pages/request.js`, `js/lib/request_body.js`, `partials/request*.html`, `css/request.css`.
+    - It shows only the providers that run the operation and options, from `GET /admin/providers`.
+    - Send stays off while every picked provider is hidden.
     - Posts to the scraper routes with the session cookie, no key; the server runs it under `admin <username>`.
     - `js/api.js` `send` returns the status and body of any reply; scraper errors carry `error`, not `detail`.
     - The form builds the body; empty fields stay out, so the API defaults apply.

@@ -12,6 +12,7 @@ from schemas.access import (
     ProviderKeyCreate,
     ProviderKeyOut,
     ProviderKeyUpdate,
+    ProviderSupportOut,
     UserOut,
 )
 from schemas.calls import (
@@ -123,6 +124,7 @@ __all__ = [
     "ProviderKeyCreate",
     "ProviderKeyUpdate",
     "ProviderKeyOut",
+    "ProviderSupportOut",
     "KeyAttemptOut",
     "WorkerAttemptOut",
     "CallOut",

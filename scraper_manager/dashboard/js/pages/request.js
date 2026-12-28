@@ -1,7 +1,7 @@
 // New request page: build a scraper request, send it with the session, show the reply.
 // The server runs it under the client key `admin <username>`. A crawl polls until it ends.
 
-import { send } from '../api.js';
+import { api, send } from '../api.js';
 import { callOpener } from '../components/call_opener.js';
 import {
   CRAWL_SITEMAPS,
@@ -15,6 +15,7 @@ import {
   TIME_RANGES,
   blankForm,
   buildBody,
+  runsForm,
   toggle,
 } from '../lib/request_body.js';
 
@@ -29,7 +30,8 @@ export function requestPage() {
   return {
     ...callOpener(),
     operations: OPERATIONS,
-    providerChoices: PROVIDERS,
+    // What each provider runs, from GET /admin/providers; empty: every provider shows
+    support: [],
     pageFormats: PAGE_FORMATS,
     searchFormats: SEARCH_FORMATS,
     searchSources: SEARCH_SOURCES,
@@ -58,6 +60,14 @@ export function requestPage() {
     crawl: null,
     crawlTimer: null,
 
+    async init() {
+      try {
+        this.support = await api('GET', '/admin/providers');
+      } catch (error) {
+        window.Alpine.store('toasts').show(`Provider support did not load: ${error.message}`);
+      }
+    },
+
     destroy() {
       this.stopCrawl();
       clearInterval(this.waitTimer);
@@ -67,25 +77,53 @@ export function requestPage() {
       return OPERATIONS.find((item) => item.op === this.op);
     },
 
+    // Providers that run this operation with these options
+    providerChoices() {
+      return PROVIDERS.filter((item) => {
+        const support = this.support.find((row) => row.provider === item.value);
+        return !support || runsForm(support, this.op, this.form);
+      });
+    },
+
+    // Picked providers that show, in pick order; a hidden pick returns with its option
+    picked() {
+      const shown = this.providerChoices().map((item) => item.value);
+      return this.form.providers.filter((value) => shown.includes(value));
+    },
+
+    // Every pick is hidden; an empty list would run DEFAULT_PROVIDERS instead
+    picksHidden() {
+      return this.form.providers.length > 0 && this.picked().length === 0;
+    },
+
+    clearPicks() {
+      this.form.providers = [];
+    },
+
+    formBody(op) {
+      const providers = this.picksHidden() ? this.form.providers : this.picked();
+      return buildBody(op, { ...this.form, providers });
+    },
+
     // The pick order is the list order; a 2nd click removes the provider
     toggleProvider(value) {
       this.form.providers = toggle(this.form.providers, value);
     },
 
     providerOrder(value) {
-      const index = this.form.providers.indexOf(value);
+      const index = this.picked().indexOf(value);
       return index === -1 ? '' : String(index + 1);
     },
 
     providersText() {
-      return this.form.providers.length ? this.form.providers.join(', ') : 'DEFAULT_PROVIDERS';
+      return this.picked().join(', ') || 'DEFAULT_PROVIDERS';
     },
 
     pickOp(op) {
       this.op = op;
       this.form.limit = DEFAULT_LIMITS[op];
       if (this.mode === 'json') {
-        this.jsonText = JSON.stringify(buildBody(op, this.form), null, 2);
+        this.jsonText = JSON.stringify(this.formBody(op), null, 2);
       }
     },
 
@@ -96,7 +134,7 @@ export function requestPage() {
     // Switching to JSON starts from the form; switching back keeps the form as it was
     setMode(mode) {
       if (mode === 'json' && this.mode !== 'json') {
-        this.jsonText = JSON.stringify(buildBody(this.op, this.form), null, 2);
+        this.jsonText = JSON.stringify(this.formBody(this.op), null, 2);
       }
       this.jsonError = '';
       this.mode = mode;
@@ -109,13 +147,16 @@ export function requestPage() {
       if (this.mode === 'json') {
         return this.jsonText.trim() !== '';
       }
+      if (this.picksHidden()) {
+        return false;
+      }
       const target = this.op === 'search' ? this.form.query : this.form.url;
       return target.trim() !== '';
     },
 
     body() {
       if (this.mode === 'form') {
-        return buildBody(this.op, this.form);
+        return this.formBody(this.op);
       }
       return JSON.parse(this.jsonText);
     },

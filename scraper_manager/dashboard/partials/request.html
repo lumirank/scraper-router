@@ -41,7 +41,7 @@
           <fieldset class="field-set">
             <legend>Providers, in the order clicked</legend>
             <div class="check-row">
-              <template x-for="item in providerChoices" :key="item.value">
+              <template x-for="item in providerChoices()" :key="item.value">
                 <label class="check" :title="item.about">
                   <input type="checkbox" :checked="form.providers.includes(item.value)" x-on:change="toggleProvider(item.value)" />
                   <span class="order-badge" x-show="providerOrder(item.value)" x-text="providerOrder(item.value)"></span>
@@ -50,7 +50,10 @@
               </template>
             </div>
           </fieldset>
-          <p class="field-note" x-text="'Runs on: ' + providersText() + (form.providerFallback ? ', then every other provider; this can spend credits.' : '. Only listed providers run it; a failure moves it to the next one.')"></p>
+          <p class="note-bad" x-show="picksHidden()">No picked provider runs this request. Pick another one, or
+            <button type="button" class="btn" x-on:click="clearPicks()">Clear picks</button>
+          </p>
+          <p class="field-note" x-show="!picksHidden()" x-text="'Runs on: ' + providersText() + (form.providerFallback ? ', then every other provider; this can spend credits.' : '. Only listed providers run it; a failure moves it to the next one.')"></p>
           <label class="check"><input type="checkbox" x-model="form.providerFallback" />Try every other provider if these fail</label>
 
           <fieldset class="field-set" x-show="op === 'scrape' || op === 'crawl'">

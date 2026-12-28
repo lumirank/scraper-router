@@ -810,6 +810,47 @@
         ]
       }
     },
+    "/admin/providers": {
+      "get": {
+        "tags": [
+          "Providers"
+        ],
+        "summary": "List what each provider can run.",
+        "operationId": "admin_list_providers_admin_providers_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderSupportOut"
+                  },
+                  "title": "Response Admin List Providers Admin Providers Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "The operations and page formats of each provider, with\n`SELF_HOSTED_UNSUPPORTED` applied. A listed provider can still be unavailable.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
     "/admin/calls": {
       "get": {
         "tags": [
@@ -4956,6 +4997,44 @@
         "title": "ProviderKeyUpdate",
         "description": "A change to a pool key."
       },
+      "ProviderSupportOut": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/Provider",
+            "description": "The provider."
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            },
+            "type": "array",
+            "title": "Operations",
+            "description": "The operations it runs."
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/PageFormat"
+            },
+            "type": "array",
+            "title": "Formats",
+            "description": "The page formats it returns."
+          },
+          "map_ports": {
+            "type": "boolean",
+            "title": "Map Ports",
+            "description": "True when it maps a URL with a port, such as `https://example.com:8443`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "operations",
+          "formats",
+          "map_ports"
+        ],
+        "title": "ProviderSupportOut",
+        "description": "What a provider can run, whether or not it is available now."
+      },
       "ScrapeRequest": {
         "properties": {
           "providers": {
@@ -6553,6 +6632,10 @@
     {
       "name": "Access keys",
       "description": "Keys clients and workers send; the server generates them."
+    },
+    {
+      "name": "Providers",
+      "description": "What each provider can run."
     },
     {
       "name": "Provider keys",

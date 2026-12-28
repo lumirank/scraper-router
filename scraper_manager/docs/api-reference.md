@@ -37,6 +37,7 @@ Authentication:
 | `GET` | `/admin/api-keys` | [List access keys](#list-access-keys) |
 | `GET` | `/admin/api-keys/{key_id}/key` | [Show an access key](#show-an-access-key) |
 | `PATCH` | `/admin/api-keys/{key_id}` | [Enable or disable an access key](#enable-or-disable-an-access-key) |
+| `GET` | `/admin/providers` | [List what each provider can run](#list-what-each-provider-can-run) |
 | `GET` | `/admin/key-providers` | [List key providers](#list-key-providers) |
 | `POST` | `/admin/provider-keys` | [Add a provider key](#add-a-provider-key) |
 | `GET` | `/admin/provider-keys` | [List provider keys](#list-provider-keys) |
@@ -522,6 +523,25 @@ The full key, sent with `Cache-Control: no-store`.
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+## Providers
+
+What each provider can run.
+
+### List what each provider can run
+
+`GET /admin/providers`
+
+The operations and page formats of each provider, with `SELF_HOSTED_UNSUPPORTED` applied. A listed provider can still be unavailable.
+
+**Auth:** `Session`
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | array of [ProviderSupportOut](#providersupportout) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 
 ## Provider keys
 
@@ -1543,6 +1563,17 @@ A change to a pool key.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `enabled` | boolean | yes |  | False takes the key out of the pool. |
+
+### ProviderSupportOut
+
+What a provider can run, whether or not it is available now.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `provider` | [Provider](#provider) | yes |  | The provider. |
+| `operations` | array of [Operation](#operation) | yes |  | The operations it runs. |
+| `formats` | array of [PageFormat](#pageformat) | yes |  | The page formats it returns. |
+| `map_ports` | boolean | yes |  | True when it maps a URL with a port, such as `https://example.com:8443`. |
 
 ### ScrapeRequest
 

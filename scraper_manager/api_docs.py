@@ -80,6 +80,10 @@ TAGS = [
         "description": "Keys clients and workers send; the server generates them.",
     },
     {
+        "name": "Providers",
+        "description": "What each provider can run.",
+    },
+    {
         "name": "Provider keys",
         "description": "Keys of the cloud providers, 1 pool per provider.",
     },
