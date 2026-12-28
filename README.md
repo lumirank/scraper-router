@@ -258,7 +258,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
 | `--server URL` | worker: manager address |
 | `--api-key KEY` | worker: `WORKER_API_KEY` |
 | `--worker-name NAME` | worker: `WORKER_ID`, hostname by default |
-| `--providers LIST` | worker: `PROVIDERS`, `firecrawl` by default |
+| `--providers LIST` | worker: `PROVIDERS`, `firecrawl,crawl4ai` by default |
 
 - Each option answers its question; the installer asks only the rest.
 - `--yes` with `install` needs `--manager` or `--worker`, and `--docker` or `--native`.
@@ -373,7 +373,10 @@ docker compose up -d
 | `log_level` | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 
 - Example: `worker-shell set concurrency=4 name=home-pc providers=firecrawl,crawl4ai`.
-- In Docker, set the same keys in `.env` beside the compose file, then run `docker compose up -d`.
+- In Docker, set the same keys in `.env` beside the compose file, then recreate the worker:
+  - `cd /opt/worker-shell && docker compose up -d --force-recreate worker`
+  - `docker compose restart` keeps the old values.
+  - Details: [`worker_shell/docs/docker-guide.md`](./worker_shell/docs/docker-guide.md#change-settings).
 
 </details>
 
@@ -382,7 +385,10 @@ docker compose up -d
 ## Server Settings
 
 - The server reads `.env` in its folder; [`scraper_manager/.env.example`](./scraper_manager/.env.example) lists every key with a comment.
-- Restart the server after a change.
+- Apply a `.env` change:
+  - Docker: `cd /opt/scraper-manager && docker compose up -d --force-recreate server`
+  - Native: `sudo systemctl restart scraper_manager`
+  - Details: [`scraper_manager/docs/docker-guide.md`](./scraper_manager/docs/docker-guide.md#change-settings).
 - Docker installs set `DB_URL`, `SERVER_HOST`, and `SERVER_PORT` in the compose file; `POSTGRES_PASSWORD` goes in `.env`.
 
 <details>

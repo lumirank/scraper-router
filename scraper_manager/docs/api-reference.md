@@ -129,8 +129,8 @@ Reads the sitemap and links of a site without scraping each page. Runs on `firec
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads the title of every URL, which takes longer. |
-| `limit` | integer or null | no |  | Most URLs to return; the default is 5000. |
+| `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
+| `limit` | integer | no | `10` | Most URLs to return. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
 | `ignore_query_parameters` | boolean | no | `true` | Treat URLs that differ only by query string as 1. |
 | `sitemap` | [MapSitemap](#mapsitemap) | no | `"include"` | How to use the sitemap; every value is in `MapSitemap`. |
@@ -1387,8 +1387,8 @@ The URLs found.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `url` | string | yes |  | The URL. |
-| `title` | string or null | yes |  | The page title, when known; `crawl4ai` knows it only with `search`. |
-| `description` | string or null | yes |  | The page description, when known; `crawl4ai` knows it only with `search`. |
+| `title` | string or null | yes |  | The page title; null when the provider does not give it. |
+| `description` | string or null | yes |  | The meta description; null when the provider does not give it. |
 
 ### MapRequest
 
@@ -1401,8 +1401,8 @@ A site whose URLs to list; unknown fields get 422.
 | `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
-| `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads the title of every URL, which takes longer. |
-| `limit` | integer or null | no |  | Most URLs to return; the default is 5000. |
+| `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
+| `limit` | integer | no | `10` | Most URLs to return. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
 | `ignore_query_parameters` | boolean | no | `true` | Treat URLs that differ only by query string as 1. |
 | `sitemap` | [MapSitemap](#mapsitemap) | no | `"include"` | How to use the sitemap; every value is in `MapSitemap`. |

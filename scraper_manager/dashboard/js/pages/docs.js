@@ -1,9 +1,10 @@
-// Docs page: links to the API docs, and a reader for the 2 markdown guides.
+// Docs page: links to the docs site and the API docs, and a reader for the 2 markdown guides.
 
 import { fetchText } from '../api.js';
 
-// Live pages from FastAPI, and docs/ files the server serves at /api-docs/
+// The public docs site, live pages from FastAPI, and docs/ files the server serves at /api-docs/
 const DOCS = [
+  { title: 'Docs site', href: 'https://lumirank.github.io/scraper-router/', about: 'Setup, workers, and usage guides', icon: 'docs', tone: 'api' },
   { title: 'Swagger UI', href: '/docs', about: 'Every endpoint, with Try it out', icon: 'code', tone: 'scrape' },
   { title: 'ReDoc', href: '/redoc', about: 'The same API as 1 readable page', icon: 'book', tone: 'map' },
   { title: 'API guide', href: '/api-docs/api-guide.md', inline: true, about: 'Keys, routes, routing, errors, examples', icon: 'guide', tone: 'env' },

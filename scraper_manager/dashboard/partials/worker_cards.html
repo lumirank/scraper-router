@@ -3,10 +3,8 @@
   <template x-for="w in workers" :key="w.id">
     <article class="card worker" :class="$worker.isDim(w) && 'worker-dim'">
       <div class="worker-head">
-        <div class="worker-name">
-          <span x-trunc="w.name"></span>
-          <span class="pill" x-badge="['worker', w.status]"></span>
-        </div>
+        <h3 class="worker-name" x-trunc="w.name"></h3>
+        <span class="pill" x-badge="['worker', w.status]"></span>
         <label class="switch-label" :title="w.enabled ? 'Takes jobs; switch off to stop sending it jobs' : 'Gets no jobs; switch on to send it jobs again'">
           <input class="switch" type="checkbox" :checked="w.enabled" x-on:change="setWorkerEnabled(w, $event.target)" />
           <span x-text="w.enabled ? 'Enabled' : 'Disabled'"></span>

@@ -22,8 +22,6 @@ MAP_SOURCES = {
     "skip": "homepage+probe",
     "only": "sitemap",
 }
-# URLs a map returns when the request sets no limit; the same as Firecrawl
-MAP_DEFAULT_LIMIT = 5000
 # Longest 1 DomainMapper source may take, in seconds
 MAP_SOURCE_TIMEOUT_SECONDS = 30
 
@@ -58,7 +56,7 @@ def map_body(fields: dict) -> dict:
         "include_subdomains": fields["include_subdomains"],
         "source_timeout": MAP_SOURCE_TIMEOUT_SECONDS,
         "force": True,
-        # Titles cost 1 request per URL; only a search needs them
+        # A search ranks by title, so it reads every page; else only returned URLs
         "extract_head": bool(fields.get("search")),
     }
     if fields.get("search"):
@@ -66,7 +64,7 @@ def map_body(fields: dict) -> dict:
     body = {
         "url": fields["url"],
         "mapper_config": config,
-        "limit": fields.get("limit") or MAP_DEFAULT_LIMIT,
+        "limit": fields["limit"],
         "ignore_query_parameters": fields["ignore_query_parameters"],
     }
     if fields.get("timeout_ms"):

@@ -77,6 +77,9 @@
                 <template x-for="name in mapSitemaps" :key="name"><option :value="name" x-text="name"></option></template>
               </select>
             </label>
+            <label class="field">Limit
+              <input class="input input-short" type="number" min="1" max="100000" x-model="form.limit" />
+            </label>
             <label class="check check-inline"><input type="checkbox" x-model="form.includeSubdomains" />Include subdomains</label>
           </div>
 
@@ -141,7 +144,7 @@
             <summary>More options</summary>
             <div class="request-fields">
               <div class="form-row">
-                <label class="field" x-show="op !== 'scrape'">Limit
+                <label class="field" x-show="op === 'search' || op === 'crawl'">Limit
                   <input class="input input-short" type="number" min="1" x-model="form.limit" />
                 </label>
                 <label class="field">Timeout, ms

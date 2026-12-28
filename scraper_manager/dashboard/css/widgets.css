@@ -29,17 +29,17 @@
   opacity: 0.7;
 }
 
+/* The name takes the 1st line; the state and the switch share the 2nd */
 .worker-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
 .worker-name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  flex: 1 0 100%;
   min-width: 0;
   font-size: var(--text-lg);
   font-weight: 600;

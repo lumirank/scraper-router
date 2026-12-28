@@ -167,7 +167,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
             <tr><td><code>--server URL</code></td><td>Worker: server address</td></tr>
             <tr><td><code>--api-key KEY</code></td><td>Worker: <code>WORKER_API_KEY</code></td></tr>
             <tr><td><code>--worker-name NAME</code></td><td>Worker: <code>WORKER_ID</code>; the hostname by default</td></tr>
-            <tr><td><code>--providers LIST</code></td><td>Worker: <code>PROVIDERS</code>: <code>firecrawl</code>, <code>crawl4ai</code>, or both; <code>firecrawl</code> by default</td></tr>
+            <tr><td><code>--providers LIST</code></td><td>Worker: <code>PROVIDERS</code>: <code>firecrawl</code>, <code>crawl4ai</code>, or both; both by default</td></tr>
           </tbody>
         </table>
       </div>
@@ -246,13 +246,32 @@ make create-user USERNAME=NAME</code></pre>
           <button class="code__tab" type="button" data-tab="docker">Docker</button>
           <button class="code__tab" type="button" data-tab="native">Native</button>
         </div>
-<pre data-tab="docker" data-lang="bash" hidden><code># Edit .env beside docker-compose.yml, then
-docker compose up -d</code></pre>
+<pre data-tab="docker" data-lang="bash" hidden><code># Edit .env in the install folder, then recreate the worker
+cd /opt/worker-shell
+sudo nano .env
+docker compose up -d --force-recreate worker
+
+# After a change to PROVIDERS or a provider key
+docker exec worker-shell worker-shell docker restart</code></pre>
 <pre data-tab="native" data-lang="bash"><code>worker-shell set concurrency=4 name=home-pc</code></pre>
       </div>
+      <p>In Docker, <code>docker compose restart</code> keeps the old values; only a new container reads <code>.env</code>.</p>
 
       <h2 id="settings">Server settings</h2>
-      <p>The server reads <code>.env</code> in its folder. Restart the server after a change.</p>
+      <p>The server reads <code>.env</code> in its folder. After a change, recreate the container in Docker, or restart the service in Native:</p>
+      <div class="code" data-group="run">
+        <div class="code__bar">
+          <button class="code__tab" type="button" data-tab="docker">Docker</button>
+          <button class="code__tab" type="button" data-tab="native">Native</button>
+        </div>
+<pre data-tab="docker" data-lang="bash"><code>cd /opt/scraper-manager
+sudo nano .env
+docker compose up -d --force-recreate server</code></pre>
+<pre data-tab="native" data-lang="bash" hidden><code>cd /opt/scraper-router/scraper_manager
+sudo nano .env
+sudo systemctl restart scraper_manager</code></pre>
+      </div>
+      <p>In Docker, <code>docker compose restart</code> keeps the old values; only a new container reads <code>.env</code>.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Key</th><th>Default</th><th>What it sets</th></tr></thead>
@@ -281,7 +300,7 @@ docker compose up -d</code></pre>
       </div>
       <ul>
         <li>Docker installs set <code>DB_URL</code>, <code>SERVER_HOST</code>, and <code>SERVER_PORT</code> in the compose file.</li>
-        <li><code>POSTGRES_PASSWORD</code> goes in <code>.env</code>.</li>
+        <li><code>POSTGRES_PASSWORD</code> goes in <code>.env</code>. To change it later, run <code>ALTER USER</code> in Postgres first; see the <a href="https://github.com/lumirank/scraper-router/blob/main/scraper_manager/docs/docker-guide.md#change-settings" target="_blank" rel="noopener">Docker guide</a>.</li>
       </ul>
 
       <h2 id="update">Update and uninstall</h2>

@@ -382,7 +382,8 @@ Tables:
 - `map_body` maps our map fields to a `DomainMapper` job; `crawl4ai_map_message` turns it into a `map`.
   - `sitemap`: `include` is `sitemap+homepage+probe`, `skip` is `homepage+probe`, `only` is `sitemap`.
   - `include_subdomains` adds `crt`: certificate logs and common subdomain names.
-  - `search` sets `query` and `extract_head`: 1 request per URL for its title.
+  - `search` sets `query` and `extract_head`: 1 request per URL found, to rank by title.
+  - Without `search`, the worker reads the title and description of the returned URLs only.
   - `source_timeout`: 30 seconds, or a third of `timeout_ms` when shorter.
   - The worker's reply has the shape of Firecrawl's; `firecrawl_fields.read_map` reads it.
 - Wait for a worker reply: `timeout_ms` plus `FIRECRAWL_TIMEOUT_MARGIN_SECONDS`, else `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS`.

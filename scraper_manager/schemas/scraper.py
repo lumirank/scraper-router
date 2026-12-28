@@ -29,6 +29,8 @@ from schemas.common import NO_NUL_PATTERN, DocModel, NoNulStr, WebUrl
 JSON_PROMPT_MAX_LENGTH = 10_000
 # Longest search query Firecrawl accepts
 SEARCH_QUERY_MAX_LENGTH = 500
+# URLs a map returns when the request sets no limit
+MAP_DEFAULT_LIMIT = 10
 # Pages a crawl visits when the request sets no limit
 CRAWL_DEFAULT_LIMIT = 100
 
@@ -157,10 +159,10 @@ class MapRequest(UrlField):
     model_config = ConfigDict(extra="forbid")
 
     search: NoNulStr | None = None
-    """Order the URLs by relevance to this text. `crawl4ai` then reads the title of every
-    URL, which takes longer."""
-    limit: int | None = Field(default=None, ge=1, le=100_000)
-    """Most URLs to return; the default is 5000."""
+    """Order the URLs by relevance to this text. `crawl4ai` then reads every
+    page it finds, not only the returned ones, which takes longer."""
+    limit: int = Field(default=MAP_DEFAULT_LIMIT, ge=1, le=100_000)
+    """Most URLs to return."""
     include_subdomains: bool = True
     """Include URLs on subdomains of the site."""
     ignore_query_parameters: bool = True
@@ -295,9 +297,9 @@ class MapLink(DocModel):
     url: str
     """The URL."""
     title: str | None
-    """The page title, when known; `crawl4ai` knows it only with `search`."""
+    """The page title; null when the provider does not give it."""
     description: str | None
-    """The page description, when known; `crawl4ai` knows it only with `search`."""
+    """The meta description; null when the provider does not give it."""
 
 
 class MapData(DocModel):

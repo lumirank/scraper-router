@@ -4184,7 +4184,7 @@
               }
             ],
             "title": "Title",
-            "description": "The page title, when known; `crawl4ai` knows it only with `search`."
+            "description": "The page title; null when the provider does not give it."
           },
           "description": {
             "anyOf": [
@@ -4196,7 +4196,7 @@
               }
             ],
             "title": "Description",
-            "description": "The page description, when known; `crawl4ai` knows it only with `search`."
+            "description": "The meta description; null when the provider does not give it."
           }
         },
         "type": "object",
@@ -4253,21 +4253,15 @@
               }
             ],
             "title": "Search",
-            "description": "Order the URLs by relevance to this text. `crawl4ai` then reads the title of every\nURL, which takes longer."
+            "description": "Order the URLs by relevance to this text. `crawl4ai` then reads every\npage it finds, not only the returned ones, which takes longer."
           },
           "limit": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 100000.0,
-                "minimum": 1.0
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
             "title": "Limit",
-            "description": "Most URLs to return; the default is 5000."
+            "description": "Most URLs to return.",
+            "default": 10
           },
           "include_subdomains": {
             "type": "boolean",

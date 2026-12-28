@@ -477,10 +477,10 @@ console.log(page.json.price);</code></pre>
             <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td><code>url</code> <span class="req">required</span></td><td class="type">string</td><td></td><td>The site.</td></tr>
-              <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> maps the whole domain and fills titles only with <code>search</code>. See <a href="#routing">Routing</a>.</td></tr>
+              <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>Providers that may run it, comma separated, in order; omitted: <code>DEFAULT_PROVIDERS</code>. <code>crawl4ai</code> maps the whole domain. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: after the listed providers, try every other one; can spend credits. See <a href="#routing-fallback">Provider fallback</a>.</td></tr>
               <tr><td><code>search</code></td><td class="type">string</td><td></td><td>Order the URLs by relevance to this text.</td></tr>
-              <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td>5000</td><td>Most URLs to return.</td></tr>
+              <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td><code>10</code></td><td>Most URLs to return.</td></tr>
               <tr><td><code>include_subdomains</code></td><td class="type">boolean</td><td><code>true</code></td><td>Include URLs on subdomains.</td></tr>
               <tr><td><code>ignore_query_parameters</code></td><td class="type">boolean</td><td><code>true</code></td><td>Treat URLs that differ only by query string as 1.</td></tr>
               <tr><td><code>sitemap</code></td><td class="type">string</td><td><code>include</code></td><td><code>include</code> the sitemap, <code>skip</code> it, or use <code>only</code> the sitemap.</td></tr>

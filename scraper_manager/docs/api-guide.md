@@ -379,19 +379,22 @@ Reply:
 | `providers` | string or null | `null` | As in [Routing](#routing). |
 | `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
 | `search` | string | none | Order the URLs by relevance to this text. |
-| `limit` | int, 1 to 100000 | 5000 | Most URLs to return. |
+| `limit` | int, 1 to 100000 | `10` | Most URLs to return. |
 | `include_subdomains` | bool | `true` | Include URLs on subdomains. |
 | `ignore_query_parameters` | bool | `true` | Treat URLs that differ only by query string as 1. |
 | `sitemap` | [MapSitemap](#mapsitemap) | `include` | How to use the sitemap. |
 | `timeout_ms` | int, 1000 to 300000 | none | Give up after this long. |
 
+`title` and `description` come from the provider; `null` when it does not give them.
+
 On `crawl4ai`:
 
 - It maps the URL's whole domain: `https://example.com/blog` maps `example.com`.
 - `sitemap`: `include` reads the sitemap, homepage links, and common paths; `skip` leaves the sitemap out; `only` reads the sitemap alone.
+- Without `search`, URLs of the site itself come first, then its subdomains.
 - `include_subdomains` finds subdomains in certificate logs and by common names; `false` is faster.
-- `title` and `description` are `null` without `search`.
-- `search` reads the title of every URL found, even with a small `limit`; a large site takes longer.
+- It reads the title and meta description of each returned URL, for at most 60 seconds; the rest stay `null`.
+- `search` reads every page it finds, even with a small `limit`; a large site takes longer.
 - No URLs found counts as a failure; the next listed provider runs it.
 
 Reply:

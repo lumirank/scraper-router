@@ -161,7 +161,7 @@ make server-create-user USERNAME=admin
   - Click a running call: its details reload every 2.5s, and stay open when it ends.
   - Click a row: its details open under it, with each worker try, request, and reply.
   - Minimise, or click the row again, to close them.
-- Docs tab: links to Swagger UI, ReDoc, the API guide, the API reference, and the Postman collection.
+- Docs tab: links to the [docs site](https://lumirank.github.io/scraper-router/), Swagger UI, ReDoc, the API guide, the API reference, and the Postman collection.
 - URLs and queries that start with http or https open in a new tab, from rows and details.
 - Below 1024px wide, the burger at the top left opens the menu.
 - Keyboard: Tab to a row, then Enter or Space opens it; Escape closes the server window.

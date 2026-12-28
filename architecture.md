@@ -186,6 +186,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `crawl4ai_map_script.py`: `DomainMapper` scan of 1 domain; prints `{"links": [...]}` or `{"error": ...}`.
     - `PublicOnlyLoop` refuses connections to private addresses, on every host and redirect.
     - `build_links` keeps URLs on the site, drops repeats, and applies `limit`.
+    - `add_page_info` reads title and meta description of those links; 10 pages at once, for at most 60 seconds or 80% of the timeout; the rest stay `null`.
   - Every client has `run(job_type, url, options)`, `base_url`, `health_url`; never raises on HTTP or transport errors.
 - `connection.py`
   - `ServerConnection.run_forever`: connect, send `hello`, read frames, reconnect on loss.

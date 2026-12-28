@@ -6,6 +6,8 @@
 
 - `POST /map` runs on `crawl4ai` too, through its `DomainMapper`.
   - A map without `providers` tries `crawl4ai` before `firecrawl_cloud`.
+- `POST /map` returns 10 URLs by default; set `limit` for more.
+- `install.sh` sets up a new worker with both providers by default; a rerun keeps the worker's `PROVIDERS`.
 - Websocket protocol 6: update the server and every worker together.
 
 ## 0.1.0 - 2026-12-24

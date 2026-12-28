@@ -145,7 +145,7 @@ Run from the folder with `docker-compose.yml`:
 | Worker logs                | `docker compose logs -f worker`                          |
 | Status and health checks   | `docker exec worker-shell worker-shell status`           |
 | Show settings              | `docker exec worker-shell worker-shell config`           |
-| Change settings            | edit `.env` or `environment:`, then `docker compose up -d` |
+| Change settings            | see [Change Settings](#change-settings)                  |
 | Provider container state   | `docker exec worker-shell worker-shell docker`           |
 | Provider API logs          | `docker exec worker-shell worker-shell logs --provider NAME` |
 | Stop providers             | `docker exec worker-shell worker-shell docker down`      |
@@ -157,6 +157,27 @@ Run from the folder with `docker-compose.yml`:
 - `worker-shell set` and dashboard `config_set` write `/app/.env` inside the container:
   - keys in `environment:` keep their compose value; `set` prints a warning
   - other keys reset when the container is recreated
+
+### Change Settings
+
+- `install.sh` puts the files in `/opt/worker-shell` by default.
+- Edit `.env` beside `docker-compose.yml`, then recreate the worker:
+
+```sh
+cd /opt/worker-shell
+sudo nano .env
+docker compose up -d --force-recreate worker
+```
+
+- `docker compose restart` keeps the old values; only a new container reads `.env`.
+- Recreating the worker drops its queued jobs and unsent results.
+- After a change to `PROVIDERS` or a provider key, such as `CRAWL4AI_API_TOKEN`, restart the providers too:
+
+```sh
+docker exec worker-shell worker-shell docker restart
+```
+
+- Check the result: `docker exec worker-shell worker-shell config`.
 
 ### Upgrade
 

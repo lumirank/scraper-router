@@ -43,6 +43,8 @@ MANAGER_IMAGE="ghcr.io/lumirank/scraper-manager"
 WORKER_IMAGE="ghcr.io/lumirank/worker-shell"
 MANAGER_SERVICE="scraper_manager"
 WORKER_SERVICE="worker-shell"
+# Providers of a new worker when the user names none.
+WORKER_PROVIDERS_DEFAULT="firecrawl,crawl4ai"
 WORKER_COMMAND="/usr/local/bin/worker-shell"
 # Container names in the 2 docker-compose.example.yml files
 MANAGER_CONTAINER="scraper_manager_server"
@@ -122,7 +124,7 @@ Worker:
   --server URL             Manager address, such as https://scraper.example.com
   --api-key KEY            Worker API key from the manager dashboard
   --worker-name NAME       Name shown on the manager dashboard (default: hostname)
-  --providers LIST         Providers to run: firecrawl, crawl4ai, or both (default: firecrawl)
+  --providers LIST         Providers to run: firecrawl, crawl4ai, or both (default: both)
 
   -h, --help               Show this help
 
@@ -712,12 +714,13 @@ ask_worker_settings() {
   ask_required worker_id "Worker name" "${worker_id:-$(hostname)}" "$OPT_WORKER_NAME" --worker-name
   env_set "$env_file" WORKER_ID "$worker_id"
 
-  local providers preset="$OPT_PROVIDERS"
-  providers="$(env_get "$env_file" PROVIDERS)"
+  local providers="" preset="$OPT_PROVIDERS"
+  # A new .env copies PROVIDERS from .env.example; only a rerun holds the user's choice.
+  [ "$rerun" = rerun ] && providers="$(env_get "$env_file" PROVIDERS)"
   echo
   tip "Scrapers this worker runs: firecrawl, crawl4ai, or both, separated by commas."
   while true; do
-    ask_required providers "Providers" "${providers:-firecrawl}" "$preset" --providers
+    ask_required providers "Providers" "${providers:-$WORKER_PROVIDERS_DEFAULT}" "$preset" --providers
     if providers="$(normalize_providers "$providers")"; then break; fi
     [ "$ASSUME_YES" -eq 1 ] && fail "Unknown provider in --providers. Use firecrawl, crawl4ai, or both."
     hint "Use firecrawl, crawl4ai, or both, such as firecrawl,crawl4ai."

@@ -169,7 +169,7 @@ Messages between `scraper_manager` and `worker_shell`.
 
 - `data.links`: each link has `url` and optional `title` and `description`.
   - `firecrawl`: the `links` field of the Firecrawl response.
-  - `crawl4ai`: the URLs of the scan; `title` and `description` are `null` without `extract_head`.
+  - `crawl4ai`: the URLs of the scan, with the title and meta description of each page; `null` when the page has none or time runs out.
 - `data`: `null` on failure.
 - `status_code`, `error`: as in `fetch_result`; `status_code` is `null` for `crawl4ai`.
 - A `crawl4ai` scan with no URLs is a failed result.

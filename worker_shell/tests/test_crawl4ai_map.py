@@ -1,10 +1,17 @@
+import asyncio
 import json
 import sys
+import time
 
 import pytest
 
 from worker_shell.providers import Crawl4aiClient
-from worker_shell.providers.crawl4ai_map_script import PublicOnlyLoop, build_links
+from worker_shell.providers.crawl4ai_map_script import (
+    PublicOnlyLoop,
+    add_page_info,
+    build_links,
+    main_site_first,
+)
 
 OPTIONS = {"mapper_config": {}, "limit": 10, "ignore_query_parameters": True}
 
@@ -32,7 +39,7 @@ async def test_map_sends_the_script_and_the_job(tmp_path, asked, used):
     )
     assert outcome.success
     link = outcome.data["links"][0]
-    assert json.loads(link["url"]) == {**OPTIONS, **asked, "url": "https://a.io"}
+    assert json.loads(link["url"]) == {**OPTIONS, "url": "https://a.io", "timeout_seconds": used}
     assert (link["title"], link["description"]) == (f"timeout -k 5 {used} python -", "yes")
 
 
@@ -82,6 +89,16 @@ def test_links_stay_on_the_site_without_repeats():
     assert urls(True, True, 1) == ["https://a.io/"]
 
 
+def test_main_site_comes_before_subdomains():
+    found = rows("https://z.a.io/", "https://b.a.io/", "https://www.a.io/2", "https://a.io/1")
+    assert [r["url"] for r in main_site_first(found, "a.io")] == [
+        "https://www.a.io/2",
+        "https://a.io/1",
+        "https://b.a.io/",
+        "https://z.a.io/",
+    ]
+
+
 def test_links_carry_title_and_description():
     row = {"url": "https://a.io", "head_data": {"title": "A", "meta": {"description": "About"}}}
     assert build_links([row], "a.io", False, True, 5) == [
@@ -97,3 +114,29 @@ def test_private_addresses_are_refused(ip):
             loop.run_until_complete(loop.sock_connect(None, (ip, 80)))
     finally:
         loop.close()
+
+
+async def test_page_info_fills_links_until_the_deadline():
+    def links():
+        return build_links(rows("https://a.io/1", "https://a.io/2"), "a.io", False, True, 10)
+
+    async def read_heads(urls):
+        meta = {"og:title": "One", "description": "First"}
+        # /2 redirects to a page without a title
+        return [
+            {"url": urls[0], "original_url": urls[0], "head_data": {"meta": meta}},
+            {"url": "https://a.io/new", "original_url": urls[1], "head_data": {}},
+        ]
+
+    async def slow(urls):
+        await asyncio.sleep(5)
+
+    found = links()
+    await add_page_info(found, read_heads, time.monotonic() + 5)
+    assert found == [
+        {"url": "https://a.io/1", "title": "One", "description": "First"},
+        {"url": "https://a.io/2", "title": None, "description": None},
+    ]
+    late = links()
+    await add_page_info(late, slow, time.monotonic() + 0.05)
+    assert late == links()

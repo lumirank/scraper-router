@@ -73,6 +73,27 @@ docker compose exec server python main.py --create-user admin
 - The server publishes `127.0.0.1:${SERVER_PORT}`; put a reverse proxy with TLS in front.
 - Pin a version tag, such as `:0.1.0`, in place of `:latest` for repeatable deploys.
 
+## Change settings
+
+- `install.sh` puts the files in `/opt/scraper-manager` by default.
+- Edit `.env` beside `docker-compose.yml`, then recreate the server:
+
+```bash
+cd /opt/scraper-manager
+sudo nano .env
+docker compose up -d --force-recreate server
+```
+
+- `docker compose restart` keeps the old values; only a new container reads `.env`.
+- Data in `./data/postgres` stays.
+- Change `POSTGRES_PASSWORD` in Postgres first, then in `.env`, then recreate the server:
+
+```bash
+docker compose exec postgres psql -U scraper_manager -c "ALTER USER scraper_manager PASSWORD 'NEW_PASSWORD'"
+```
+
+- Check the result: `docker compose logs -f server`.
+
 ## Update
 
 ```bash

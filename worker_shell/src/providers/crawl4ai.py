@@ -107,7 +107,7 @@ class Crawl4aiClient:
         try:
             process = await asyncio.create_subprocess_exec(
                 *cmd,
-                json.dumps({**options, "url": url}),
+                json.dumps({**options, "url": url, "timeout_seconds": seconds}),
                 cwd=self._exec_cwd,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,

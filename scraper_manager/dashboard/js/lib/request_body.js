@@ -58,7 +58,7 @@ export function blankForm() {
 }
 
 // Default limit per operation, as the API sets it
-export const DEFAULT_LIMITS = { scrape: '', map: '', search: '10', crawl: '100' };
+export const DEFAULT_LIMITS = { scrape: '', map: '10', search: '10', crawl: '100' };
 
 // Comma or line separated text to a list; empty gives undefined
 function list(text) {

@@ -824,7 +824,7 @@ def test_crawl4ai_map_runs_on_a_crawl4ai_worker(client, fake_firecrawl):
             "force": True,
             "extract_head": False,
         },
-        "limit": 5000,
+        "limit": 10,
         "ignore_query_parameters": True,
     }
     assert narrow["options"] == {
