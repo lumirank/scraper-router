@@ -246,8 +246,8 @@
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
-          <h3>3 providers, self-hosted first</h3>
-          <p>List <code>firecrawl</code>, <code>crawl4ai</code>, and <code>firecrawl_cloud</code> per request with <code>providers</code>, in order. Only <code>firecrawl_cloud</code> spends credits.</p>
+          <h3>6 providers, self-hosted first</h3>
+          <p>List <code>firecrawl</code>, <code>crawl4ai</code>, <code>firecrawl_cloud</code>, <code>tavily_cloud</code>, <code>exa_cloud</code>, and <code>tinyfish_cloud</code> per request with <code>providers</code>, in order. Only the <code>_cloud</code> providers spend credits or dollars.</p>
         </div>
         <div class="card">
           <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M14 9l2 2"/></svg></div>
@@ -278,7 +278,7 @@
       <div class="section__head">
         <span class="kicker">Operations</span>
         <h2>4 operations, behind 1 key</h2>
-        <p>Each operation has its own route. Every reply carries <code>success</code>, <code>call_id</code>, <code>provider</code>, <code>served_by</code>, <code>served_by_instance_id</code>, and <code>data</code>. Scrape runs on all 3 providers; the rest on <code>firecrawl</code> or <code>firecrawl_cloud</code>.</p>
+        <p>Each operation has its own route. Every reply carries <code>success</code>, <code>call_id</code>, <code>provider</code>, <code>served_by</code>, <code>served_by_instance_id</code>, and <code>data</code>. Scrape runs on all 6 providers; <a href="docs/api.html#providers">Providers</a> lists what runs the rest.</p>
       </div>
       <div class="grid grid--4">
         <a class="card" href="docs/api.html#scrape">

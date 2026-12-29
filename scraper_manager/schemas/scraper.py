@@ -60,13 +60,13 @@ class ProviderField(DocModel):
         default=None, max_length=100, examples=["firecrawl,firecrawl_cloud"]
     )
     """Providers that may run the request, comma separated, in order: `firecrawl`,
-    `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless
-    `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at
+    `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only
+    listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at
     most once."""
     provider_fallback: bool = False
     """True: once every listed provider failed, is not available, or does not support
-    the request, try every other provider. Can run on `firecrawl_cloud`, which spends
-    credits, even when `providers` does not list it."""
+    the request, try every other provider. Can run on every cloud provider with a
+    key, which spends credits or dollars, even when `providers` does not list it."""
 
     @field_validator("providers")
     @classmethod
@@ -156,14 +156,17 @@ class ScrapeRequest(CacheField, PageOptions, UrlField):
 
     `crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips
     a request with an operation or format in `SELF_HOSTED_UNSUPPORTED`.
-    `firecrawl_cloud` takes every field."""
+    `firecrawl_cloud` takes every field. `tavily_cloud`, `exa_cloud`, and
+    `tinyfish_cloud` skip a request with `headers`, `wait_for_ms`, or a format they
+    do not return: `tavily_cloud` returns `markdown`; `exa_cloud` `markdown` and
+    `links`; `tinyfish_cloud` `markdown` or `html`, and `links`."""
 
 
 class MapRequest(CacheField, UrlField):
     """A site whose URLs to list; unknown fields get 422.
 
     `crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a
-    port."""
+    port. `tavily_cloud` skips a map with `search` or `sitemap` `only`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -184,7 +187,10 @@ class MapRequest(CacheField, UrlField):
 
 class SearchRequest(CacheField, ProviderField):
     """A web search, with optional scraping of each result; unknown fields get 422.
-    `firecrawl_cloud`, or `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`."""
+    `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`, or `firecrawl` once
+    `search` leaves `SELF_HOSTED_UNSUPPORTED`. The last 3 cloud providers take 1 source,
+    `web` or `news`, and no `location`; `tavily_cloud` returns at most 20 results,
+    `tinyfish_cloud` 10 and no `formats`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -266,13 +272,15 @@ class PageMetadata(DocModel):
     description: str | None
     """The page's meta description."""
     language: str | None
-    """The page language, such as `en`; always null on Crawl4AI."""
+    """The page language, such as `en`; always null on Crawl4AI, Tavily,
+    and Exa."""
     source_url: str | None
     """The URL requested."""
     url: str | None
     """The URL after redirects."""
     status_code: int | None
-    """The HTTP status the page answered with; a 404 page still scrapes."""
+    """The HTTP status the page answered with; null on Tavily, Exa, and TinyFish. On the
+    other providers a 404 page still scrapes."""
     content_type: str | None
     """The page's content type."""
 
@@ -418,14 +426,14 @@ class ScrapeResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
+    """The provider that ran it, now or when it was cached: the provider's name in `Provider`."""
     served_by: ServedBy
     """`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the
-    self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl
-    API ran it; with `firecrawl_cloud`. `cache`: the response cache had it."""
+    self-hosted Firecrawl ran it; with `firecrawl`. `cloud_api`: the cloud
+    API of the provider ran it. `cache`: the response cache had it."""
     served_by_instance_id: str | None
     """`worker`: the worker's name. `self_hosted`: the host name of
-    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null."""
+    `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id. `cache`: null."""
     cached_at: datetime | None
     """When a provider gave this data, for `served_by` `cache`; null for a fresh
     reply."""
@@ -441,14 +449,14 @@ class MapResult(DocModel):
     call_id: int | None
     """The call log id; null when the log write failed."""
     provider: Provider
-    """The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`."""
+    """The provider that ran it, now or when it was cached: the provider's name in `Provider`."""
     served_by: ServedBy
     """`worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the
-    self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl
-    API ran it; with `firecrawl_cloud`. `cache`: the response cache had it."""
+    self-hosted Firecrawl ran it; with `firecrawl`. `cloud_api`: the cloud
+    API of the provider ran it. `cache`: the response cache had it."""
     served_by_instance_id: str | None
     """`worker`: the worker's name. `self_hosted`: the host name of
-    `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null."""
+    `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id. `cache`: null."""
     cached_at: datetime | None
     """When a provider gave this data, for `served_by` `cache`; null for a fresh
     reply."""
@@ -467,11 +475,11 @@ class SearchResult(DocModel):
     """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
     Firecrawl API ran it."""
     served_by: ServedBy
-    """`self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`.
+    """`self_hosted`: with `firecrawl`. `cloud_api`: with `firecrawl_cloud`.
     `cache`: the response cache had it. Never `worker`: workers do not run search."""
     served_by_instance_id: str | None
     """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
-    `firecrawl_api`: the pool key id; null when that key was deleted.
+    `cloud_api`: the pool key id; null when that key was deleted.
     `cache`: null."""
     cached_at: datetime | None
     """When a provider gave this data, for `served_by` `cache`; null for a fresh
@@ -491,11 +499,11 @@ class CrawlStarted(DocModel):
     """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
     Firecrawl API ran it."""
     served_by: ServedBy
-    """`self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`.
+    """`self_hosted`: with `firecrawl`. `cloud_api`: with `firecrawl_cloud`.
     Never `worker`. Every poll and cancel goes to the same one."""
     served_by_instance_id: str | None
     """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
-    `firecrawl_api`: the pool key id; null when that key was deleted."""
+    `cloud_api`: the pool key id; null when that key was deleted."""
     data: CrawlJob
     """The job to poll."""
 
@@ -509,10 +517,10 @@ class CrawlStatusResult(DocModel):
     """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
     Firecrawl API ran it. Same as the crawl start."""
     served_by: ServedBy
-    """`self_hosted` or `firecrawl_api`: same as the crawl start."""
+    """`self_hosted` or `cloud_api`: same as the crawl start."""
     served_by_instance_id: str | None
     """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
-    `firecrawl_api`: the pool key id; null when that key was deleted."""
+    `cloud_api`: the pool key id; null when that key was deleted."""
     data: CrawlStatus
     """Progress and pages."""
 
@@ -526,9 +534,9 @@ class CrawlCancelled(DocModel):
     """`firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the
     Firecrawl API ran it. Same as the crawl start."""
     served_by: ServedBy
-    """`self_hosted` or `firecrawl_api`: same as the crawl start."""
+    """`self_hosted` or `cloud_api`: same as the crawl start."""
     served_by_instance_id: str | None
     """`self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`.
-    `firecrawl_api`: the pool key id; null when that key was deleted."""
+    `cloud_api`: the pool key id; null when that key was deleted."""
     data: CrawlJob
     """The job, with status `cancelled`."""

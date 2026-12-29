@@ -67,11 +67,14 @@ The server picks a provider and a machine for each request.
 2. **Run**: the first of them that can take it now runs it.
 3. **Fail over**: a failure moves the request to the next one.
 
-| Provider | Operations | Runs on | Spends Firecrawl credits |
-| -------- | ---------- | ------- | ------------------------ |
-| `firecrawl` | scrape, map, crawl | Firecrawl workers, then your self-hosted Firecrawl | ❌ |
-| `crawl4ai` | scrape, map | Crawl4AI workers | ❌ |
-| `firecrawl_cloud` | scrape, map, search, crawl | The Firecrawl API, with a pool key | ✅ |
+| Provider | Operations | Runs on | Spends |
+| -------- | ---------- | ------- | ------ |
+| `firecrawl` | scrape, map, crawl | Firecrawl workers, then your self-hosted Firecrawl | nothing |
+| `crawl4ai` | scrape, map | Crawl4AI workers | nothing |
+| `firecrawl_cloud` | scrape, map, search, crawl | The Firecrawl API, with a pool key | Firecrawl credits |
+| `tavily_cloud` | scrape, map, search | The Tavily API, with a pool key | Tavily credits |
+| `exa_cloud` | scrape, search | The Exa API, with a pool key | US dollars |
+| `tinyfish_cloud` | scrape, search | The TinyFish API, with a pool key | US dollars, past its free allowance |
 
 - Every field and format each provider takes: [Providers](./scraper_manager/docs/api-guide.md#providers).
 
@@ -101,7 +104,7 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
   "success": true,
   "call_id": 1,
   "provider": "firecrawl_cloud",
-  "served_by": "firecrawl_api",
+  "served_by": "cloud_api",
   "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "cached_at": null,
   "data": {"markdown": "# Example Domain ...", "metadata": {"status_code": 200}}
@@ -116,9 +119,9 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 
 | Route | What it does | Providers |
 | ----- | ------------ | --------- |
-| `POST /scrape` | Scrape 1 page | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /map` | List the URLs of a site | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /search` | Search the web; optionally scrape results | `firecrawl_cloud` |
+| `POST /scrape` | Scrape 1 page | every provider |
+| `POST /map` | List the URLs of a site | `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud` |
+| `POST /search` | Search the web; optionally scrape results | `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud` |
 | `POST /crawl` | Start a crawl; returns a `job_id` | `firecrawl`, `firecrawl_cloud` |
 | `GET /crawl/{job_id}` | Crawl progress and pages | The provider that started it |
 | `DELETE /crawl/{job_id}` | Cancel a crawl | The provider that started it |
@@ -140,7 +143,7 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 | `"crawl4ai"` | `crawl4ai` only |
 
 - Only listed providers run the request, unless `"provider_fallback": true` is set.
-  - It then tries every other provider after the listed ones; that can spend credits.
+  - It then tries every other provider after the listed ones; that can spend credits or dollars.
 - A listed provider that does not support the request is skipped; none left: `400 provider_unsupported`.
 - None can take it now: `503 no_provider_available`.
 - A failure moves it to the next listed provider; `400 provider_rejected` ends it.
@@ -330,7 +333,7 @@ docker compose up -d
 ### After Install
 
 1. Open the dashboard at the server URL, `http://127.0.0.1:8060` by default, and sign in.
-2. Provider keys tab: add a key for each cloud provider, such as `firecrawl_cloud`, and check its credits.
+2. Provider keys tab: add a key for each cloud provider, such as `firecrawl_cloud`, set a credit limit, and check its credits.
 3. Access keys tab: create a key of kind `client` for each app.
 4. Send a request with that key; the Calls tab shows it.
 

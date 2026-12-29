@@ -88,10 +88,22 @@ def unavailable_reason(db: Session, run: ProviderOperation) -> str | None:
         enabled, spent, _ = provider_pool_state(db, run.provider, datetime.now(UTC))
         if enabled > spent:
             return None
-        return "no enabled pool key with credits"
+        return "no enabled pool key with credits left under its limit"
     if spec.self_hosted:
         return "no usable worker runs it, and SELF_HOSTED_FIRECRAWL_URL is not set"
     return f"no usable worker runs {run.provider}"
+
+
+def out_of_credits(db: Session, runs: list[ProviderOperation]) -> bool:
+    """True when every run is a cloud provider whose enabled keys are all spent."""
+    now = datetime.now(UTC)
+    for run in runs:
+        if not PROVIDER_SPECS[run.provider].pool:
+            return False
+        enabled, spent, _ = provider_pool_state(db, run.provider, now)
+        if enabled == 0 or enabled > spent:
+            return False
+    return True
 
 
 def next_available(

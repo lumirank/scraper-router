@@ -5,6 +5,9 @@ Takes scrape requests from clients on its own API and runs each on the providers
 - `firecrawl`: self-hosted; Firecrawl workers, then the self-hosted Firecrawl.
 - `crawl4ai`: Crawl4AI workers; scrape and map.
 - `firecrawl_cloud`: the Firecrawl API with a pool of keys; spends credits.
+- `tavily_cloud`: the Tavily API with a pool of keys; scrape, map, search; spends credits.
+- `exa_cloud`: the Exa API with a pool of keys; scrape, search; spends dollars.
+- `tinyfish_cloud`: the TinyFish API with a pool of keys; scrape, search; spends dollars past its free allowance.
 - The body's `providers` lists who may run it, in order; a failure moves it to the next one.
 - The reply has the same shape whichever provider ran it.
 
@@ -129,12 +132,12 @@ make server-create-user USERNAME=admin
   - Copy as cURL gives the same request for a client app.
 - Servers tab: live worker cards, running jobs, and the queue; refreshes every 2.5s.
   - Each card shows Succeeded; Details and output shows its calls by status.
-  - Calls by server: each worker, self-hosted, and the Firecrawl API; click a row for its counts.
+  - Calls by server: each worker, self-hosted, and the cloud APIs; click a row for its counts.
   - Each job shows its try number, start time, queue wait, and the workers that failed it.
 - Metrics tab: running calls, then counts and charts for the last 10m, 1h (default), 24h, or 7d.
   - Calls by status: tables by client, server, and provider key, with Succeeded (completed out of total).
   - Running calls refresh every 2.5s, stats every 10s.
-  - Passed, failed, by worker, by Firecrawl API, retries, queue wait, duration.
+  - Passed, failed, by worker, by cloud API, retries, queue wait, duration.
   - Charts: passed and failed over time, calls by server, totals by server, worker tries.
   - Average queue and process time per call over time; the column height is the average total time.
   - The Enabled switch stops or resumes new jobs to a server.
@@ -204,16 +207,27 @@ make server-create-user USERNAME=admin
 ## Provider Keys
 
 - Admins add keys on the dashboard, Provider keys tab; Postgres stores them.
-- Each cloud provider has its own pool; `firecrawl_cloud` is the only one today.
+- Each cloud provider has its own pool: `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`.
 - Keys rotate round robin: each call takes the enabled key used longest ago.
-  - Out of credits (402): the key rests 900s, the call moves to the next key.
+  - Out of credits (402; 432 and 433 on Tavily): the key rests 900s, the call moves to the next key.
+    - TinyFish's daily free allowance used: the key rests until 00:00 UTC.
   - Rate limited (429): the key sleeps for `Retry-After`, the call moves to the next key.
 - `POST /admin/provider-keys` with `{"provider": "firecrawl_cloud", "name": "...", "api_key": "fc-..."}` adds a key.
+  - `credit_limit`: the most the key may spend, in its provider's unit; omitted or null: no limit.
+  - `limit_period`: `monthly` (starts again on the first, 00:00 UTC) or `total`.
   - A key its provider already has gets 409 with the name it has there.
 - `GET /admin/provider-keys` lists keys with calls, failures, last error, and sleep or spent times.
   - `?q=` keeps keys whose name or full key holds the text, any case; `?provider=` keeps 1 provider's keys.
 - `GET /admin/provider-keys/{id}/key` returns the full key.
 - `PATCH /admin/provider-keys/{id}` with `{"enabled": false}` takes a key out of the pool.
+  - It also takes `credit_limit` and `limit_period`; a null `credit_limit` removes the limit.
+- Units: credits on Firecrawl and Tavily, US dollars on Exa and TinyFish.
+- `credits_used` counts a key's spending in the current period:
+  - Tavily and Exa: the cost in each reply; it leaves out usage outside this server.
+  - Firecrawl and TinyFish: the balance drop between credit checks; it includes other use of the account.
+- The pool skips a key that reached its limit; calls that already run can pass it.
+- Exa gives a key no balance: the server tracks only its own calls.
+  - Usage of the key outside this server is not counted, in `credits_used` or the limit.
 - `POST /admin/provider-keys/check-credits` asks each key's provider for its credits now.
 - `FIRECRAWL_BASE_URL` points at the Firecrawl API, `https://api.firecrawl.dev/v2` by default.
 
@@ -254,9 +268,9 @@ make server-create-user USERNAME=admin
 
 | Route | What it does | Providers that support it |
 |---|---|---|
-| `POST /scrape` | Scrape 1 page. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /map` | List a site's URLs. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /search` | Search the web; scrape the results with `formats`. | `firecrawl_cloud`; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED` |
+| `POST /scrape` | Scrape 1 page. | every provider |
+| `POST /map` | List a site's URLs. | `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud` |
+| `POST /search` | Search the web; scrape the results with `formats`. | every `_cloud` provider; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED` |
 | `POST /crawl` | Start a crawl; returns a `job_id` at once. | `firecrawl` (self-hosted server), `firecrawl_cloud` |
 | `GET /crawl/{job_id}` | Crawl progress and pages; `?skip=` for more pages. | The provider that started it |
 | `DELETE /crawl/{job_id}` | Cancel a crawl. | The provider that started it |
@@ -280,11 +294,11 @@ make server-create-user USERNAME=admin
   - `firecrawl_cloud`: nothing.
 - Every reply has the same envelope, whoever served it:
   - Success: `{"success": true, "call_id": 42, "provider": "firecrawl", "served_by": "worker", "served_by_instance_id": "home-pc", "data": {...}}`.
-  - `provider`: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`.
-  - `served_by`: `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`; `cache` for a cached reply.
+  - `provider`: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, or `tinyfish_cloud`.
+  - `served_by`: `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `cloud_api` with a cloud provider; `cache` for a cached reply.
   - `served_by_instance_id`: the worker's name, the self-hosted host name, or the pool key id.
   - Error: `{"success": false, "call_id": 42, "error": {"code": "...", "message": "..."}}`; branch on `code`.
-- Only `firecrawl_cloud` spends Firecrawl credits.
+- Only the `_cloud` providers spend credits or dollars.
 - The self-hosted Firecrawl: a connect error, timeout, 4xx, 5xx, non-JSON reply, `"success": false`, no data, or a missing requested format fails it; the next listed provider runs it.
 - A crawl's polls and cancel go to whichever Firecrawl started it, with the same pool key.
 - `providers/crawl4ai/fields.py` maps the fields to a Crawl4AI `/crawl` body or a `DomainMapper` job, and a scrape result back to our page.
@@ -295,17 +309,17 @@ make server-create-user USERNAME=admin
 | 400 | `provider_rejected` | The provider refused a value in the request; no other provider runs it. |
 | 400 | `provider_unsupported` | No listed provider supports this operation or these fields. |
 | 401 | `invalid_key` | Missing, wrong, or disabled client key. |
-| 402 | `pool_out_of_credits` | Every pool key is out of credits. |
+| 402 | `pool_out_of_credits` | No pool key has credits left under its limit: at the last provider tried, or at every listed one. |
 | 404 | `job_not_found` | No crawl with this id for this client key. |
 | 422 | none | The body fails validation; FastAPI's `detail` list. |
 | 429 | `pool_rate_limited` | Every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`, 30 by default; see `Retry-After`. |
-| 502 | `provider_unreachable` | The provider did not answer. |
+| 502 | `provider_unreachable` | The server could not connect to the provider. |
 | 502 | `provider_failed` | The provider replied with an error, or every worker failed the job. |
 | 502 | `job_key_gone` | The pool key that started the crawl is gone. |
-| 503 | `no_pool_key` | No enabled pool key. |
+| 503 | `no_pool_key` | The last enabled pool key was disabled while the request ran. |
 | 503 | `job_cancelled` | An admin cancelled the request while it waited for a worker. |
 | 503 | `no_provider_available` | A listed provider supports the request, but none can take it now. |
-| 504 | `provider_timeout` | The provider took longer than `timeout_ms`. |
+| 504 | `provider_timeout` | The provider took too long: longer than `timeout_ms`, or than its own limit. |
 
 - After a failover, the error is the last provider's.
 

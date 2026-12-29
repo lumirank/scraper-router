@@ -36,6 +36,7 @@
         ["api", "conventions", "Conventions"],
         ["api", "providers", "Providers"],
         ["api", "replies", "Replies"],
+        ["api", "cache", "Cache"],
         ["api", "page", "Page object"],
       ],
     },

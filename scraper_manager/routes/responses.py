@@ -14,17 +14,20 @@ SCRAPER_ERROR_TEXT = {
     "`provider_unsupported`: no provider in `providers` runs this operation or "
     "these fields.",
     401: "`invalid_key`: missing, wrong, or disabled client key.",
-    402: "`pool_out_of_credits`: every pool key is out of credits.",
+    402: "`pool_out_of_credits`: no pool key has credits left under its limit, at the "
+    "last provider tried or at every listed one.",
     404: "`job_not_found`: no crawl with this id for this client key.",
     429: "`pool_rate_limited`: every pool key stayed rate limited past "
     "`PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes.",
-    502: "`provider_unreachable`: the provider did not answer. `provider_failed`: "
+    502: "`provider_unreachable`: the server could not connect to the provider. `provider_failed`: "
     "the provider replied with an error, or every worker failed the job. "
     "`job_key_gone`: the pool key that started the crawl is gone.",
     503: "`no_provider_available`: a listed provider runs the request, but none "
-    "can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled "
+    "can take it now. `no_pool_key`: the last enabled pool key was "
+    "disabled while the request ran. `job_cancelled`: an admin cancelled "
     "the request while it waited for a worker.",
-    504: "`provider_timeout`: the provider took longer than `timeout_ms`.",
+    504: "`provider_timeout`: the provider took too long: longer than "
+    "`timeout_ms`, or than its own limit.",
 }
 
 

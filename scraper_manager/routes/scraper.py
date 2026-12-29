@@ -67,7 +67,7 @@ def search(body: SearchRequest, db: DbSession, api_key: ClientKeyOrNone):
     """Search the web.
 
     Returns web, news, or image results, and with `formats` scrapes each web and
-    news result. Runs on `firecrawl_cloud`; on `firecrawl` only once `search`
+    news result. Runs on every `_cloud` provider; on `firecrawl` only once `search`
     leaves `SELF_HOSTED_UNSUPPORTED`. `crawl4ai` does not run it."""
     return scraper.search(db, api_key, body)
 

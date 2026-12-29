@@ -5,8 +5,11 @@ from dataclasses import dataclass
 
 from core.enums import Operation, Provider
 from providers.crawl4ai import fields as crawl4ai_fields
+from providers.exa import fields as exa_fields
 from providers.firecrawl import fields as firecrawl_fields
 from providers.firecrawl.client import missing_formats
+from providers.tavily import fields as tavily_fields
+from providers.tinyfish import fields as tinyfish_fields
 from services.worker_hub import (
     crawl4ai_map_message,
     crawl4ai_scrape_message,
@@ -23,12 +26,14 @@ class ProviderOperation:
     provider: Provider
     # Our request fields to the provider body
     build: Callable[[dict], dict]
-    # Our data from a Firecrawl reply; None when the reply lacks it
-    read: Callable[[dict], dict | None]
+    # Our data from a self-hosted Firecrawl reply; None when the reply lacks it
+    read: Callable[[dict], dict | None] | None = None
     # Builds the worker message from the provider body; None: workers skip it
     worker_message: Callable[[dict], dict] | None = None
     # Our data from a worker result's data, given our fields and the provider body
     read_worker: Callable[[dict, dict, dict], dict | None] | None = None
+    # Our data from a cloud API reply, given our fields; None when the reply lacks it
+    read_cloud: Callable[[dict, dict], dict | None] | None = None
 
 
 def _firecrawl_worker_read(wrap: Callable[[dict], dict], read: Callable):
@@ -41,6 +46,19 @@ def _firecrawl_worker_read(wrap: Callable[[dict], dict], read: Callable):
         return read(reply)
 
     return read_worker
+
+
+def _cloud(provider: Provider, operation: Operation, build: Callable, read: Callable):
+    """The OPERATIONS entry of 1 operation on a cloud API."""
+    run = ProviderOperation(operation, provider, build, read_cloud=read)
+    return (provider, operation), run
+
+
+def _firecrawl_cloud(operation: Operation, build: Callable, read: Callable):
+    """The same body and reader as self-hosted, on the Firecrawl API."""
+    return _cloud(
+        Provider.FIRECRAWL_CLOUD, operation, build, lambda reply, fields: read(reply)
+    )
 
 
 OPERATIONS = {
@@ -76,46 +94,86 @@ OPERATIONS = {
         firecrawl_fields.crawl_body,
         firecrawl_fields.read_crawl_started,
     ),
-    # firecrawl_cloud: the same bodies and readers on the Firecrawl API, no workers
-    **{
-        (Provider.FIRECRAWL_CLOUD, op): ProviderOperation(
-            op, Provider.FIRECRAWL_CLOUD, build, read
-        )
-        for op, build, read in (
-            (
+    **dict(
+        [
+            _firecrawl_cloud(
                 Operation.SCRAPE,
                 firecrawl_fields.scrape_body,
                 firecrawl_fields.read_scrape,
             ),
-            (Operation.MAP, firecrawl_fields.map_body, firecrawl_fields.read_map),
-            (
+            _firecrawl_cloud(
+                Operation.MAP, firecrawl_fields.map_body, firecrawl_fields.read_map
+            ),
+            _firecrawl_cloud(
                 Operation.SEARCH,
                 firecrawl_fields.search_body,
                 firecrawl_fields.read_search,
             ),
-            (
+            _firecrawl_cloud(
                 Operation.CRAWL,
                 firecrawl_fields.crawl_body,
                 firecrawl_fields.read_crawl_started,
             ),
-        )
-    },
+            _cloud(
+                Provider.TAVILY_CLOUD,
+                Operation.SCRAPE,
+                tavily_fields.scrape_body,
+                tavily_fields.read_scrape,
+            ),
+            _cloud(
+                Provider.TAVILY_CLOUD,
+                Operation.MAP,
+                tavily_fields.map_body,
+                tavily_fields.read_map,
+            ),
+            _cloud(
+                Provider.TAVILY_CLOUD,
+                Operation.SEARCH,
+                tavily_fields.search_body,
+                tavily_fields.read_search,
+            ),
+            _cloud(
+                Provider.EXA_CLOUD,
+                Operation.SCRAPE,
+                exa_fields.scrape_body,
+                exa_fields.read_scrape,
+            ),
+            _cloud(
+                Provider.EXA_CLOUD,
+                Operation.SEARCH,
+                exa_fields.search_body,
+                exa_fields.read_search,
+            ),
+            _cloud(
+                Provider.TINYFISH_CLOUD,
+                Operation.SCRAPE,
+                tinyfish_fields.scrape_body,
+                tinyfish_fields.read_scrape,
+            ),
+            _cloud(
+                Provider.TINYFISH_CLOUD,
+                Operation.SEARCH,
+                tinyfish_fields.search_body,
+                tinyfish_fields.read_search,
+            ),
+        ]
+    ),
     # Crawl4AI runs on workers only; a result's data is 1 Crawl4AI result
     (Provider.CRAWL4AI, Operation.SCRAPE): ProviderOperation(
         Operation.SCRAPE,
         Provider.CRAWL4AI,
         crawl4ai_fields.scrape_body,
-        lambda data: data,
-        crawl4ai_scrape_message,
-        lambda data, fields, body: crawl4ai_fields.read_scrape(data, fields),
+        worker_message=crawl4ai_scrape_message,
+        read_worker=lambda data, fields, body: crawl4ai_fields.read_scrape(
+            data, fields
+        ),
     ),
     (Provider.CRAWL4AI, Operation.MAP): ProviderOperation(
         Operation.MAP,
         Provider.CRAWL4AI,
         crawl4ai_fields.map_body,
-        lambda data: data,
-        crawl4ai_map_message,
+        worker_message=crawl4ai_map_message,
         # The worker sends {"links": [...]}, the shape of Firecrawl's reply
-        lambda data, fields, body: firecrawl_fields.read_map(data),
+        read_worker=lambda data, fields, body: firecrawl_fields.read_map(data),
     ),
 }

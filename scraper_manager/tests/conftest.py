@@ -4,8 +4,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Tests run against their own database next to the app database
-TEST_DB_NAME = "scraper_manager_test"
+# Tests run against their own database next to the app database;
+# TEST_DB_NAME gives each of several pytest runs at once its own
+TEST_DB_NAME = os.getenv("TEST_DB_NAME", "").strip() or "scraper_manager_test"
 APP_DB_URL = os.getenv("DB_URL", "").strip() or (
     "postgresql+psycopg://scraper_manager:scraper_manager@localhost:5436/scraper_manager"
 )
@@ -69,11 +70,19 @@ def db_session():
 
 
 @pytest.fixture(autouse=True)
-def no_real_firecrawl(monkeypatch):
-    """A closed local port as the Firecrawl API, unless a test uses fake_firecrawl."""
+def no_real_cloud_api(monkeypatch):
+    """A closed local port as every cloud API, unless a test uses a fake."""
+    from providers.exa import client as exa_client
     from providers.firecrawl import client as firecrawl_client
+    from providers.tavily import client as tavily_client
+    from providers.tinyfish import client as tinyfish_client
     from services import credits
 
+    closed = "http://127.0.0.1:9"
+    monkeypatch.setattr(tavily_client, "TAVILY_BASE_URL", closed)
+    monkeypatch.setattr(exa_client, "EXA_BASE_URL", closed)
+    for name in ("FETCH", "SEARCH", "WALLET"):
+        monkeypatch.setattr(tinyfish_client, f"TINYFISH_{name}_URL", closed)
     monkeypatch.setattr(firecrawl_client, "FIRECRAWL_BASE_URL", "http://127.0.0.1:9/v2")
     monkeypatch.setattr(credits, "FIRECRAWL_CREDITS_CHECK_SECONDS", 0)
 
@@ -103,6 +112,24 @@ def fake_firecrawl(monkeypatch):
 
     fake = FakeFirecrawl()
     monkeypatch.setattr(firecrawl_client, "FIRECRAWL_BASE_URL", fake.base_url)
+    yield fake
+    fake.close()
+
+
+@pytest.fixture
+def fake_cloud(monkeypatch):
+    """1 fake server behind the Tavily, Exa, and TinyFish APIs."""
+    from providers.exa import client as exa_client
+    from providers.tavily import client as tavily_client
+    from providers.tinyfish import client as tinyfish_client
+    from tests.fake_firecrawl import FakeFirecrawl
+
+    fake = FakeFirecrawl()
+    monkeypatch.setattr(tavily_client, "TAVILY_BASE_URL", fake.base_url)
+    monkeypatch.setattr(exa_client, "EXA_BASE_URL", fake.base_url)
+    for name in ("FETCH", "SEARCH", "WALLET"):
+        url = f"{fake.base_url}/{name.lower()}"
+        monkeypatch.setattr(tinyfish_client, f"TINYFISH_{name}_URL", url)
     yield fake
     fake.close()
 

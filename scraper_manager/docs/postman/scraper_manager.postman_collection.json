@@ -845,7 +845,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"provider\": \"firecrawl_cloud\",\n  \"name\": \"backup\",\n  \"api_key\": \"fc-...\"\n}",
+              "raw": "{\n  \"provider\": \"firecrawl_cloud\",\n  \"name\": \"backup\",\n  \"api_key\": \"fc-...\",\n  \"credit_limit\": 1000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1010,7 +1010,7 @@
           ]
         },
         {
-          "name": "Enable or disable a provider key",
+          "name": "Update a provider key",
           "request": {
             "method": "PATCH",
             "header": [],
@@ -1030,7 +1030,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"enabled\": false\n}",
+              "raw": "{\n  \"enabled\": false,\n  \"credit_limit\": 1000\n}",
               "options": {
                 "raw": {
                   "language": "json"

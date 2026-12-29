@@ -6,10 +6,10 @@ Draft. Each section firms up as its code lands.
 
 - Take scrape requests from clients over HTTP: scrape, map, search, and crawl, in our own snake_case shapes.
 - Run each request on the providers its `providers` list names, in order; a failure moves it to the next one.
-- Map each request to the provider body: `providers/firecrawl/fields.py`, `providers/crawl4ai/fields.py`.
+- Map each request to the provider body: `providers/firecrawl/fields.py`, `providers/crawl4ai/fields.py`, and `fields.py` of `tavily/`, `exa/`, `tinyfish/`.
 - `firecrawl`: self-hosted; Firecrawl workers, then the self-hosted Firecrawl.
 - `crawl4ai`: Crawl4AI workers; scrape and map.
-- `firecrawl_cloud`: the Firecrawl API with the key pool.
+- `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`: cloud APIs, each with its own key pool.
 - Map the provider reply back to our own reply shape; the server does no page parsing.
 - Log each call and per key stats in Postgres.
 - Authenticate dashboard users and API key holders.
@@ -25,13 +25,16 @@ Draft. Each section firms up as its code lands.
   - `routing.py`: parses `providers`, keeps the providers that support the request, checks availability.
   - `call_runner.py`: runs 1 scraper request on each provider in turn; writes the call row.
   - `operations.py`: per provider and operation: body builder, reply reader, worker message.
-  - `firecrawl_runner.py`, `worker_runner.py`, `crawl_jobs.py`, `call_log.py`.
+  - `pool_runner.py`: runs a request on any cloud provider's pool; reads its reply; counts its cost.
+  - `firecrawl_runner.py`: polls and cancels crawls.
+  - `worker_runner.py`, `crawl_jobs.py`, `call_log.py`.
   - `auth.py`, `credits.py`, `background.py`, `stats.py`, `worker_sessions.py`.
   - `worker_hub.py`: worker connections, the job queue, round robin dispatch, heartbeats.
 - `repos/`: SQL, 1 module per table group; `repos/__init__.py` re-exports every query.
 - `db/`: models, engine and session, Alembic migrations.
 - `schemas/`: Pydantic models per area: `common`, `scraper`, `access`, `calls`, `workers`.
-- `providers/`: `PROVIDER_SPECS` registry; `firecrawl/` client, fields, key pool; `crawl4ai/` fields.
+- `providers/`: `PROVIDER_SPECS` registry; `firecrawl/`, `tavily/`, `exa/`, `tinyfish/` client and fields; `crawl4ai/` fields.
+  - `key_pool.py`: key pools; `http.py`: HTTP calls and errors; `pages.py`: page and search shapes of the search API providers.
 - `core/`: `enums.py` every fixed value; `errors.py` `ErrorCode`, `Failure`; `deps.py` FastAPI dependencies.
 - `utils/`: password and token hashing, logger, `active_calls`.
 - Imports flow 1 way: routes, controllers, services, then repos, providers, schemas, core, db, utils.
@@ -45,6 +48,13 @@ Draft. Each section firms up as its code lands.
 | `firecrawl` | all 4 | Firecrawl workers (scrape, map), then `SELF_HOSTED_FIRECRAWL_URL` | what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default |
 | `crawl4ai` | scrape, map | Crawl4AI workers | `headers`, format `json`, a map URL with a port |
 | `firecrawl_cloud` | all 4 | The Firecrawl API, with a pool key | nothing |
+| `tavily_cloud` | scrape, map, search | The Tavily API, with a pool key | formats but `markdown`, tags, `only_main_content: false`; map `search` and `sitemap: only`; search `country`, `time_range: hour`, over 20 results |
+| `exa_cloud` | scrape, search | The Exa API, with a pool key | formats but `markdown` and `links`, tags |
+| `tinyfish_cloud` | scrape, search | TinyFetch and TinySearch, with a pool key | `markdown` with `html`, other formats but `links`, `only_main_content: false`; search `formats`, over 10 results |
+
+- `tavily_cloud`, `exa_cloud`, and `tinyfish_cloud` also skip:
+  - `headers` and `wait_for_ms`
+  - a search with `location`, `images`, or 2 sources
 
 - The request's `providers`: a comma-separated list of provider names, in order.
   - `provider_fallback: true` adds every other provider after them: `DEFAULT_PROVIDERS` order, then the rest of `PROVIDER_SPECS`.
@@ -56,15 +66,16 @@ Draft. Each section firms up as its code lands.
     - None: `400 provider_unsupported`, each reason in the message; no call row.
   - `next_available`: the first of them that can take the request now.
     - None: `503 no_provider_available`, each reason in the message; no call row.
+    - `402 pool_out_of_credits` instead when every one is a cloud provider with only spent keys.
 - Available:
   - `firecrawl`: a usable Firecrawl worker for scrape and map, or `SELF_HOSTED_FIRECRAWL_URL` set.
   - `crawl4ai`: a usable Crawl4AI worker.
-  - `firecrawl_cloud`: 1 enabled pool key not out of credits.
+  - A cloud provider: 1 enabled pool key not out of credits and under its limit.
   - A usable worker: connected, enabled, healthy, that provider's API up at the last heartbeat; busy and cooldown count.
 - `services/call_runner.py` runs the provider:
   - `firecrawl`: its workers for scrape and map; every worker failed, or no worker: the self-hosted URL when set.
   - `crawl4ai`: its workers.
-  - `firecrawl_cloud`: the key pool.
+  - A cloud provider: its key pool.
 - A failure moves the request to the next listed provider that is available now.
   - `400 provider_rejected` and `503 job_cancelled` end it: the next provider would get the same answer.
   - No provider left: the reply is the last provider's error.
@@ -77,7 +88,7 @@ Draft. Each section firms up as its code lands.
 | `firecrawl` | `worker` | the worker's `worker_id` from hello |
 | `firecrawl` | `self_hosted` | the host name of `SELF_HOSTED_FIRECRAWL_URL` |
 | `crawl4ai` | `worker` | the worker's `worker_id` from hello |
-| `firecrawl_cloud` | `firecrawl_api` | the pool key's id |
+| a cloud provider | `cloud_api` | the pool key's id |
 
 - Self-hosted Firecrawl:
   - A connect error, timeout, 4xx, 5xx, non-JSON reply, `success: false`, no `data`, or a missing requested format is `502 provider_failed`; the next provider runs.
@@ -143,15 +154,20 @@ Tables:
   - Provider, name, key in plain text (the provider needs it), enabled; a key is unique per provider.
   - `sleep_until`: rate limited until; `spent_until`: out of credits until.
   - Stats: calls, failures, last error, last used, created at.
-  - Credits from the provider's check; Firecrawl's is `GET /v2/team/credit-usage`, per team: `credits_remaining`, `plan_credits`, `billing_period_end`.
+  - Credits from the provider's check, per account: `credits_remaining`, `plan_credits`, `billing_period_end`.
+    - Firecrawl: `GET /v2/team/credit-usage`; Tavily: `GET /usage`; TinyFish: `GET /v1/wallet`; Exa: none.
+    - Amounts are `NUMERIC(16, 6)`, in the provider's unit.
     - `credits_checked_at` and `credits_error`; a failed check keeps the last numbers.
     - Checked when a key is added, at start, then every `FIRECRAWL_CREDITS_CHECK_SECONDS` (900 by default; 0 turns it off).
+  - `credit_limit`: the most the key may spend per `limit_period`, `monthly` or `total`; null: no limit.
+    - `credits_used` counts since `credits_used_since`; a monthly count from an earlier month reads as 0.
+    - Tavily and Exa: the cost in each reply. Firecrawl and TinyFish: the balance drop between checks.
 - `calls`: 1 row per request a client sent.
-  - `provider`: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`, checked by a constraint; indexed.
+  - `provider`: a `Provider` value, checked by a constraint; indexed.
     - The provider that served it, or the last one tried.
   - Written when the request comes in, on each change while it runs, and when it ends.
   - `status`: `queued`, `running`, `completed` (status below 400), or `failed`; checked by a constraint; indexed.
-  - `stage`: where it runs now or ran last: `worker`, `self_hosted`, `firecrawl_api`, or `cache`.
+  - `stage`: where it runs now or ran last: `worker`, `self_hosted`, `cloud_api`, or `cache`.
   - `queued_at`: when it last joined the worker queue; null outside the queue.
   - `updated_at`: last write; `CALL_UPDATE_SECONDS` (5 by default) caps the gap for a queued or running call.
   - At start, the server marks rows still `queued` or `running` as `failed`: "Server restarted before the call ended".
@@ -160,7 +176,7 @@ Tables:
   - `key_attempts`: JSONB list of each pool key tried, in order: key id, name, last 4 characters, outcome.
     - `call_with_key` fills it; outcome is `replied`, `out_of_credits`, `rate_limited`, or `error`.
   - `cache_status`: `hit`, `miss`, or `ignored`, checked by a constraint; null for a crawl or with the cache off.
-  - `served_by`: `worker`, `self_hosted`, `firecrawl_api`, or `cache`, checked by a constraint; null when none replied.
+  - `served_by`: `worker`, `self_hosted`, `cloud_api`, or `cache`, checked by a constraint; null when none replied.
   - `served_by_instance_id`: the worker name, self-hosted host name, or pool key id of who replied.
   - `worker_id`: last worker tried (`ON DELETE SET NULL`); `worker_error`: errors of the workers that failed it.
   - `self_hosted_error`: why the self-hosted try failed, or `Skipped: ...` when `SELF_HOSTED_UNSUPPORTED` skipped it.
@@ -220,7 +236,7 @@ Tables:
     - `?q=`: text in the name, full key, or prefix, any case.
   - `GET /admin/api-keys/{id}/key`: the full key, `Cache-Control: no-store`.
   - `PATCH /admin/api-keys/{id}`: sets `enabled`.
-  - `GET /admin/key-providers`: the cloud providers that take keys, with label, key example, and `checks_credits`.
+  - `GET /admin/key-providers`: the cloud providers that take keys, with label, key example, `checks_credits`, and `credit_unit`.
   - `GET /admin/providers`: operations, page formats, and map URLs each provider takes, from the routing checks in `providers/__init__.py`.
   - `POST /admin/provider-keys`: adds a key to the pool of its `provider`; 409 names the key that holds the same value.
   - `GET /admin/provider-keys`: keys with stats; shows the last 4 characters of each key.
@@ -246,7 +262,7 @@ Tables:
     - `running` and `queued`: rows with that status now.
     - `counts`: calls by status per client key, per server, and per pool key.
       - `queued` and `running` now; `completed` and `failed` in the window; `total` sums them.
-      - Server: the last one a call ran on: each worker, `self_hosted`, `firecrawl_api`, `cache`, `waiting` (queued), `none` (old rows).
+      - Server: the last one a call ran on: each worker, `self_hosted`, `cloud_api`, `cache`, `waiting` (queued), `none` (old rows).
       - Pool key: the last key a call took.
   - `GET /admin/call-counts`: the same `counts` over all time.
   - `GET /admin/cache`: TTL, its env default, entries, expired, bytes, and hits, misses, and ignored of the last 24h; per operation too.
@@ -299,7 +315,7 @@ Tables:
   - Server window: focus moves to Close on open, stays inside, and returns to the opener on close.
   - Charts: a tap shows the same text as hover.
   - `/dashboard` and `/api-docs` files send `Cache-Control: no-cache`: browsers revalidate by ETag, so a deploy shows at once.
-  - Provider keys tab: a provider select on the add form and as a filter; credits left (highlighted under 10% of the plan), reset date, and a Check credits button.
+  - Provider keys tab: a provider select on the add form and as a filter; credits left (highlighted under 10% of the plan), reset date, a credit limit, and a Check credits button.
     - "1,234 of 3,000" within the plan; "1,400 (plan 1,000)" when coupon or extra credits top it.
     - Used this period shows only within the plan.
     - Click a key: its details open under it: credits, plan, used, reset, checks, state, counts, errors.
@@ -311,7 +327,7 @@ Tables:
   - Access keys tab: Client keys and Worker keys sub-tabs; the open sub-tab sets a new key's kind.
     - 1 search box: name, full key, or prefix, through `GET /admin/api-keys?q=`.
   - Metrics tab: running calls every 2.5s, stats every 10s; window 1h by default, or 10m, 24h, or 7d.
-    - Tiles: running, queued, processed, passed, failed, by worker, by Firecrawl API, retries, queue wait, duration.
+    - Tiles: running, queued, processed, passed, failed, by worker, by cloud API, retries, queue wait, duration.
     - Charts: passed and failed over time, calls by server over time, totals by server, worker tries.
     - Average queue and process time per call over time: stacked columns, queue at the bottom.
     - Plain HTML and CSS bars; colors checked for color vision deficiency on the dark card surface.
@@ -425,21 +441,19 @@ Tables:
 - `providers/firecrawl/client.py` sends every Firecrawl request.
   - `post_self_hosted(path, body, read)` posts to `SELF_HOSTED_FIRECRAWL_URL/<path>`, with `SELF_HOSTED_FIRECRAWL_API_KEY` as Bearer when set.
     - Raises `SelfHostedError` on a connect error, timeout, 4xx, 5xx, non-JSON reply, `success: false`, no data, or a missing requested format.
-  - `post_with_pool(path, body, attempts, on_take)` posts to `FIRECRAWL_BASE_URL/<path>` with a pool key.
-    - `on_take` runs as each key is taken; the server writes the key to the call row.
+  - `send_with_key(operation, body, api_key)` posts to `FIRECRAWL_BASE_URL/<operation>`; every cloud client has one.
     - 402 raises `KeySpentError`, 429 raises `KeyRateLimitError`; the pool moves to the next key.
-    - Waits up to `PROXY_KEY_WAIT_SECONDS` for a rate limited key.
   - `call_firecrawl` and `call_self_hosted` reach a crawl on the Firecrawl that runs it, with the key that started it.
   - Wait for a reply, from Firecrawl or a worker: the body's `timeout` plus `FIRECRAWL_TIMEOUT_MARGIN_SECONDS` (15).
     - No `timeout`: `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS`, Firecrawl's longest timeout plus the margin, 315s.
   - `self_hosted_skip_reason(operation, formats)` names what is in `SELF_HOSTED_UNSUPPORTED`.
 - `services/call_runner.py` `run_request` runs scrape, map, search, and crawl start the same way: route, workers, self-hosted, pool, log, reply.
-  - `services/firecrawl_runner.py` maps pool outcomes and Firecrawl replies to our failures.
-  - Pool outcomes: all keys out of credits 402, all rate limited past the wait 429 with `Retry-After`, no enabled key 503, Firecrawl unreachable 502.
-  - Firecrawl replies: 400 or 422 to 400, 408 to 504, other 4xx and 5xx to 502.
+  - `services/pool_runner.py` maps pool outcomes and provider replies to our failures.
+  - Pool outcomes: all keys out of credits 402, all rate limited past the wait 429 with `Retry-After`, no enabled key 503, provider unreachable 502.
+  - Provider replies: 400 or 422 to 400, 408, 504, or no reply in time to 504, other 4xx and 5xx to 502.
   - Crawl start stores a `crawl_jobs` row with `served_by` and the pool key.
 - Crawl polls and cancels save the job's last status; the call log keeps the crawl start.
-- A Firecrawl 5xx, 401, or 403 counts as a failure on the pool key; a 4xx caused by the body does not.
+- A provider 5xx, 401, or 403 counts as a failure on the pool key; a 4xx caused by the body does not.
 - FastAPI runs the sync route in AnyIO's thread pool, 40 threads by default, so at most 40 scrapes run at once.
 - Every call stores its request body and the response the client got, proxy errors included.
 - A failed log write is logged; the client still gets its reply.
@@ -450,23 +464,27 @@ Tables:
 - Keys live in Postgres only; admins add them on the dashboard or through `POST /admin/provider-keys`.
 - A provider takes keys when its `ProviderSpec` in `providers/__init__.py` has a `KeyPoolSpec`:
   - `label` and `key_example`: what the dashboard shows
+  - `credit_unit`: `credits` or `usd`
+  - `send`: runs 1 operation with 1 key; raises for a spent or rate limited key
   - `credit_usage`: reads 1 key's credits; None when the provider has no check
+  - `reply_cost`: the cost a reply names; None counts the balance drop between checks
 - To add a cloud provider, give its spec a `KeyPoolSpec`; the page, routes, and pool then take its keys.
 - `providers/key_pool.py`: `call_with_key(provider, request, attempts=None)` runs `request(key)` with the provider's next free key.
   - Appends a `KeyAttempt` per key taken to `attempts`, with its outcome.
-  - Free: enabled, not sleeping, not spent.
+  - Free: enabled, not sleeping, not spent, under its credit limit.
   - Picks the key used longest ago, so keys rotate round robin.
   - Each pick locks the row with `SKIP LOCKED` until it stamps `last_used_at`, so 2 picks at once get different keys.
   - The lock ends before the request runs; with more requests than keys, 1 key serves several at once.
 - `KeyRateLimitError`: the key sleeps for `Retry-After`, 60s when missing, 1s minimum; the next key runs.
-- `KeySpentError`: the key rests 900s, then gets 1 more try; the next key runs.
+- `KeySpentError`: the key rests 900s, or its `rest_seconds`, then gets 1 more try; the next key runs.
 - Any other error: counted on the key, then raised.
-- No free key: waits for the earliest wake, up to `max_wait_seconds`.
-  - Raises `KeyPoolExhaustedError` when no key is enabled, all are spent (`spent=True`), or the wait runs out (`retry_after_seconds` set).
+- No free key: waits for the earliest wake, up to `max_wait_seconds`, `PROXY_KEY_WAIT_SECONDS` by default.
+  - Raises `KeyPoolExhaustedError` when no key is enabled, all are spent or at their limit (`spent=True`), or the wait runs out (`retry_after_seconds` set).
 
 ## Tests
 
 - `pytest` runs against the `scraper_manager_test` database in the same Postgres.
+  - `TEST_DB_NAME` names another one, so several `pytest` runs can go at once.
 - `tests/conftest.py` creates it, migrates it to head, and empties every table before each test.
 - Every test uses the default `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search`, whatever the local `.env` says.
 - `tests/fake_firecrawl.py` is a local HTTP server with a scripted reply per key; no real key is used.

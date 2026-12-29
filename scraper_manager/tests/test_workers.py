@@ -180,7 +180,7 @@ def test_worker_serves_scrape_before_the_pool(client, fake_firecrawl):
         "worker",
         "# From the worker",
     )
-    assert skipped["served_by"] == "firecrawl_api"
+    assert skipped["served_by"] == "cloud_api"
     assert len(fake_firecrawl.requests) == 1
     call = calls(client)[1]
     assert (call["served_by"], call["worker"], call["provider_keys"]) == (
@@ -215,7 +215,7 @@ def test_worker_failure_falls_back_to_pool(client, fake_firecrawl):
         reply = finish(thread, out)
 
     assert (reply["served_by"], reply["data"]["markdown"]) == (
-        "firecrawl_api",
+        "cloud_api",
         "# From the API",
     )
     call = calls(client)[0]
@@ -229,7 +229,7 @@ def test_worker_failure_falls_back_to_pool(client, fake_firecrawl):
     assert (worker["jobs_failed"], worker["last_error"]) == (1, "HTTP 500: Crashed")
     summary = stats(client)
     assert (summary["processed"], summary["passed"], summary["retries"]) == (1, 1, 1)
-    assert summary["served_by"]["firecrawl_api"] == {"passed": 1, "failed": 0}
+    assert summary["served_by"]["cloud_api"] == {"passed": 1, "failed": 0}
     tried = summary["workers"][0]
     assert (tried["name"], tried["passed"], tried["failed"]) == ("home-pc", 0, 1)
     # Queue time and process time split the call's duration
@@ -246,7 +246,7 @@ def test_worker_failure_falls_back_to_pool(client, fake_firecrawl):
         [by_client] = counts["clients"]
         assert (by_client["name"], {k: by_client[k] for k in done}) == ("pda", done)
         assert [(r["kind"], r["name"], r["completed"]) for r in counts["servers"]] == [
-            ("firecrawl_api", None, 1)
+            ("cloud_api", None, 1)
         ]
         assert [(k["name"], k["completed"]) for k in counts["provider_keys"]] == [
             ("a", 1)
@@ -354,7 +354,7 @@ def test_queued_scrapes_go_to_the_pool_when_the_last_worker_leaves(
         wait_for(lambda: len(worker_hub._queue) == 1)
 
     replies = [finish(*running), finish(*queued)]
-    assert [r["served_by"] for r in replies] == ["firecrawl_api", "firecrawl_api"]
+    assert [r["served_by"] for r in replies] == ["cloud_api", "cloud_api"]
     errors = [c["worker_error"] for c in calls(client)]
     assert any(e and "disconnected" in e for e in errors)
 
@@ -368,7 +368,7 @@ def test_timeout_falls_back_and_the_late_result_frees_the_slot(
         hello(ws, "home-pc", concurrency=1)
         thread, out = scrape_async(client)
         late = ws.receive_json()
-        assert finish(thread, out)["served_by"] == "firecrawl_api"
+        assert finish(thread, out)["served_by"] == "cloud_api"
         conn = next(iter(worker_hub._workers.values()))
         assert conn.free_slots() == 0
 
@@ -411,7 +411,7 @@ def test_admin_sees_live_state_and_acts_on_queued_jobs(client, fake_firecrawl):
             (finish(*to_cancel), finish(*to_cloud)), key=lambda r: r["success"]
         )
         assert replies[0]["error"]["code"] == "job_cancelled"
-        assert replies[1]["served_by"] == "firecrawl_api"
+        assert replies[1]["served_by"] == "cloud_api"
         assert len(worker_hub._queue) == 0
         ws.send_json(result(running_fetch))
         assert finish(*running)["served_by"] == "worker"
@@ -462,7 +462,7 @@ def test_heartbeat_keeps_a_down_worker_out_until_it_recovers(
         wait_for(lambda: workers(client)["home-pc"]["status"] == "unhealthy")
         assert workers(client)["home-pc"]["health_error"] == "firecrawl API is down"
         # Its only worker is down, so the scrape goes to the pool
-        assert finish(*scrape_async(client))["served_by"] == "firecrawl_api"
+        assert finish(*scrape_async(client))["served_by"] == "cloud_api"
 
         heartbeat(ws)
         worker = workers(client)["home-pc"]
@@ -489,7 +489,7 @@ def test_disabled_worker_gets_no_jobs_until_enabled(client, fake_firecrawl):
         assert client.patch(path, json={"enabled": False}).json()["status"] == (
             "disabled"
         )
-        assert finish(*scrape_async(client))["served_by"] == "firecrawl_api"
+        assert finish(*scrape_async(client))["served_by"] == "cloud_api"
 
     # The setting stays across a reconnect
     with connect(client) as ws:
@@ -602,7 +602,7 @@ def test_crawl4ai_scrape_runs_only_on_a_crawl4ai_worker(client, fake_firecrawl):
     assert "Page.goto: Timeout" in failed["error"]["message"]
     assert (cloud["provider"], cloud["served_by"]) == (
         "firecrawl_cloud",
-        "firecrawl_api",
+        "cloud_api",
     )
     assert len(fake_firecrawl.requests) == 1
     c4_calls = client.get("/admin/calls", params={"provider": "crawl4ai"}).json()
@@ -676,7 +676,7 @@ def test_providers_list_picks_and_fails_over(client, fake_firecrawl, monkeypatch
     assert default["served_by_instance_id"] == "c4-pc"
     assert (cloud_first["provider"], cloud_first["served_by"]) == (
         "firecrawl_cloud",
-        "firecrawl_api",
+        "cloud_api",
     )
     assert cloud_first["served_by_instance_id"] == pool_key_id
     assert headers["provider"] == "firecrawl_cloud"
@@ -687,7 +687,7 @@ def test_providers_list_picks_and_fails_over(client, fake_firecrawl, monkeypatch
     logged = client.get(f"/admin/calls/{failed_over['call_id']}").json()
     assert (logged["provider"], logged["served_by"], logged["retries"]) == (
         "firecrawl_cloud",
-        "firecrawl_api",
+        "cloud_api",
         1,
     )
     assert [a["outcome"] for a in logged["worker_attempts"]] == ["failed"]
@@ -908,9 +908,15 @@ def test_provider_fallback_order(monkeypatch):
         "crawl4ai",
         "firecrawl_cloud",
         "firecrawl",
+        "tavily_cloud",
+        "exa_cloud",
+        "tinyfish_cloud",
     )
     assert routing.candidates(None, True) == (
         "firecrawl_cloud",
         "crawl4ai",
         "firecrawl",
+        "tavily_cloud",
+        "exa_cloud",
+        "tinyfish_cloud",
     )

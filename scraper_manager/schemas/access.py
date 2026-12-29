@@ -1,15 +1,26 @@
 """Dashboard login, access keys, and the provider key pool."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from pydantic import ConfigDict, Field, StringConstraints, field_validator
 
-from core.enums import ApiKeyKind, Operation, PageFormat, Provider
+from core.enums import (
+    ApiKeyKind,
+    CreditUnit,
+    LimitPeriod,
+    Operation,
+    PageFormat,
+    Provider,
+)
 from db import PROVIDER_KEY_MAX_LENGTH
 from providers import key_pools
+from repos import month_start
 from schemas.common import NO_NUL_PATTERN, DocModel, KeyName, NoNulStr
+
+# A key's spending limit; the most a Numeric(16, 6) column holds is below 10 billion
+CreditLimit = Annotated[float, Field(gt=0, lt=1_000_000_000)]
 
 
 class LoginRequest(DocModel):
@@ -107,6 +118,11 @@ class ProviderKeyCreate(DocModel):
         ),
     ] = Field(examples=["fc-..."])
     """The provider's API key."""
+    credit_limit: CreditLimit | None = Field(default=None, examples=[1000])
+    """Most the key may spend per `limit_period`, in its provider's `credit_unit`; the
+    pool skips the key once it is reached. Null: no limit."""
+    limit_period: LimitPeriod = LimitPeriod.MONTHLY
+    """When the spending starts again from 0; every value is in `LimitPeriod`."""
 
     @field_validator("provider")
     @classmethod
@@ -127,6 +143,8 @@ class KeyProviderOut(DocModel):
     """What its keys look like."""
     checks_credits: bool
     """True when the server can read a key's credits."""
+    credit_unit: CreditUnit
+    """What its credits and limits count; every value is in `CreditUnit`."""
 
 
 class ProviderSupportOut(DocModel):
@@ -143,10 +161,14 @@ class ProviderSupportOut(DocModel):
 
 
 class ProviderKeyUpdate(DocModel):
-    """A change to a pool key."""
+    """A change to a pool key; fields left out stay as they are."""
 
-    enabled: bool = Field(examples=[False])
+    enabled: bool = Field(default=True, examples=[False])
     """False takes the key out of the pool."""
+    credit_limit: CreditLimit | None = Field(default=None, examples=[1000])
+    """Most the key may spend per `limit_period`; null removes the limit."""
+    limit_period: LimitPeriod = LimitPeriod.MONTHLY
+    """When the spending starts again from 0; every value is in `LimitPeriod`."""
 
 
 class ProviderKeyOut(DocModel):
@@ -176,10 +198,21 @@ class ProviderKeyOut(DocModel):
     """The latest failure's text."""
     last_used_at: datetime | None
     """When the pool last took the key."""
-    credits_remaining: int | None
-    """Credits left at the last good check; Firecrawl counts them per team, not per key.
+    credit_unit: CreditUnit
+    """What every credit field of the key counts; every value is in `CreditUnit`."""
+    credit_limit: float | None
+    """Most the key may spend per `limit_period`; null without a limit."""
+    limit_period: LimitPeriod
+    """When `credits_used` starts again from 0; every value is in `LimitPeriod`."""
+    credits_used: float
+    """Spent in the current period. From each reply's cost on Tavily and Exa; from the
+    balance drop between credit checks on Firecrawl and TinyFish."""
+    limit_reached: bool
+    """True while the pool skips the key for its limit."""
+    credits_remaining: float | None
+    """Credits left at the last good check, counted per account, not per key.
     Null before the first good check, or when the provider has no check."""
-    plan_credits: int | None
+    plan_credits: float | None
     """Credits of the plan, without coupon or pay-as-you-go credits."""
     billing_period_end: datetime | None
     """When the billing period ends and the plan credits reset."""
@@ -192,9 +225,18 @@ class ProviderKeyOut(DocModel):
 
     @classmethod
     def from_row(cls, row) -> "ProviderKeyOut":
-        return cls.model_validate(
-            {
-                **{f: getattr(row, f) for f in cls.model_fields if f != "key_hint"},
-                "key_hint": row.api_key[-4:],
-            }
-        )
+        used = row.credits_used
+        if (
+            row.limit_period == LimitPeriod.MONTHLY
+            and row.credits_used_since < month_start(datetime.now(UTC))
+        ):
+            used = 0
+        pool = key_pools().get(row.provider)
+        computed = {
+            "key_hint": row.api_key[-4:],
+            "credit_unit": pool.credit_unit if pool else CreditUnit.CREDITS,
+            "credits_used": used,
+            "limit_reached": row.credit_limit is not None and used >= row.credit_limit,
+        }
+        stored = {f: getattr(row, f) for f in cls.model_fields if f not in computed}
+        return cls.model_validate({**stored, **computed})

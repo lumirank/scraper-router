@@ -8,7 +8,7 @@ const NO_COUNTS = { queued: 0, running: 0, completed: 0, failed: 0, total: 0 };
 // Names of the server rows that are not 1 worker
 const SERVER_KIND_NAMES = {
   self_hosted: 'Self-hosted',
-  firecrawl_api: 'Firecrawl API',
+  cloud_api: 'Cloud API',
   cache: 'Cache',
   waiting: 'Waiting for a worker',
   none: 'Unknown (old calls)',

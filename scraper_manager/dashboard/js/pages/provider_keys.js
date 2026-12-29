@@ -16,7 +16,9 @@ export function providerKeysPage() {
     provider: '',
     // Cloud providers that take keys, from the server
     providers: [],
-    newKey: { provider: '', name: '', api_key: '' },
+    newKey: { provider: '', name: '', api_key: '', credit_limit: '', limit_period: 'monthly' },
+    // Limit form of the open key
+    limitForm: { credit_limit: '', limit_period: 'monthly' },
     // The key whose details are open
     rowOpen: null,
     checking: false,
@@ -105,12 +107,40 @@ export function providerKeysPage() {
 
     toggleRow(id) {
       this.rowOpen = this.rowOpen === id ? null : id;
+      const key = this.keys.find((item) => item.id === id);
+      this.limitForm = { credit_limit: key?.credit_limit ?? '', limit_period: key?.limit_period ?? 'monthly' };
+    },
+
+    // A limit form as API fields; an empty limit is null: no limit
+    limitFields(form) {
+      const text = String(form.credit_limit).trim();
+      return { credit_limit: text === '' ? null : Number(text), limit_period: form.limit_period };
+    },
+
+    async saveLimit(key) {
+      try {
+        await api('PATCH', BASE + key.id, this.limitFields(this.limitForm));
+        window.Alpine.store('toasts').show('Limit saved');
+        await this.loadKeys();
+      } catch (error) {
+        window.Alpine.store('app').fail(error);
+      }
+    },
+
+    // "Limit (USD)" or "Limit (credits)" for a provider
+    limitLabel(name) {
+      return this.providerOf(name)?.credit_unit === 'usd' ? 'Limit (USD)' : 'Limit (credits)';
+    },
+
+    // The server cannot read this provider's balance; it counts its own calls only
+    tracksOnlyHere(name) {
+      return this.providerOf(name)?.checks_credits === false;
     },
 
     async create() {
       try {
-        await api('POST', '/admin/provider-keys', this.newKey);
-        this.newKey = { provider: this.newKey.provider, name: '', api_key: '' };
+        await api('POST', '/admin/provider-keys', { ...this.newKey, ...this.limitFields(this.newKey) });
+        this.newKey = { ...this.newKey, name: '', api_key: '', credit_limit: '' };
         window.Alpine.store('toasts').show('Key added');
         await this.refresh();
       } catch (error) {
@@ -144,6 +174,9 @@ export function providerKeysPage() {
       if (!key.enabled) {
         return { tone: 'gray', text: 'disabled' };
       }
+      if (key.limit_reached) {
+        return { tone: 'amber', short: 'limit reached', text: `limit reached: ${this.spentText(key)}` };
+      }
       if (key.spent_until && new Date(key.spent_until) > now) {
         return { tone: 'amber', short: 'out of credits', text: `out of credits until ${when(key.spent_until)}` };
       }
@@ -165,6 +198,24 @@ export function providerKeysPage() {
       return panels[this.state(key).tone];
     },
 
+    // "$12.40" or "1,234"; dollars keep up to 4 decimals for small costs
+    amount(key, value) {
+      if (key.credit_unit !== 'usd') {
+        return value.toLocaleString();
+      }
+      return value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
+    },
+
+    // "$1.20 of $10.00 this month"; "$1.20 this month, no limit"
+    spentText(key) {
+      const used = this.amount(key, key.credits_used);
+      const period = key.limit_period === 'monthly' ? 'this month' : 'in total';
+      if (key.credit_limit === null) {
+        return `${used} ${period}, no limit`;
+      }
+      return `${used} of ${this.amount(key, key.credit_limit)} ${period}`;
+    },
+
     // "1,234 of 3,000"; "1,400 (plan 1,000)" when coupon or extra credits top the plan
     creditsText(key) {
       if (key.credits_remaining === null) {
@@ -173,11 +224,11 @@ export function providerKeysPage() {
         }
         return key.credits_error ? 'check failed' : 'not checked';
       }
-      const left = key.credits_remaining.toLocaleString();
+      const left = this.amount(key, key.credits_remaining);
       if (!key.plan_credits) {
         return left;
       }
-      const plan = key.plan_credits.toLocaleString();
+      const plan = this.amount(key, key.plan_credits);
       return key.credits_remaining <= key.plan_credits ? `${left} of ${plan}` : `${left} (plan ${plan})`;
     },
 

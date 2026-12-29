@@ -15,7 +15,7 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Seconds between credit checks of every pool key; 0 or less turns them off
+# Seconds between credit checks of every cloud provider's keys; 0 or less turns them off
 FIRECRAWL_CREDITS_CHECK_SECONDS = float(
     os.getenv("FIRECRAWL_CREDITS_CHECK_SECONDS", "").strip() or 900
 )
@@ -38,7 +38,13 @@ def check_key_credits(session: Session, keys: list[ProviderKey]):
             record_key_credit_error(session, key.id, str(e), now)
             continue
         record_key_credits(
-            session, key.id, usage.remaining, usage.plan, usage.period_end, now
+            session,
+            key.id,
+            usage.remaining,
+            usage.plan,
+            usage.period_end,
+            now,
+            count_drop=pool.reply_cost is None,
         )
 
 

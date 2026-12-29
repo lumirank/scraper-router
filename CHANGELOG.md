@@ -4,6 +4,18 @@
 
 ## Unreleased
 
+- 3 new cloud providers, each with its own key pool:
+  - `tavily_cloud`: scrape, map, search; spends credits
+  - `exa_cloud`: scrape, search; spends dollars
+  - `tinyfish_cloud`: scrape, search; spends dollars past its free allowance
+  - `DEFAULT_PROVIDERS` leaves them out; `provider_fallback: true` tries them once they have a key.
+- Provider keys take a `credit_limit`, in credits or dollars, per month or in total; the pool skips a key at its limit.
+- The API guide and website docs are rewritten: providers side by side, routing, cache, errors, and timeouts.
+- A cloud provider that gives no reply in time gets `504 provider_timeout`; before, `502 provider_unreachable`.
+- `402 pool_out_of_credits` also answers later requests while every listed provider is out of credits; before, `503`.
+- Breaking: `served_by` `firecrawl_api` is now `cloud_api`, in replies, filters, and stats.
+  - The migration renames it in stored calls.
+- `credits_remaining` and `plan_credits` of a provider key are decimal numbers.
 - Successful scrape, map, and search replies are cached in Postgres for 1 hour by default.
   - `CACHE_TTL_SECONDS` sets the default TTL; the new dashboard Settings page overrides it; 0 turns the cache off.
   - `ignore_cache: true` skips the cache and replaces the cached reply.

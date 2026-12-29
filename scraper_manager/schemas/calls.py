@@ -151,7 +151,7 @@ class ServedByStats(DocModel):
     """A self-hosted worker served it."""
     self_hosted: ServedCounts
     """The self-hosted Firecrawl URL served it."""
-    firecrawl_api: ServedCounts
+    cloud_api: ServedCounts
     """The Firecrawl API key pool served it."""
     cache: ServedCounts
     """The response cache served it."""
@@ -172,7 +172,7 @@ class StatsBucket(DocModel):
     """Calls a worker served."""
     self_hosted: int
     """Calls the self-hosted Firecrawl URL served."""
-    firecrawl_api: int
+    cloud_api: int
     """Calls the key pool served."""
     cache: int
     """Calls the response cache served."""
@@ -228,8 +228,8 @@ class ClientCallCounts(StatusCounts):
 class ServerCallCounts(StatusCounts):
     """Calls by the last server they ran on."""
 
-    kind: Literal["worker", "self_hosted", "firecrawl_api", "cache", "waiting", "none"]
-    """`worker`: 1 worker. `self_hosted`, `firecrawl_api`, `cache`: that server.
+    kind: Literal["worker", "self_hosted", "cloud_api", "cache", "waiting", "none"]
+    """`worker`: 1 worker. `self_hosted`, `cloud_api`, `cache`: that server.
     `waiting`: queued for a worker. `none`: old rows with no stage."""
     id: uuid.UUID | None
     """The worker's id; null outside `worker`."""

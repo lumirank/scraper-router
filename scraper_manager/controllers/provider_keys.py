@@ -14,16 +14,29 @@ from repos import (
     get_provider_key,
     get_provider_key_by_value,
     list_provider_keys,
-    set_provider_key_enabled,
+    update_provider_key,
 )
-from schemas import FullKey, KeyProviderOut, ProviderKeyCreate, ProviderKeyOut
+from schemas import (
+    FullKey,
+    KeyProviderOut,
+    ProviderKeyCreate,
+    ProviderKeyOut,
+    ProviderKeyUpdate,
+)
 from services.credits import check_key_credits
 
 
 def create(db: Session, body: ProviderKeyCreate) -> ProviderKeyOut:
     """Add the key, then check its credits; 409 when the pool holds it."""
     try:
-        provider_key = create_provider_key(db, body.provider, body.name, body.api_key)
+        provider_key = create_provider_key(
+            db,
+            body.provider,
+            body.name,
+            body.api_key,
+            body.credit_limit,
+            body.limit_period,
+        )
     except IntegrityError:
         db.rollback()
         existing = get_provider_key_by_value(db, body.provider, body.api_key)
@@ -41,6 +54,7 @@ def list_providers() -> list[KeyProviderOut]:
             label=pool.label,
             key_example=pool.key_example,
             checks_credits=pool.credit_usage is not None,
+            credit_unit=pool.credit_unit,
         )
         for name, pool in key_pools().items()
     ]
@@ -68,8 +82,10 @@ def show(db: Session, key_id: uuid.UUID, response: Response) -> FullKey:
     return FullKey(key=provider_key.api_key)
 
 
-def set_enabled(db: Session, key_id: uuid.UUID, enabled: bool) -> ProviderKeyOut:
-    provider_key = set_provider_key_enabled(db, key_id, enabled)
+def update(db: Session, key_id: uuid.UUID, body: ProviderKeyUpdate) -> ProviderKeyOut:
+    """Change the fields the body sets; a null credit_limit removes the limit."""
+    changes = body.model_dump(exclude_unset=True)
+    provider_key = update_provider_key(db, key_id, changes)
     if provider_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Provider key not found")
     return ProviderKeyOut.from_row(provider_key)

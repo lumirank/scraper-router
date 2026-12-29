@@ -10,11 +10,17 @@ class Provider(StrEnum):
 
     - `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.
     - `crawl4ai`: Crawl4AI. Runs `scrape` and `map`, on workers that run Crawl4AI.
-    - `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits."""
+    - `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits.
+    - `tavily_cloud`: the Tavily API, with a pool key. Runs `scrape`, `map`, and `search`. Spends Tavily credits.
+    - `exa_cloud`: the Exa API, with a pool key. Runs `scrape` and `search`. Spends US dollars.
+    - `tinyfish_cloud`: the TinyFish API, with a pool key. Runs `scrape` and `search`. Spends US dollars past its free allowance."""
 
     FIRECRAWL = "firecrawl"
     CRAWL4AI = "crawl4ai"
     FIRECRAWL_CLOUD = "firecrawl_cloud"
+    TAVILY_CLOUD = "tavily_cloud"
+    EXA_CLOUD = "exa_cloud"
+    TINYFISH_CLOUD = "tinyfish_cloud"
 
 
 def parse_providers(text: str) -> list[Provider]:
@@ -52,12 +58,12 @@ class ServedBy(StrEnum):
 
     - `worker`: a connected worker, on the provider in `provider`. Scrape and map only.
     - `self_hosted`: the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`.
-    - `firecrawl_api`: the Firecrawl API, with a pool key.
+    - `cloud_api`: the cloud API of the provider in `provider`, with a pool key.
     - `cache`: the response cache; `provider` names the provider that ran it first. Scrape, map, and search only."""
 
     WORKER = "worker"
     SELF_HOSTED = "self_hosted"
-    FIRECRAWL_API = "firecrawl_api"
+    CLOUD_API = "cloud_api"
     CACHE = "cache"
 
 
@@ -76,12 +82,12 @@ class CacheStatus(StrEnum):
 class CallServedBy(StrEnum):
     """A `served_by` filter value.
 
-    - `worker`, `self_hosted`, `firecrawl_api`, `cache`: as in `ServedBy`.
+    - `worker`, `self_hosted`, `cloud_api`, `cache`: as in `ServedBy`.
     - `none`: nobody replied: the call failed before any server answered."""
 
     WORKER = "worker"
     SELF_HOSTED = "self_hosted"
-    FIRECRAWL_API = "firecrawl_api"
+    CLOUD_API = "cloud_api"
     CACHE = "cache"
     NONE = "none"
 
@@ -198,12 +204,32 @@ class ApiKeyKind(StrEnum):
     WORKER = "worker"
 
 
+class CreditUnit(StrEnum):
+    """What a cloud provider counts a key's spending in.
+
+    - `credits`: the provider's own credits.
+    - `usd`: US dollars."""
+
+    CREDITS = "credits"
+    USD = "usd"
+
+
+class LimitPeriod(StrEnum):
+    """When the spending under a key's credit limit starts again from 0.
+
+    - `monthly`: on the first of each month, 00:00 UTC.
+    - `total`: never."""
+
+    MONTHLY = "monthly"
+    TOTAL = "total"
+
+
 class KeyOutcome(StrEnum):
     """How a pool key try ended.
 
-    - `replied`: Firecrawl replied; the reply can still be an error.
-    - `out_of_credits`: Firecrawl answered 402; the key rests and the next key runs.
-    - `rate_limited`: Firecrawl answered 429; the key sleeps and the next key runs.
+    - `replied`: the provider replied; the reply can still be an error.
+    - `out_of_credits`: the provider reports no credits left; the key rests and the next key runs.
+    - `rate_limited`: the provider answered 429; the key sleeps and the next key runs.
     - `error`: no reply: a connect error or timeout."""
 
     REPLIED = "replied"

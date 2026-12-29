@@ -1,15 +1,10 @@
 # scraper_manager API guide
 
-Version 1. 1 HTTP API for 3 scraper providers: scrape, map, search, and crawl, with our own fields and 1 reply shape.
+1 HTTP API to scrape a page, list a site's URLs, search the web, and crawl a site.
 
-| Provider | What it is | Spends Firecrawl credits |
-|---|---|---|
-| `firecrawl` | Self-hosted Firecrawl: your workers, then your self-hosted Firecrawl server | ❌ |
-| `crawl4ai` | Crawl4AI on your workers | ❌ |
-| `firecrawl_cloud` | The Firecrawl API, with a key from the pool | ✅ |
-
-- `providers` in the request lists who may run it, in order.
-- Only listed providers run it; a failure moves it to the next one.
+- You send 1 kind of request, and get 1 kind of reply.
+- Behind it, 1 of 6 [providers](#providers) does the work: your own machines, or a paid API.
+- If a provider fails, the next one in your list takes over.
 
 ## Contents
 
@@ -44,12 +39,12 @@ KEY="<a client key from the dashboard>"
 # Check the key
 curl -s $BASE/client/me -H "Authorization: Bearer $KEY"
 
-# No providers: DEFAULT_PROVIDERS, firecrawl,crawl4ai,firecrawl_cloud by default
+# The server picks the provider
 curl -s -X POST $BASE/scrape \
   -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
   -d '{"url": "https://example.com"}'
 
-# Crawl4AI first, then the Firecrawl API
+# Crawl4AI first; the Firecrawl API if that fails
 curl -s -X POST $BASE/scrape \
   -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
   -d '{"url": "https://example.com", "providers": "crawl4ai,firecrawl_cloud"}'
@@ -67,159 +62,196 @@ curl -s -X POST $BASE/scrape \
 
 | Term | Meaning |
 |---|---|
-| Operation | What a request does: `scrape`, `map`, `search`, or `crawl`; 1 route each. |
-| Provider | Who runs it: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
-| Provider list | The request's `providers` field: the providers that may run it, in order. |
-| Supports | The provider runs the operation and every field of the request. |
-| Available | The provider supports the request and can take it now. |
-| Worker | A machine running `worker_shell`; it runs `firecrawl`, `crawl4ai`, or both, and connects to the server. |
-| Self-hosted Firecrawl | Your own Firecrawl server at `SELF_HOSTED_FIRECRAWL_URL`; part of provider `firecrawl`. |
-| Pool key | A Firecrawl API key the server holds for `firecrawl_cloud`; clients never see it. |
-| Instance | The exact machine or key that ran a request: a worker, the self-hosted server, or a pool key. |
-| Call | 1 logged request: its request, reply, providers, workers, and pool keys tried. |
-| Crawl job | 1 crawl; it runs in the background on the Firecrawl that started it. |
+| Provider | The scraper that runs your request, such as `crawl4ai` or `tavily_cloud`. |
+| Client key | The key your app sends with each request; it starts with `sc_`. |
+| API key | A key of a paid provider. The server holds it; your app never sees it. The code calls it a pool key. |
+| Worker | A machine of yours that runs Firecrawl, Crawl4AI, or both for the server. |
+| Call | 1 request in the log on the dashboard, Calls tab. |
+| Crawl job | 1 crawl. It runs in the background; you ask for its progress. |
 
 ## Providers
 
-### firecrawl
+A provider is the scraper that does the work for your request. You send the same request and get the same reply shape, whichever provider runs it.
 
-- Self-hosted Firecrawl. Upstream: [firecrawl/firecrawl](https://github.com/firecrawl/firecrawl), API v2.
-- Runs on, in order:
-  1. Workers that run Firecrawl, for scrape and map; round robin; a failed worker moves the job to the next one.
-  2. The self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`, when set; it also runs search and crawl.
-- Does not support an operation or format listed in `SELF_HOSTED_UNSUPPORTED`, `json,screenshot,search` by default.
-- Available: a usable Firecrawl worker for scrape and map, or `SELF_HOSTED_FIRECRAWL_URL` set.
-- Never spends Firecrawl credits.
-
-### crawl4ai
-
-- Crawl4AI. Upstream: [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai), its Docker API `POST /crawl` and its `DomainMapper`.
-- Runs on workers that run Crawl4AI; round robin; a failed worker moves the job to the next one.
-- Supports `scrape` and `map`; does not support `headers`, format `json`, or a map URL with a port.
-- Available: a usable Crawl4AI worker.
-- A worker needs `crawl4ai` in `PROVIDERS` and `CRAWL4AI_API_TOKEN` set.
-
-### firecrawl_cloud
-
-- The Firecrawl API at `FIRECRAWL_BASE_URL`, with a pool key.
-- Admins add pool keys on the dashboard, Provider keys tab.
-- The pool picks the key used longest ago.
-  - `402` (out of credits): the key rests 900s; the next key runs.
-  - `429` (rate limited): the key sleeps for `Retry-After`; the next key runs.
-- Supports every operation and field.
-- Available: 1 enabled pool key that is not out of credits.
-- Spends Firecrawl credits.
-
-### Usable worker
-
-- Connected, enabled, healthy, and its last heartbeat found that provider's API up.
-- A busy worker, or one in cooldown, counts: the job waits in the queue for it.
-
-### Capabilities
-
-✅: supported. ❌: not supported.
-
-| Capability | `firecrawl` | `crawl4ai` | `firecrawl_cloud` |
-|---|---|---|---|
-| `POST /scrape` | ✅ | ✅ | ✅ |
-| `POST /map` | ✅ | ✅ | ✅ |
-| `POST /search` | ❌ | ❌ | ✅ |
-| `POST /crawl`, polls, cancel | ✅ self-hosted server only | ❌ | ✅ |
-| Formats `markdown`, `html`, `raw_html`, `links` | ✅ | ✅ | ✅ |
-| Format `screenshot` | ❌ | ✅ | ✅ |
-| `screenshot_options` | ❌ | ✅ | ✅ |
-| Format `json` | ❌ | ❌ | ✅ |
-| `headers` | ✅ | ❌ | ✅ |
-| `include_tags`, `exclude_tags` | ✅ | ✅ | ✅ |
-| `only_main_content` | ✅ | ✅ | ✅ |
-| `wait_for_ms`, `timeout_ms` | ✅ | ✅ | ✅ |
-| `metadata.language` filled | ✅ | ❌ always `null` | ✅ |
-| Runs on workers | ✅ scrape, map | ✅ scrape, map | ❌ |
-| Runs on the self-hosted server | ✅ | ❌ | ❌ |
-| Runs on the Firecrawl API | ❌ | ❌ | ✅ |
-| Spends Firecrawl credits | ❌ | ❌ | ✅ |
-
-- `SELF_HOSTED_UNSUPPORTED` holds what `firecrawl` skips: `json`, `screenshot`, `search`.
-- The self-hosted Firecrawl stack lacks what they need:
-  - `screenshot`: a separate Fire-engine service
-  - `json`: an LLM provider
-  - `search`: a reliable search backend
-- With that part added to your Firecrawl, remove the name from `SELF_HOSTED_UNSUPPORTED`.
-  - `search` then runs on the self-hosted server only.
-
-| Output difference | `firecrawl`, `firecrawl_cloud` | `crawl4ai` |
+| Provider | What it is | Cost |
 |---|---|---|
-| `screenshot` | A URL | A data URL: `data:image/png;base64,`, or `data:image/jpeg;base64,` with `quality` |
-| `html` | Cleaned HTML | Crawl4AI's cleaned HTML |
-| `only_main_content` | Firecrawl's main content | Drops `header`, `nav`, `footer`, `aside` tags |
-| `include_tags`, `exclude_tags` | Tags, classes, or ids | The same, as CSS selectors |
+| `firecrawl` | Firecrawl on your own machines | Free |
+| `crawl4ai` | Crawl4AI on your own machines | Free |
+| `firecrawl_cloud` | The [Firecrawl](https://docs.firecrawl.dev/api-reference/introduction) API | Firecrawl credits |
+| `tavily_cloud` | The [Tavily](https://docs.tavily.com) API | Tavily credits |
+| `exa_cloud` | The [Exa](https://exa.ai/docs) API | US dollars |
+| `tinyfish_cloud` | The [TinyFish](https://docs.tinyfish.ai) API | US dollars, after a free allowance |
+
+The names that end in `_cloud` are paid APIs. The server holds the API keys for them; your app never needs one.
+
+### Choose a provider
+
+List the providers you want in `providers`, best one first:
+
+```json
+{"url": "https://example.com", "providers": "crawl4ai,tavily_cloud"}
+```
+
+- The server tries them in that order. If 1 fails or cannot run the request, it tries the next.
+- Without `providers`, the server tries `firecrawl`, then `crawl4ai`, then `firecrawl_cloud`. An admin can change this list with `DEFAULT_PROVIDERS`.
+- The `provider` field of the reply names the one that ran it.
+
+### What each provider can do
+
+**Operations**
+
+| Provider | Scrape | Map | Search | Crawl |
+|---|---|---|---|---|
+| `firecrawl` | ✅ | ✅ | ❌ | ✅ |
+| `crawl4ai` | ✅ | ✅ | ❌ | ❌ |
+| `firecrawl_cloud` | ✅ | ✅ | ✅ | ✅ |
+| `tavily_cloud` | ✅ | ✅ | ✅ | ❌ |
+| `exa_cloud` | ✅ | ❌ | ✅ | ❌ |
+| `tinyfish_cloud` | ✅ | ❌ | ✅ | ❌ |
+
+**Page formats**, the values of `formats`
+
+| Provider | `markdown` | `html` | `raw_html` | `links` | `screenshot` | `json` |
+|---|---|---|---|---|---|---|
+| `firecrawl` | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `crawl4ai` | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `firecrawl_cloud` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `tavily_cloud` | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| `exa_cloud` | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| `tinyfish_cloud` | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
+
+These tables show a default setup. An admin who adds the missing parts to the self-hosted Firecrawl can turn on search, `screenshot`, and `json` for `firecrawl`; see [For admins](#for-admins-set-up-providers).
+
+### Options that skip a provider
+
+Some options work only on some providers. If your request uses an option below, the server skips the providers next to it and tries the next one in your list. If none is left, you get `400 provider_unsupported` with the reasons.
+
+| Request | Option | Skipped providers |
+|---|---|---|
+| Scrape | `headers` | `crawl4ai`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud` |
+| Scrape | `wait_for_ms` | `tavily_cloud`, `exa_cloud`, `tinyfish_cloud` |
+| Scrape | `include_tags`, `exclude_tags` | `tavily_cloud`, `exa_cloud` |
+| Scrape | `only_main_content: false` | `tavily_cloud`, `tinyfish_cloud` |
+| Scrape | `markdown` and `html` together | `tavily_cloud`, `exa_cloud`, `tinyfish_cloud` |
+| Map | `search` | `tavily_cloud` |
+| Map | `sitemap: only` | `tavily_cloud` |
+| Map | a URL with a port, such as `https://example.com:8443` | `crawl4ai` |
+| Search | `limit` over 10 | `tinyfish_cloud` |
+| Search | `limit` over 20 | `tavily_cloud`, `tinyfish_cloud` |
+| Search | `sources` with `images`, or with 2 sources | `tavily_cloud`, `exa_cloud`, `tinyfish_cloud` |
+| Search | `location` | `tavily_cloud`, `exa_cloud`, `tinyfish_cloud` |
+| Search | `country` | `tavily_cloud` |
+| Search | `time_range: hour` | `tavily_cloud` |
+| Search | any `formats` | `tinyfish_cloud` |
+
+For example, `headers` with `"tavily_cloud,firecrawl_cloud"` runs on `firecrawl_cloud`.
+
+- `tinyfish_cloud` also skips a scrape with more than 20 entries in `include_tags` or `exclude_tags`, and a search with more than 1,000 characters of domains.
+
+### Differences in the reply
+
+The reply has the same fields on every provider, but some values differ:
+
+| Field | What differs |
+|---|---|
+| `screenshot` | A link to the image on `firecrawl_cloud`; the image itself, as a `data:image/` URL, on `crawl4ai`. |
+| `metadata.description` | Always null on `tavily_cloud` and `exa_cloud`. |
+| `metadata.language` | Always null on `crawl4ai`, `tavily_cloud`, and `exa_cloud`. |
+| `metadata.status_code`, `metadata.content_type` | Always null on `tavily_cloud`, `exa_cloud`, and `tinyfish_cloud`. |
+
+### For admins: set up providers
+
+| Provider | What it needs |
+|---|---|
+| `firecrawl` | A worker that runs Firecrawl, or your Firecrawl server at `SELF_HOSTED_FIRECRAWL_URL`. Crawl needs the server; workers only scrape and map. |
+| `crawl4ai` | A worker with `crawl4ai` in `PROVIDERS` and `CRAWL4AI_API_TOKEN` set. |
+| every `_cloud` provider | 1 or more API keys, added on the dashboard, Provider keys tab. |
+
+- `firecrawl` uses its workers first, then your Firecrawl server.
+- A busy worker still takes requests; they wait in its queue.
+- `SELF_HOSTED_UNSUPPORTED` lists what `firecrawl` leaves to other providers: `json,screenshot,search` by default. Remove a name once your Firecrawl has the part it needs:
+  - `json`: an LLM provider
+  - `screenshot`: the Fire-engine service
+  - `search`: a search backend; search then runs on your Firecrawl server
+- `provider_fallback: true` in a request can use any `_cloud` provider that has a key, which costs money.
+
+**Several keys for 1 provider.** Each request uses the key that was idle the longest. When a provider refuses a key, the server pauses that key and tries the next one:
+
+| Reason | Pause |
+|---|---|
+| Too many requests | As long as the provider asks; 60 seconds if it does not say |
+| Out of credits | 15 minutes |
+| TinyFish daily free allowance used up | Until 00:00 UTC |
+
+### For admins: credit limits
+
+You can give each key a credit limit on the Provider keys tab, per month or in total. The server stops using a key that reached its limit. Monthly limits start again on the first of the month, 00:00 UTC.
+
+How the server knows what a key has spent. "Outside use" is what the key spends without this server; "Balance" is what the dashboard shows.
+
+| Provider | Limit in | How spending is counted | Counts outside use | Balance |
+|---|---|---|---|---|
+| `firecrawl_cloud` | credits | The account balance goes down | Yes | Shown |
+| `tavily_cloud` | credits | The cost in each reply | No | Shown |
+| `exa_cloud` | US dollars | The cost in each reply | No | Not available |
+| `tinyfish_cloud` | US dollars | The account balance goes down | Yes | Shown |
+
+- The server reads the balance when it starts, every 15 minutes, when you add a key, and when you click Check credits. `FIRECRAWL_CREDITS_CHECK_SECONDS` changes the 15 minutes for all providers.
+- A key can go slightly over its limit: requests already running still finish, and spending counted from the balance shows only at the next check.
+- 2 `firecrawl_cloud` or `tinyfish_cloud` keys of the same account share 1 balance, so each key counts the spending of both.
+- Exa does not show a balance to a normal API key. The cost in its replies is an estimate, so the bill can differ slightly.
 
 ## Routing
 
-### The provider list
+2 fields decide who runs a request. Scrape, map, search, and crawl all take them:
 
-`providers` in the body of `/scrape`, `/map`, `/search`, and `/crawl`:
+| Field | Default | What it does |
+|---|---|---|
+| `providers` | the server's default list | The providers that may run the request, in the order to try them. |
+| `provider_fallback` | `false` | `true`: when your list is used up, try every other provider too, paid ones included. |
 
-| `providers` | Providers tried, in order |
+### Write the list
+
+| `providers` | Tried in this order |
 |---|---|
-| omitted or `null` | `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default |
+| left out, or `null` | `firecrawl`, `crawl4ai`, `firecrawl_cloud`, unless an admin changed `DEFAULT_PROVIDERS` |
 | `"crawl4ai"` | `crawl4ai` only |
 | `"crawl4ai,firecrawl_cloud"` | `crawl4ai`, then `firecrawl_cloud` |
-| `"firecrawl_cloud,firecrawl"` | `firecrawl_cloud`, then `firecrawl` |
 
-- A string of provider names, separated by commas; spaces around a name are ignored.
-- Each name at most once; at least 1 name; an unknown name gets `422`.
-- Only listed providers run the request, unless `provider_fallback` is `true`.
+Use each name once. An unknown name gets `422`.
 
-### Provider fallback
+### What happens to a request
 
-`provider_fallback` in the same bodies; `false` by default.
+1. The server leaves out the providers that cannot do the request; see [Options that skip a provider](#options-that-skip-a-provider). None left: `400 provider_unsupported`.
+2. It looks for a saved reply to the same request; see [Cache](#cache). Found: you get it at once.
+3. It picks the first provider in your list that is ready. None is ready: `503 no_provider_available`, or `402 pool_out_of_credits` when all of them are out of credits.
+4. That provider runs the request. It works: you get the reply.
+5. It fails: the next ready provider runs it. Nobody left: you get the last provider's error.
 
-- `true`: the listed providers run first, in order; then every other provider.
-  - The others follow in the order of `DEFAULT_PROVIDERS`, then any provider it leaves out.
-- It covers a listed provider that fails, is not available, or does not support the request.
-- `400 provider_rejected` and `503 job_cancelled` still end the request.
-- It can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it.
-- Each provider gets its own timeout, so a failing request can take longer.
-- The reply's `provider` names who ran it.
+A provider is **ready** when it can start now: a self-hosted one has a healthy worker connected, or its Firecrawl server is set up; a `_cloud` one has an API key with credits.
+
+2 errors stop the request without trying the next provider: `provider_rejected`, because the request itself is wrong, and `job_cancelled`, because an admin stopped it.
+
+### Use every provider as a backup
 
 ```json
 {"url": "https://example.com", "providers": "crawl4ai", "provider_fallback": true}
 ```
 
-### Steps
-
-1. The server drops each provider in the list that does not support the request; with `provider_fallback`, the list holds every provider.
-   - None left: `400 provider_unsupported`; no call is logged.
-   - A fresh cached reply from a remaining provider ends the request here; see [Cache](#cache).
-2. The first remaining provider that is available runs it.
-   - None available: `503 no_provider_available`; no call is logged.
-3. The provider runs the request, as described in [Providers](#providers).
-4. Success: the reply goes out.
-5. Failure: the next remaining provider that is available runs it, from step 3.
-   - Except `400 provider_rejected` and `503 job_cancelled`: these end the request.
-   - No provider left: the reply is the last provider's error.
-6. The call log stores the request, the reply, the provider that served it, every worker try, and every pool key try.
-
-- The `message` of `400 provider_unsupported` and `503 no_provider_available` gives the reason per provider.
-- A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.
+The server tries `crawl4ai` first, then every other provider that can do the request. This can cost money, because it includes every `_cloud` provider with an API key.
 
 ### Examples
 
-State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL` empty; 1 pool key with credits.
+In these examples, `crawl4ai` and `firecrawl_cloud` are ready, and `firecrawl` is not.
 
-| Request | Runs on | Reply |
+| You send | What happens | You get |
 |---|---|---|
-| scrape, no `providers` | `firecrawl` is not available; `crawl4ai` runs it | `200`, `provider: crawl4ai`, `served_by: worker` |
-| scrape, `"firecrawl_cloud,crawl4ai"` | `firecrawl_cloud` | `200`, `provider: firecrawl_cloud`, `served_by: firecrawl_api` |
-| scrape with `headers`, `"crawl4ai,firecrawl_cloud"` | `crawl4ai` does not support `headers`; `firecrawl_cloud` | `200`, `provider: firecrawl_cloud` |
-| map, `"crawl4ai,firecrawl_cloud"` | `crawl4ai` | `200`, `provider: crawl4ai` |
-| scrape, `"crawl4ai,firecrawl_cloud"`, the worker fails | `crawl4ai`, then `firecrawl_cloud` | `200`, `provider: firecrawl_cloud` |
-| scrape, `"crawl4ai"`, the worker fails | `crawl4ai` | `502 provider_failed` |
-| the same, with `provider_fallback: true` | `crawl4ai`, then `firecrawl_cloud`; `firecrawl` is not available | `200`, `provider: firecrawl_cloud` |
-| search, `"crawl4ai"` | none | `400 provider_unsupported` |
-| scrape, `"firecrawl"` | none | `503 no_provider_available` |
-| scrape with a bad field, `"firecrawl_cloud,crawl4ai"` | `firecrawl_cloud` answers 400 | `400 provider_rejected`; `crawl4ai` does not run it |
+| a scrape without `providers` | `firecrawl` is not ready, so `crawl4ai` runs it | a reply from `crawl4ai` |
+| a scrape with `headers`, `"crawl4ai,firecrawl_cloud"` | `crawl4ai` cannot send headers, so `firecrawl_cloud` runs it | a reply from `firecrawl_cloud` |
+| a scrape, `"crawl4ai,firecrawl_cloud"` | `crawl4ai` fails, so `firecrawl_cloud` runs it | a reply from `firecrawl_cloud` |
+| a scrape, `"crawl4ai"` | `crawl4ai` fails, and the list has no other provider | `502 provider_failed` |
+| a search, `"crawl4ai"` | `crawl4ai` cannot search | `400 provider_unsupported` |
+| a scrape, `"firecrawl"` | `firecrawl` is not ready | `503 no_provider_available` |
 
 ## Authentication
 
@@ -241,11 +273,11 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 
 - **JSON**: send `Content-Type: application/json`; every reply is JSON.
 - **snake_case**: every request and reply field.
-- **Strict bodies**: an unknown field gets `422`.
+- **Strict bodies**: scrape, map, search, and crawl answer an unknown field with `422`; most admin routes ignore it.
 - **Enums**: a value outside its enum gets `422`; values are case sensitive.
 - **Timestamps**: ISO 8601 in UTC with an offset, such as `2026-12-03T09:30:00.123456+00:00`.
 - **IDs**: keys, workers, and crawl jobs have UUIDs; calls have integer ids.
-- **Partial updates**: `PATCH` takes only `enabled`; `PATCH /admin/cache` takes `ttl_seconds`.
+- **Partial updates**: `PATCH` changes only the fields you send. Every key and worker takes `enabled`; provider keys also take `credit_limit` and `limit_period`; `/admin/cache` takes `ttl_seconds`.
 - **No key deletes**: disable a key instead.
 - **Versioning**: new routes, reply fields, and enum values can appear within version 1; ignore what you do not know.
 
@@ -253,9 +285,9 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 
 | Route | Operation | Providers that support it |
 |---|---|---|
-| `POST /scrape` | Scrape 1 page. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /map` | List a site's URLs. | `firecrawl`, `crawl4ai`, `firecrawl_cloud` |
-| `POST /search` | Search the web; scrape the results with `formats`. | `firecrawl_cloud`; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED` |
+| `POST /scrape` | Scrape 1 page. | every provider |
+| `POST /map` | List a site's URLs. | `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud` |
+| `POST /search` | Search the web; scrape the results with `formats`. | every `_cloud` provider; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED` |
 | `POST /crawl` | Start a crawl; returns a `job_id` at once. | `firecrawl` (self-hosted server), `firecrawl_cloud` |
 | `GET /crawl/{job_id}` | Crawl progress and pages. | The provider that started it |
 | `DELETE /crawl/{job_id}` | Cancel a crawl. | The provider that started it |
@@ -266,7 +298,7 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 
 ## Reply shape
 
-- Success:
+Every successful reply looks like this; only `data` differs per request:
 
 ```json
 {
@@ -283,45 +315,40 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | Field | Type | Meaning |
 |---|---|---|
 | `success` | bool | Always `true`. |
-| `call_id` | int or null | The call log id; null when the log write failed. Crawl polls and cancels have none. |
+| `call_id` | int or null | The number of the call on the dashboard, Calls tab; null when it was not logged. |
 | `provider` | [Provider](#provider) | The provider that ran it. |
-| `served_by` | [ServedBy](#servedby) | Where it ran: `worker`, `self_hosted`, or `firecrawl_api`; `cache` for a cached reply. |
-| `served_by_instance_id` | string or null | The exact instance; see the table below. |
-| `cached_at` | string or null | When a provider gave a cached reply; null for a fresh one. Crawl replies have none. |
-| `data` | object | The operation's data; the same shape whichever provider ran it. |
+| `served_by` | [ServedBy](#servedby) | Where it ran; see the table below. |
+| `served_by_instance_id` | string or null | The exact machine or API key; see the table below. |
+| `cached_at` | string or null | When a saved reply was made; null for a fresh one. |
+| `data` | object | The result. |
 
-| `provider` | `served_by` | `served_by_instance_id` |
+`provider` says which provider ran the request. `served_by` says where:
+
+| `served_by` | Where it ran | `served_by_instance_id` |
 |---|---|---|
-| `firecrawl` | `worker` | The worker's name, its `WORKER_ID` |
-| `firecrawl` | `self_hosted` | The host name of `SELF_HOSTED_FIRECRAWL_URL` |
-| `crawl4ai` | `worker` | The worker's name, its `WORKER_ID` |
-| `firecrawl_cloud` | `firecrawl_api` | The pool key's id, as on the Provider keys tab; null once that key is deleted |
-| the one that ran it first | `cache` | `null` |
+| `worker` | A worker machine, for `firecrawl` and `crawl4ai` | The worker's name |
+| `self_hosted` | Your own Firecrawl server, for `firecrawl` | The server's host name |
+| `cloud_api` | The provider's paid API, for every `_cloud` provider | The id of the API key |
+| `cache` | Nowhere: it is a saved reply; `provider` ran it the first time | null |
 
-- No other pair occurs.
-- Failure: see [Errors](#errors).
+Crawl polls and cancels have no `call_id` and no `cached_at`. They repeat the other values of the crawl start.
+
+A failed request has an `error` instead of `data`; see [Errors](#errors).
 
 ## Cache
 
-- The server keeps successful `/scrape`, `/map`, and `/search` replies in Postgres and reuses them until the TTL.
-- Not cached: crawls, failed requests, and pages whose own `status_code` is 400 or above.
-- A cached reply has `served_by` `cache`, the `provider` that ran it first, and `cached_at`.
-- Same request: the same operation and the same fields that change the result, `headers` included.
-  - `providers`, `provider_fallback`, `timeout_ms`, and `ignore_cache` do not count.
-  - The order of `formats` and `sources` does not count.
-- A cached reply counts only when one of the request's providers ran it.
-- Every client key shares the cache.
-- A cached reply spends no credits, and needs no provider available.
-- `ignore_cache: true`: the request runs now, and its reply replaces the cached one.
-  - Firecrawl and Crawl4AI caches stay off for every request, so a fresh reply reads the live page.
-- TTL: `CACHE_TTL_SECONDS`, 3600 by default, until an admin sets one on the Settings page.
-  - `0` turns the cache off; `ignore_cache` stays a valid field and has no effect.
-  - A new TTL applies to stored replies at once.
-- See and invalidate entries: the Cache page, or the `/admin/cache` routes.
+The server saves successful scrape, map, and search replies, for 1 hour by default. The same request then gets the saved reply at once, at no cost.
 
-```json
-{"url": "https://example.com", "ignore_cache": true}
-```
+- A saved reply has `"served_by": "cache"`, and `cached_at` says when it was made.
+- To get a fresh result, send `"ignore_cache": true`. The new reply replaces the saved one.
+- 2 requests are the same when every field that changes the result is the same. `providers`, `provider_fallback`, and `timeout_ms` do not count.
+- You get a saved reply only from a provider your request allows.
+- All client keys share the saved replies.
+- Crawls and failed requests are not saved. Error pages of a site, such as a 404, are not saved either when the provider reports the page's status; `tavily_cloud` and `exa_cloud` do not.
+
+A fresh result reads the live page, with 2 exceptions: `tavily_cloud` can return Tavily's own copy, and `exa_cloud` returns its last copy when the live page does not load.
+
+**For admins.** The Settings page sets how long replies stay, and `0` turns the cache off. Until you set it there, `CACHE_TTL_SECONDS` applies. The Cache page lists and deletes saved replies.
 
 ## Scrape
 
@@ -330,9 +357,9 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `url` | string, http or https, up to 2000 | required | The page. |
-| `providers` | string or null | `null` | Providers that may run it, comma separated, in order. See [Routing](#routing). |
-| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
-| `ignore_cache` | bool | `false` | `true`: skip the cache and run now; the reply replaces the cached one. See [Cache](#cache). |
+| `providers` | string or null | `null` | The providers that may run it, best first, separated by commas. See [Routing](#routing). |
+| `provider_fallback` | bool | `false` | `true`: when your list is used up, try every other provider too, paid ones included. |
+| `ignore_cache` | bool | `false` | `true`: get a fresh result, not a saved one. See [Cache](#cache). |
 | `formats` | list of [PageFormat](#pageformat), 1 or more | `["markdown"]` | What to return. |
 | `json_schema` | object | none | JSON Schema the `json` result follows. |
 | `json_prompt` | string, up to 10000 | none | What to extract into the `json` result. |
@@ -347,8 +374,8 @@ State: a Crawl4AI worker is up; no Firecrawl worker; `SELF_HOSTED_FIRECRAWL_URL`
 - Format `json` needs `json_schema` or `json_prompt`; either one without `json` gets `422`.
 - `screenshot_options` needs format `screenshot`; without it the request gets `422`.
 - A full-page screenshot on `crawl4ai` scrolls the whole page first; long pages take longer.
-- A `crawl4ai` result over `WORKER_MAX_MESSAGE_MB` fails; the next listed provider runs the request.
-- Which providers support which field: [Capabilities](#capabilities).
+- `crawl4ai` cannot return a very large result, over 64 MB by default; the next provider in your list then runs the request.
+- Some fields work only on some providers; see [Options that skip a provider](#options-that-skip-a-provider).
 
 ```json
 {
@@ -367,7 +394,7 @@ Reply:
   "success": true,
   "call_id": 4182,
   "provider": "firecrawl_cloud",
-  "served_by": "firecrawl_api",
+  "served_by": "cloud_api",
   "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "data": {
     "markdown": "# Product 1\n\nPrice: $19.00 ...",
@@ -390,11 +417,10 @@ Reply:
 }
 ```
 
+The outer fields are the same for every request; see [Reply shape](#reply-shape). This request returns:
+
 | Field | Values and meaning |
 |---|---|
-| `provider` | `firecrawl`, `crawl4ai`, or `firecrawl_cloud`: the provider that ran it. |
-| `served_by` | `worker` with `firecrawl` or `crawl4ai`; `self_hosted` with `firecrawl`; `firecrawl_api` with `firecrawl_cloud`; `cache` for a cached reply. |
-| `served_by_instance_id` | As in [Reply shape](#reply-shape). |
 | `data` | A [Page](#page); a format not in `formats` is `null`. |
 
 ## Map
@@ -404,9 +430,9 @@ Reply:
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `url` | string | required | The site. |
-| `providers` | string or null | `null` | As in [Routing](#routing). |
-| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
-| `ignore_cache` | bool | `false` | `true`: skip the cache and run now; the reply replaces the cached one. See [Cache](#cache). |
+| `providers` | string or null | `null` | The providers that may run it, best first, separated by commas. See [Routing](#routing). |
+| `provider_fallback` | bool | `false` | `true`: when your list is used up, try every other provider too, paid ones included. |
+| `ignore_cache` | bool | `false` | `true`: get a fresh result, not a saved one. See [Cache](#cache). |
 | `search` | string | none | Order the URLs by relevance to this text. |
 | `limit` | int, 1 to 100000 | `10` | Most URLs to return. |
 | `include_subdomains` | bool | `true` | Include URLs on subdomains. |
@@ -439,10 +465,10 @@ Reply:
 }
 ```
 
+The outer fields are the same for every request; see [Reply shape](#reply-shape). This request returns:
+
 | Field | Values and meaning |
 |---|---|
-| `provider` | `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
-| `served_by` | `worker` or `self_hosted` with `firecrawl`; `worker` with `crawl4ai`; `firecrawl_api` with `firecrawl_cloud`; `cache` for a cached reply. |
 | `data.links` | List of [MapLink](#maplink); most relevant first with `search`. |
 
 ## Search
@@ -452,9 +478,9 @@ Reply:
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `query` | string, 1 to 500 | required | What to search for. |
-| `providers` | string or null | `null` | As in [Routing](#routing); `crawl4ai` does not support search. |
-| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
-| `ignore_cache` | bool | `false` | `true`: skip the cache and run now; the reply replaces the cached one. See [Cache](#cache). |
+| `providers` | string or null | `null` | The providers that may run it, best first, separated by commas. See [Routing](#routing). |
+| `provider_fallback` | bool | `false` | `true`: when your list is used up, try every other provider too, paid ones included. |
+| `ignore_cache` | bool | `false` | `true`: get a fresh result, not a saved one. See [Cache](#cache). |
 | `limit` | int, 1 to 100 | `10` | Most results per source. |
 | `sources` | list of [SearchSource](#searchsource), 1 or more | `["web"]` | Which results. |
 | `time_range` | [TimeRange](#timerange) | none | Only results from this past period. |
@@ -467,16 +493,17 @@ Reply:
 | `screenshot_options` | [ScreenshotOptions](#screenshotoptions) | none | How to capture each result's screenshot; needs format `screenshot`. |
 | `timeout_ms` | int, 1000 to 300000 | none | Give up after this long. |
 
+The outer fields are the same for every request; see [Reply shape](#reply-shape). This request returns:
+
 | Field | Values and meaning |
 |---|---|
-| `provider` | `firecrawl_cloud`; `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`. |
-| `served_by` | `firecrawl_api` with `firecrawl_cloud`; `self_hosted` with `firecrawl`; `cache` for a cached reply. Never `worker`. |
 | `data.web` | List of [WebResult](#webresult); null unless `sources` has `web`. |
 | `data.news` | List of [NewsResult](#newsresult); null unless `sources` has `news`. |
 | `data.images` | List of [ImageResult](#imageresult); null unless `sources` has `images`. |
 | `data.warning` | A note from the search, such as fewer results than asked; else null. |
 
-- Without `formats`, a search costs fewer Firecrawl credits on `firecrawl_cloud`.
+- A search without `formats` costs fewer credits on `firecrawl_cloud`.
+- News results from `tavily_cloud` and `tinyfish_cloud` have no `image_url`.
 
 ## Crawl
 
@@ -485,8 +512,8 @@ Reply:
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `url` | string | required | Where the crawl starts. |
-| `providers` | string or null | `null` | As in [Routing](#routing); `crawl4ai` does not support crawl. |
-| `provider_fallback` | bool | `false` | `true`: after the listed providers, try every other one. See [Provider fallback](#provider-fallback). |
+| `providers` | string or null | `null` | The providers that may run it, best first, separated by commas. See [Routing](#routing). |
+| `provider_fallback` | bool | `false` | `true`: when your list is used up, try every other provider too, paid ones included. |
 | `limit` | int, 1 to 10000 | `100` | Most pages to crawl. |
 | `include_paths` | list of regex strings | none | Only URL paths matching these. |
 | `exclude_paths` | list of regex strings | none | Skip URL paths matching these. |
@@ -498,12 +525,10 @@ Reply:
 | `ignore_query_parameters` | bool | `false` | Treat URLs that differ only by query string as 1. |
 | page fields | | | Every [Scrape](#scrape) field from `formats` to `headers`, for each page. |
 
-Start reply:
+The outer fields are the same for every request; see [Reply shape](#reply-shape). This request returns:
 
 | Field | Values and meaning |
 |---|---|
-| `provider` | `firecrawl` (self-hosted server; workers do not crawl) or `firecrawl_cloud`. |
-| `served_by` | `self_hosted` with `firecrawl`; `firecrawl_api` with `firecrawl_cloud`. |
 | `data.job_id` | string (uuid): poll `GET /crawl/{job_id}` with it. |
 | `data.status` | Always `scraping`. |
 
@@ -513,7 +538,7 @@ Start reply:
 {
   "success": true,
   "provider": "firecrawl_cloud",
-  "served_by": "firecrawl_api",
+  "served_by": "cloud_api",
   "served_by_instance_id": "0b6e5a52-6b3e-4f3a-9d0c-2f1e8c7a9b10",
   "data": {
     "job_id": "8f6d2c1e-4b7a-4e0f-9a51-3d2c7b1e6f90",
@@ -528,12 +553,10 @@ Start reply:
 }
 ```
 
-Poll reply:
+The outer fields are the same for every request; see [Reply shape](#reply-shape). This request returns:
 
 | Field | Values and meaning |
 |---|---|
-| `success` | Always `true`; a poll has no `call_id`. |
-| `provider`, `served_by`, `served_by_instance_id` | The same as the crawl start. |
 | `data.status` | [CrawlState](#crawlstate): `scraping`, `completed`, `failed`, or `cancelled`. |
 | `data.total` | Pages found so far; null when unknown. |
 | `data.completed` | Pages read so far; null when unknown. |
@@ -544,7 +567,7 @@ Poll reply:
 
 - Each reply holds up to about 10 MB of pages.
 - `DELETE /crawl/{job_id}` cancels it; pages read before stay readable.
-  - Reply: `success` `true`, the start's `provider`, `served_by`, and `served_by_instance_id`, `data.job_id`, and `data.status` `cancelled`.
+  - The reply has `data.job_id`, and `data.status` is `cancelled`.
 - Only the client key that started a crawl can poll or cancel it; any other gets `404 job_not_found`.
 
 ## Objects
@@ -564,7 +587,8 @@ Poll reply:
 | `warning` | string or null | A note from the scraper, such as a partial result; null when all went well. |
 | `metadata` | [PageMetadata](#pagemetadata) | Facts about the page; always present. |
 
-- A requested format the provider did not return fails that try; the request moves on as in [Routing](#routing).
+- Some `metadata` fields are always null on some providers; see [Differences in the reply](#differences-in-the-reply).
+- When a provider leaves out a format you asked for, that counts as a failure and the next provider runs the request.
 
 ### PageMetadata
 
@@ -572,10 +596,10 @@ Poll reply:
 |---|---|---|
 | `title` | string or null | The page title. |
 | `description` | string or null | The meta description. |
-| `language` | string or null | Such as `en`; always null on `crawl4ai`. |
+| `language` | string or null | Such as `en`. |
 | `source_url` | string or null | The URL requested. |
 | `url` | string or null | The URL after redirects. |
-| `status_code` | int or null | The page's own status; a 404 page is still a successful scrape. |
+| `status_code` | int or null | The page's own status. On `firecrawl`, `crawl4ai`, and `firecrawl_cloud`, a 404 page is still a successful scrape. |
 | `content_type` | string or null | The page's content type. |
 
 ### MapLink
@@ -611,6 +635,9 @@ The names in `providers`, and the reply's `provider`.
 | `firecrawl` | Self-hosted Firecrawl: its workers, then `SELF_HOSTED_FIRECRAWL_URL`. |
 | `crawl4ai` | Crawl4AI on its workers; scrape and map. |
 | `firecrawl_cloud` | The Firecrawl API with a pool key; spends credits. |
+| `tavily_cloud` | The Tavily API with a pool key; scrape, map, and search; spends credits. |
+| `exa_cloud` | The Exa API with a pool key; scrape and search; spends dollars. |
+| `tinyfish_cloud` | The TinyFish API with a pool key; scrape and search; spends dollars past its free allowance. |
 
 ### ServedBy
 
@@ -618,7 +645,7 @@ The names in `providers`, and the reply's `provider`.
 |---|---|---|
 | `worker` | A connected worker ran it. | `firecrawl`, `crawl4ai` |
 | `self_hosted` | The self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL` ran it. | `firecrawl` |
-| `firecrawl_api` | The Firecrawl API ran it, with a pool key. | `firecrawl_cloud` |
+| `cloud_api` | The provider's cloud API ran it, with a pool key. | the `_cloud` providers |
 | `cache` | The response cache had it. | The provider that ran it first |
 
 - The `served_by` filter of `GET /admin/calls` also takes `none`: nobody replied.
@@ -650,9 +677,9 @@ The names in `providers`, and the reply's `provider`.
 | `full_page` | bool | `false` | Capture the full page height, not only the visible part. |
 | `quality` | int, 1 to 100 | none | JPEG quality; a lower value gives a smaller image. |
 
-- With `quality`, both providers give a JPEG; without it `crawl4ai` gives a PNG.
+- `quality` gives a JPEG. Without it, `crawl4ai` gives a PNG.
 - `crawl4ai` keeps a PNG for a page over 65535 pixels tall, the most a JPEG holds.
-- Both providers render the page in a 1920x1080 window; without `full_page` the screenshot is that window.
+- The browser window is 1920x1080; without `full_page` the screenshot shows that window.
 - `crawl4ai` waits 1500 ms after the page loads before the screenshot, so animations finish; `wait_for_ms` sets another wait.
 
 ```json
@@ -708,7 +735,7 @@ The names in `providers`, and the reply's `provider`.
 | Value | Meaning |
 |---|---|
 | `queued` | Waits for a free worker. |
-| `running` | Runs on a worker, the self-hosted Firecrawl, or the Firecrawl API. |
+| `running` | A provider runs it now. |
 | `completed` | Ended with a status below 400. |
 | `failed` | Ended with a status of 400 or above, or the server stopped first. |
 
@@ -725,9 +752,9 @@ How 1 pool key try ended, in a call's `provider_keys`.
 
 | Value | Meaning |
 |---|---|
-| `replied` | Firecrawl replied; the reply can still be an error. |
-| `out_of_credits` | `402`: the key rests and the next key runs. |
-| `rate_limited` | `429`: the key sleeps and the next key runs. |
+| `replied` | The provider replied; the reply can still be an error. |
+| `out_of_credits` | No credits left: the key rests and the next key runs. |
+| `rate_limited` | Too many requests: the key sleeps and the next key runs. |
 | `error` | No reply: connect error or timeout. |
 
 ### WorkerOutcome
@@ -755,62 +782,71 @@ How 1 worker try ended, in a call's `worker_attempts`.
 
 ## Errors
 
-- A failed scraper request:
+A failed request looks like this:
 
 ```json
 {
   "success": false,
   "call_id": 42,
-  "error": {"code": "pool_out_of_credits", "message": "All 2 firecrawl_cloud keys are out of credits"}
+  "error": {"code": "pool_out_of_credits", "message": "All 2 firecrawl_cloud keys are out of credits or at their limit"}
 }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
 | `success` | bool | Always `false`. |
-| `call_id` | int or null | The call log id; null in the cases below. |
-| `error.code` | [ErrorCode](#errorcode) | A stable code; branch on it. |
-| `error.message` | string | Readable detail for people; it can change. |
-
-- `call_id` is null for:
-  - a bad client key;
-  - `400 provider_unsupported` and `503 no_provider_available` from routing, before any provider ran;
-  - a crawl poll or cancel;
-  - a failed log write.
-- After a failover, the error is the last provider's.
+| `call_id` | int or null | The number of the call on the dashboard; null when it was not logged, such as with a bad client key or when no provider could start. |
+| `error.code` | [ErrorCode](#errorcode) | 1 of the codes below; use it in your code. |
+| `error.message` | string | An explanation for people; the text can change. |
 
 ### ErrorCode
 
-| Status | `error.code` | Meaning | Moves to the next provider | Retry? |
-|---|---|---|---|---|
-| `400` | `provider_rejected` | The provider refused a value in the request. | ❌ | No; fix the request. |
-| `400` | `provider_unsupported` | No listed provider supports this operation or these fields. | | No; change `providers`, set `provider_fallback`, or change the request. |
-| `401` | `invalid_key` | Missing, wrong, or disabled client key. | | No. |
-| `402` | `pool_out_of_credits` | Every pool key is out of credits. | ✅ | Later. |
-| `404` | `job_not_found` | No crawl with this id for this client key. | | No. |
-| `429` | `pool_rate_limited` | Every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`. | ✅ | After `Retry-After`. |
-| `502` | `provider_unreachable` | The provider did not answer: connect error or timeout. | ✅ | Yes. |
-| `502` | `provider_failed` | The provider replied with an error, or every worker failed the job. | ✅ | Yes. |
-| `502` | `job_key_gone` | The pool key that started the crawl is gone. | | No. |
-| `503` | `no_provider_available` | A listed provider supports the request, but none can take it now; `message` says why per provider. | | Later. |
-| `503` | `no_pool_key` | No enabled pool key. | ✅ | Later. |
-| `503` | `job_cancelled` | An admin cancelled the request while it waited for a worker. | ❌ | Resend it. |
-| `504` | `provider_timeout` | The provider took longer than `timeout_ms`. | ✅ | Yes, with a longer `timeout_ms`. |
+| Status | `error.code` | What it means | What to do |
+|---|---|---|---|
+| 400 | `provider_rejected` | The provider says the request is wrong, such as a bad value. | Fix the request. |
+| 400 | `provider_unsupported` | No provider in your list can do this request. | List another provider, or leave out the option. |
+| 401 | `invalid_key` | The client key is missing, wrong, or disabled. | Check the key. |
+| 402 | `pool_out_of_credits` | No API key has credits left under its limit: at the last provider tried, or at every provider in your list. | List another provider, or ask an admin to add credits. |
+| 404 | `job_not_found` | Your client key has no crawl with this id. | Check the id and the key. |
+| 429 | `pool_rate_limited` | Every API key of the provider is over its rate limit. | Retry after the seconds in `Retry-After`. |
+| 502 | `provider_unreachable` | The server could not connect to the provider. | Retry later. |
+| 502 | `provider_failed` | The provider tried and failed, such as on a page it cannot read. | Retry, or list another provider. |
+| 502 | `job_key_gone` | The API key that started the crawl no longer exists. | Start the crawl again. |
+| 503 | `no_provider_available` | Your providers can do this request, but none is ready now. | Retry later, or list another provider. |
+| 503 | `no_pool_key` | An admin disabled the provider's last API key while your request ran. | List another provider, or ask an admin to add a key. |
+| 503 | `job_cancelled` | An admin cancelled the request while it waited for a worker. | Send it again. |
+| 504 | `provider_timeout` | The provider took too long: longer than `timeout_ms`, or than its own limit. | Retry with a longer `timeout_ms`. |
 
-- An empty cell in "Moves to the next provider": the code comes before or after any provider runs.
-- `422`: FastAPI's `detail` list, 1 entry per problem:
+When several providers failed, the error is from the last one tried.
+
+A request with a wrong or unknown field gets `422`, with 1 `detail` entry per problem:
 
 ```json
 {
   "detail": [
-    {"type": "value_error", "loc": ["body", "providers"], "msg": "Value error, providers: unknown auto; use firecrawl, crawl4ai, firecrawl_cloud"}
+    {"type": "value_error", "loc": ["body", "providers"], "msg": "Value error, providers: unknown auto; use firecrawl, crawl4ai, firecrawl_cloud, tavily_cloud, exa_cloud, tinyfish_cloud"}
   ]
 }
 ```
 
-- Admin and auth errors carry a `detail` text, such as `{"detail": "Not signed in"}`:
+### Timeouts and retries
 
-| Status | Admin and auth routes |
+| Provider | Longest wait per try without `timeout_ms` |
+|---|---|
+| `firecrawl`, `crawl4ai`, `firecrawl_cloud` | 315 seconds; `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS` changes it |
+| `tavily_cloud`, `exa_cloud` | About 10 seconds to read a page, their own default; 165 seconds for the rest |
+| `tinyfish_cloud` | 165 seconds |
+
+- `timeout_ms` applies to each try. The server can try several workers, your Firecrawl server, and every provider in your list, so a request can take several times as long.
+- Set the timeout of your HTTP client longer than all tries together.
+- `tavily_cloud` stops a scrape after 60 seconds, even with a longer `timeout_ms`. Its map runs at least 10 seconds, even with a shorter one.
+- Wait a little longer before each retry. Do not retry `400`, `401`, or `422`: the same request fails again.
+
+### Admin and login errors
+
+These carry a `detail` text, such as `{"detail": "Not signed in"}`:
+
+| Status | Meaning |
 |---|---|
 | `200`, `201`, `204` | Success, created, signed out. |
 | `401` | Not signed in, or wrong username or password. |
@@ -855,7 +891,7 @@ Server `.env` keys that change API behavior:
 | `SELF_HOSTED_UNSUPPORTED` | `json,screenshot,search` | Operations and formats provider `firecrawl` does not support. |
 | `FIRECRAWL_BASE_URL` | `https://api.firecrawl.dev/v2` | The Firecrawl API root of `firecrawl_cloud`. |
 | `PROXY_KEY_WAIT_SECONDS` | `30` | Wait for a rate limited pool key before `429`. |
-| `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS` | `315` | Wait for a provider when the body sets no `timeout_ms`. |
+| `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS` | `315` | Wait for Firecrawl and Crawl4AI when the body sets no `timeout_ms`. |
 | `FIRECRAWL_TIMEOUT_MARGIN_SECONDS` | `15` | Extra wait past `timeout_ms`. |
 | `WORKER_MAX_FAILURES` | `3` | Failed jobs in a row before a worker cooldown. |
 | `WORKER_COOLDOWN_SECONDS` | `60` | Cooldown length. |
@@ -880,7 +916,7 @@ Server `.env` keys that change API behavior:
 
 - Run Auth, Sign in first; admin requests use the cookie it sets.
 - List and create requests save `key_id`, `provider_key_id`, `call_id`, and a crawl's `job_id`.
-- Requests that reach `firecrawl_cloud` spend Firecrawl credits.
+- Requests that run on a `_cloud` provider cost credits or dollars.
 
 ## Python example
 
@@ -896,7 +932,7 @@ reply = requests.post(
     f"{BASE}/scrape",
     json={"url": "https://example.com", "providers": "crawl4ai,firecrawl_cloud"},
     headers=HEADERS,
-    timeout=660,
+    timeout=1000,
 )
 body = reply.json()
 if body.get("success"):
@@ -908,7 +944,7 @@ else:
     print("invalid request:", body["detail"])
 ```
 
-- Set the client timeout above the server's: each listed provider can take up to `FIRECRAWL_DEFAULT_TIMEOUT_SECONDS` without `timeout_ms`.
+- `timeout=1000` leaves room for 3 tries of 315 seconds; see [Timeouts and retries](#timeouts-and-retries).
 
 ## How these docs stay current
 

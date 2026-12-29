@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -22,6 +23,7 @@ from core.enums import (
     ApiKeyKind,
     CacheStatus,
     CallStatus,
+    LimitPeriod,
     Operation,
     Provider,
     ServedBy,
@@ -47,7 +49,9 @@ CALL_STATUSES = values(CallStatus)
 # Calls not ended yet
 CALL_ACTIVE_STATUSES = (CallStatus.QUEUED.value, CallStatus.RUNNING.value)
 # Who runs a crawl job; workers run scrapes and maps only
-JOB_SERVERS = (ServedBy.SELF_HOSTED.value, ServedBy.FIRECRAWL_API.value)
+JOB_SERVERS = (ServedBy.SELF_HOSTED.value, ServedBy.CLOUD_API.value)
+# When the spending under a key's credit limit starts again
+LIMIT_PERIODS = values(LimitPeriod)
 # Longest worker_id a worker may send in hello
 WORKER_NAME_MAX_LENGTH = 100
 # Operations a call runs
@@ -58,6 +62,10 @@ CACHE_STATUSES = values(CacheStatus)
 SETTING_NAME_MAX_LENGTH = 64
 # Longest job id a Firecrawl reply carries
 FIRECRAWL_JOB_ID_MAX_LENGTH = 100
+
+
+# Credits or dollars, to a millionth
+CREDIT_AMOUNT = Numeric(16, 6, asdecimal=False)
 
 
 def _in_check(column: str, values: tuple[str, ...], name: str) -> CheckConstraint:
@@ -133,6 +141,7 @@ class ProviderKey(Base):
         UniqueConstraint(
             "provider", "api_key", name="uq_provider_keys_provider_api_key"
         ),
+        _in_check("limit_period", LIMIT_PERIODS, "ck_provider_keys_limit_period"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -149,15 +158,27 @@ class ProviderKey(Base):
     failures: Mapped[int] = mapped_column(default=0, server_default="0")
     last_error: Mapped[str | None] = mapped_column(Text)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # From the provider's credit check; Firecrawl counts credits per team, not per key
-    credits_remaining: Mapped[int | None]
+    # From the provider's credit check, in its credit unit; counted per account, not per key
+    credits_remaining: Mapped[float | None] = mapped_column(CREDIT_AMOUNT)
     # Credits of the plan, without coupon or pay-as-you-go credits
-    plan_credits: Mapped[int | None]
+    plan_credits: Mapped[float | None] = mapped_column(CREDIT_AMOUNT)
     # When the billing period ends and the plan credits reset
     billing_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Last credit check, and its error; the numbers stay from the last good one
     credits_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     credits_error: Mapped[str | None] = mapped_column(Text)
+    # Most the key may spend per limit_period, in its credit unit; None: no limit
+    credit_limit: Mapped[float | None] = mapped_column(CREDIT_AMOUNT)
+    limit_period: Mapped[str] = mapped_column(
+        String(16), default=LimitPeriod.MONTHLY, server_default="monthly"
+    )
+    # Spent since credits_used_since, as the server counted it
+    credits_used: Mapped[float] = mapped_column(
+        CREDIT_AMOUNT, default=0, server_default="0"
+    )
+    credits_used_since: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -234,7 +255,7 @@ class Call(Base):
     )
     # hit, miss, or ignored; None for a crawl or with the cache off
     cache_status: Mapped[str | None] = mapped_column(String(16))
-    # worker, self_hosted, firecrawl_api, or cache; None when none gave a reply
+    # worker, self_hosted, cloud_api, or cache; None when none gave a reply
     served_by: Mapped[str | None] = mapped_column(String(16))
     # Worker name, self-hosted host name, or pool key id of who replied
     served_by_instance_id: Mapped[str | None] = mapped_column(String(200))
@@ -257,7 +278,7 @@ class Call(Base):
     self_hosted_error: Mapped[str | None] = mapped_column(Text)
     # queued, running, completed, or failed
     status: Mapped[str] = mapped_column(String(16), index=True)
-    # Where it runs now or ran last: worker, self_hosted, firecrawl_api, or cache
+    # Where it runs now or ran last: worker, self_hosted, cloud_api, or cache
     stage: Mapped[str | None] = mapped_column(String(16))
     # When it last joined the worker queue; None outside the queue
     queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

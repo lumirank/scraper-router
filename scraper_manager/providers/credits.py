@@ -6,10 +6,10 @@ from datetime import datetime
 
 @dataclass(frozen=True)
 class CreditUsage:
-    """Credits of 1 key's account."""
+    """What 1 key's account has left, in its provider's credit unit."""
 
-    remaining: int
-    plan: int | None
+    remaining: float
+    plan: float | None
     period_end: datetime | None
 
 

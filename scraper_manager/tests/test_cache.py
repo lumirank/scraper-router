@@ -52,7 +52,7 @@ def test_repeat_request_served_from_cache(client, fake_firecrawl):
     )
 
     assert len(fake_firecrawl.requests) == 1
-    assert (first["served_by"], first["cached_at"]) == ("firecrawl_api", None)
+    assert (first["served_by"], first["cached_at"]) == ("cloud_api", None)
     assert (second["served_by"], second["provider"]) == ("cache", "firecrawl_cloud")
     assert second["cached_at"] is not None
     assert second["data"] == first["data"]
@@ -80,7 +80,7 @@ def test_other_fields_or_provider_miss_the_cache(
     other_fields = scrape(client, providers="firecrawl_cloud", only_main_content=False)
     other_provider = scrape(client, providers="firecrawl")
 
-    assert other_fields["served_by"] == "firecrawl_api"
+    assert other_fields["served_by"] == "cloud_api"
     assert other_provider["served_by"] == "self_hosted"
 
 
@@ -92,7 +92,7 @@ def test_ignore_cache_runs_and_replaces_the_entry(client, fake_firecrawl):
     after = scrape(client)
 
     assert (ignored["served_by"], ignored["data"]["markdown"]) == (
-        "firecrawl_api",
+        "cloud_api",
         "# Two",
     )
     assert (after["served_by"], after["data"]["markdown"]) == ("cache", "# Two")
@@ -120,7 +120,7 @@ def test_map_and_search_are_cached(client, fake_firecrawl):
     for path, body in (("/map", {"url": URL}), ("/search", {"query": "example"})):
         first = client.post(path, json=body, headers=HEADERS).json()
         second = client.post(path, json=body, headers=HEADERS).json()
-        assert (first["served_by"], second["served_by"]) == ("firecrawl_api", "cache")
+        assert (first["served_by"], second["served_by"]) == ("cloud_api", "cache")
         assert second["data"] == first["data"]
 
 
@@ -130,7 +130,7 @@ def test_ttl_expires_entries_and_the_admin_value_wins(
     scrape(client)
     age_entries(db_session, 700)
     assert client.get("/admin/cache").json()["expired"] == 1
-    assert scrape(client)["served_by"] == "firecrawl_api"
+    assert scrape(client)["served_by"] == "cloud_api"
 
     age_entries(db_session, 700)
     longer = client.patch("/admin/cache", json={"ttl_seconds": 3600}).json()
@@ -139,8 +139,8 @@ def test_ttl_expires_entries_and_the_admin_value_wins(
 
     # 0 turns the cache off; ignore_cache stays a valid field
     client.patch("/admin/cache", json={"ttl_seconds": 0})
-    assert scrape(client)["served_by"] == "firecrawl_api"
-    assert scrape(client, ignore_cache=True)["served_by"] == "firecrawl_api"
+    assert scrape(client)["served_by"] == "cloud_api"
+    assert scrape(client, ignore_cache=True)["served_by"] == "cloud_api"
     call = client.get("/admin/calls").json()["calls"][0]
     assert call["cache_status"] is None
 
@@ -190,7 +190,7 @@ def test_stats_and_invalidation(client, db_session, fake_firecrawl):
     assert deleted("?q=axb") == 0
     assert deleted("?q=A_B") == 1
     assert deleted("") == 1
-    assert scrape(client)["served_by"] == "firecrawl_api"
+    assert scrape(client)["served_by"] == "cloud_api"
 
 
 def test_cache_routes_need_a_login(client):

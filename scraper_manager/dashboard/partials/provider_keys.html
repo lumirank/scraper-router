@@ -30,8 +30,18 @@
         <label class="field field-grow-2">API key
           <input class="input mono" x-model="newKey.api_key" maxlength="200" :placeholder="keyExample()" autocomplete="off" required />
         </label>
+        <label class="field"><span x-text="limitLabel(newKey.provider)"></span>
+          <input class="input" type="number" min="0.000001" step="any" x-model="newKey.credit_limit" placeholder="no limit" />
+        </label>
+        <label class="field">Limit period
+          <select class="input" x-model="newKey.limit_period">
+            <option value="monthly">monthly</option>
+            <option value="total">total</option>
+          </select>
+        </label>
         <button type="submit" class="btn btn-primary" :disabled="!newKey.provider || !newKey.name.trim() || !newKey.api_key.trim()">Add key</button>
       </div>
+      <p class="note-warn" x-show="tracksOnlyHere(newKey.provider)">Only usage through this server is tracked for this provider. Usage of the key outside it is not counted here or in the limit.</p>
     </form>
 
     <section class="card card-table">

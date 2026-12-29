@@ -12,16 +12,16 @@ class ErrorCode(StrEnum):
     - `provider_rejected` (400): the provider refused a value in the request.
     - `provider_unsupported` (400): no provider in the list runs this operation or these fields.
     - `invalid_key` (401): missing, wrong, or disabled client key.
-    - `pool_out_of_credits` (402): every pool key is out of credits.
+    - `pool_out_of_credits` (402): no pool key has credits left under its limit, at the last provider tried or at every listed one.
     - `job_not_found` (404): no crawl with this id for this client key.
     - `pool_rate_limited` (429): every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`.
-    - `provider_unreachable` (502): the provider did not answer: connect error or timeout.
+    - `provider_unreachable` (502): the server could not connect to the provider.
     - `provider_failed` (502): the provider replied with an error, or every worker failed the job.
     - `job_key_gone` (502): the pool key that started the crawl is gone.
-    - `no_pool_key` (503): no enabled pool key.
+    - `no_pool_key` (503): the last enabled pool key was disabled while the request ran.
     - `job_cancelled` (503): an admin cancelled the request while it waited for a worker.
     - `no_provider_available` (503): a listed provider runs the request, but none can take it now.
-    - `provider_timeout` (504): the provider took longer than `timeout_ms`."""
+    - `provider_timeout` (504): the provider took too long: longer than `timeout_ms`, or than its own limit."""
 
     PROVIDER_REJECTED = "provider_rejected"
     PROVIDER_UNSUPPORTED = "provider_unsupported"

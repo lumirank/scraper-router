@@ -64,7 +64,7 @@ def test_self_hosted_error_falls_back_to_pool(
     body = {"url": "https://example.com", "formats": ["markdown", "html"]}
     reply = post(client, body).json()
     assert (reply["served_by"], reply["data"]["markdown"]) == (
-        "firecrawl_api",
+        "cloud_api",
         "# From the API",
     )
     assert logged in last_call(client, db_session)["self_hosted_error"]
@@ -80,7 +80,7 @@ def test_unsupported_format_skips_self_hosted(
     # SELF_HOSTED_UNSUPPORTED lists json: routing skips firecrawl for firecrawl_cloud
     assert (reply["provider"], reply["served_by"]) == (
         "firecrawl_cloud",
-        "firecrawl_api",
+        "cloud_api",
     )
     assert fake_self_hosted.requests == []
     assert last_call(client, db_session)["self_hosted_error"] is None
@@ -94,4 +94,4 @@ def test_self_hosted_unreachable_falls_back(
     )
     fake_firecrawl.replies["fc-a"] = page_reply()
     assert post(client).status_code == 200
-    assert last_call(client, db_session)["served_by"] == "firecrawl_api"
+    assert last_call(client, db_session)["served_by"] == "cloud_api"

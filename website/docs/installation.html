@@ -175,7 +175,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
       <h2 id="first-steps">First steps</h2>
       <ol>
         <li>Open the dashboard at the server URL, <code>http://127.0.0.1:8060</code> by default, and sign in.</li>
-        <li>Provider keys tab: add a key for each cloud provider, such as <code>firecrawl_cloud</code>, and check its credits.</li>
+        <li>Provider keys tab: add a key for each cloud provider, such as <code>firecrawl_cloud</code>, set a credit limit, and check its credits. See <a href="api.html#provider-usage">credit limits</a>.</li>
         <li>Access keys tab: create a key of kind <code>client</code> for each app.</li>
         <li>Send a request with that key; the Calls tab shows it. See the <a href="./#quickstart">Quickstart</a>.</li>
         <li>Optional: create a key of kind <code>worker</code>, then <a href="#workers">add a worker</a>.</li>
@@ -293,7 +293,7 @@ sudo systemctl restart scraper_manager</code></pre>
             <tr><td><code>WORKER_MAX_MESSAGE_MB</code></td><td><code>64</code></td><td>Largest message a worker may send, in MB; a larger job result fails the job</td></tr>
             <tr><td><code>CACHE_TTL_SECONDS</code></td><td><code>3600</code></td><td>Seconds a cached reply stays fresh, until the dashboard sets a TTL; <code>0</code> turns the cache off</td></tr>
             <tr><td><code>RESPONSE_RETENTION_DAYS</code></td><td><code>0</code></td><td>Days call payloads stay; <code>0</code> keeps them</td></tr>
-            <tr><td><code>FIRECRAWL_CREDITS_CHECK_SECONDS</code></td><td><code>900</code></td><td>Seconds between pool credit checks; <code>0</code> turns them off</td></tr>
+            <tr><td><code>FIRECRAWL_CREDITS_CHECK_SECONDS</code></td><td><code>900</code></td><td>Seconds between credit checks of every cloud provider's keys; <code>0</code> turns them off</td></tr>
             <tr><td><code>PROXY_KEY_WAIT_SECONDS</code></td><td><code>30</code></td><td>Wait for a rate limited key before <code>429</code></td></tr>
             <tr><td><code>FIRECRAWL_DEFAULT_TIMEOUT_SECONDS</code></td><td><code>315</code></td><td>Request timeout when the body sets no <code>timeout_ms</code></td></tr>
           </tbody>

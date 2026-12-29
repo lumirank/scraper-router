@@ -10,8 +10,9 @@
   </div>
   <dl class="fact-grid fact-box">
     <div><dt>Credits left</dt><dd :class="creditsLow(k) && 'danger-text'" x-text="creditsText(k)"></dd></div>
-    <div><dt>Plan credits</dt><dd x-text="k.plan_credits === null ? 'unknown' : $fmt.number(k.plan_credits) + ' (without coupon or pay-as-you-go credits)'"></dd></div>
-    <div x-show="creditsUsed(k) !== null"><dt>Used this period</dt><dd x-text="$fmt.number(creditsUsed(k) ?? 0)"></dd></div>
+    <div><dt>Plan credits</dt><dd x-text="k.plan_credits === null ? 'unknown' : amount(k, k.plan_credits) + ' (without coupon or pay-as-you-go credits)'"></dd></div>
+    <div x-show="creditsUsed(k) !== null"><dt>Used of the plan</dt><dd x-text="amount(k, creditsUsed(k) ?? 0)"></dd></div>
+    <div><dt>Counted spending</dt><dd :class="k.limit_reached && 'danger-text'" x-text="spentText(k)"></dd></div>
     <div><dt>Credits reset</dt><dd x-text="$fmt.when(k.billing_period_end) || 'unknown'"></dd></div>
     <div><dt>Credits checked</dt><dd x-text="$fmt.when(k.credits_checked_at) || 'not yet'"></dd></div>
     <div><dt>Calls</dt><dd x-text="$fmt.number(k.calls)"></dd></div>
@@ -19,6 +20,19 @@
     <div><dt>Last used</dt><dd x-text="$fmt.when(k.last_used_at) || 'never'"></dd></div>
     <div><dt>Added</dt><dd x-text="$fmt.when(k.created_at)"></dd></div>
   </dl>
+  <form class="form-row" x-on:submit.prevent="saveLimit(k)">
+    <label class="field"><span x-text="limitLabel(k.provider)"></span>
+      <input class="input" type="number" min="0.000001" step="any" x-model="limitForm.credit_limit" placeholder="no limit" />
+    </label>
+    <label class="field">Limit period
+      <select class="input" x-model="limitForm.limit_period">
+        <option value="monthly">monthly</option>
+        <option value="total">total</option>
+      </select>
+    </label>
+    <button type="submit" class="btn">Save limit</button>
+  </form>
+  <p class="note-warn" x-show="tracksOnlyHere(k.provider)">Only usage through this server is tracked for this provider. Usage of the key outside it is not counted here or in the limit.</p>
   <div class="block">
     <h4>Calls by status, all time</h4>
     <template x-for="counts in [$store.counts.of('provider_keys', k.id)]" :key="k.id">

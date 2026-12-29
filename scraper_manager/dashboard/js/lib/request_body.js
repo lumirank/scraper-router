@@ -2,17 +2,20 @@
 // Values match the API enums in scraper_manager/core/enums.py.
 
 export const OPERATIONS = [
-  { op: 'scrape', label: 'Scrape', path: '/scrape', about: 'Read 1 page. Firecrawl or Crawl4AI.' },
-  { op: 'map', label: 'Map', path: '/map', about: "List a site's URLs without scraping them. Firecrawl or Crawl4AI." },
-  { op: 'search', label: 'Search', path: '/search', about: 'Search the web; scrape each result with formats. Firecrawl only.' },
+  { op: 'scrape', label: 'Scrape', path: '/scrape', about: 'Read 1 page. Every provider.' },
+  { op: 'map', label: 'Map', path: '/map', about: "List a site's URLs without scraping them. Firecrawl, Crawl4AI, or Tavily." },
+  { op: 'search', label: 'Search', path: '/search', about: 'Search the web; scrape each result with formats. Firecrawl, Tavily, Exa, or TinyFish.' },
   { op: 'crawl', label: 'Crawl', path: '/crawl', about: 'Crawl a site in the background; this page polls it. Firecrawl only.' },
 ];
 
-// Providers a request may list, in DEFAULT_PROVIDERS order
+// Providers a request may list: DEFAULT_PROVIDERS order, then the rest
 export const PROVIDERS = [
   { value: 'firecrawl', label: 'firecrawl', about: 'Self-hosted Firecrawl: its workers, then SELF_HOSTED_FIRECRAWL_URL.' },
   { value: 'crawl4ai', label: 'crawl4ai', about: 'Crawl4AI workers; scrape and map.' },
   { value: 'firecrawl_cloud', label: 'firecrawl_cloud', about: 'The Firecrawl API with a pool key; spends credits.' },
+  { value: 'tavily_cloud', label: 'tavily_cloud', about: 'The Tavily API with a pool key; scrape, map, and search; spends credits.' },
+  { value: 'exa_cloud', label: 'exa_cloud', about: 'The Exa API with a pool key; scrape and search; spends dollars.' },
+  { value: 'tinyfish_cloud', label: 'tinyfish_cloud', about: 'The TinyFish API with a pool key; scrape and search; spends dollars past its free allowance.' },
 ];
 
 export const PAGE_FORMATS = ['markdown', 'html', 'raw_html', 'links', 'screenshot', 'json'];

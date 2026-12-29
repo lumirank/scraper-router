@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from providers.firecrawl import client as firecrawl_client
+from providers import key_pool
 from repos import create_api_key, create_provider_key, create_user
 from tests.fake_firecrawl import page_reply
 from utils import hash_password, hash_token
@@ -61,7 +61,7 @@ def test_fields_mapped_to_firecrawl_and_reply_in_our_shape(
     )
     reply = response.json()
     assert response.status_code == 200
-    assert (reply["success"], reply["served_by"]) == (True, "firecrawl_api")
+    assert (reply["success"], reply["served_by"]) == (True, "cloud_api")
     assert isinstance(reply["call_id"], int)
     assert reply["data"]["markdown"] == "# Hello"
     assert reply["data"]["raw_html"] is None
@@ -136,7 +136,7 @@ def test_402_and_429_move_to_next_key_and_are_logged(
     assert post(client).status_code == 200
 
     call = last_call(client, db_session)
-    assert (call["client"], call["served_by"]) == ("pda", "firecrawl_api")
+    assert (call["client"], call["served_by"]) == ("pda", "cloud_api")
     assert [(k["name"], k["outcome"]) for k in call["provider_keys"]] == [
         ("a", "out_of_credits"),
         ("b", "rate_limited"),
@@ -175,7 +175,7 @@ def test_all_keys_spent_gets_402(client, db_session, fake_firecrawl):
 def test_all_keys_rate_limited_gets_429(
     client, db_session, fake_firecrawl, monkeypatch
 ):
-    monkeypatch.setattr(firecrawl_client, "PROXY_KEY_WAIT_SECONDS", 0.5)
+    monkeypatch.setattr(key_pool, "PROXY_KEY_WAIT_SECONDS", 0.5)
     create_provider_key(db_session, "firecrawl_cloud", "a", "fc-a")
     fake_firecrawl.replies["fc-a"] = (429, {"Retry-After": "40"}, {"success": False})
     response = post(client)

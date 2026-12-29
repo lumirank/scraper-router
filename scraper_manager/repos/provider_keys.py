@@ -1,17 +1,62 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from core.enums import LimitPeriod
 from db.models import ProviderKey
 
 
+def month_start(now: datetime) -> datetime:
+    """The first of now's month, 00:00 UTC, when monthly limits start again."""
+    return now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _period_over(now: datetime):
+    """SQL: the key's spending is from an earlier month, so it no longer counts."""
+    return and_(
+        ProviderKey.limit_period == LimitPeriod.MONTHLY.value,
+        ProviderKey.credits_used_since < month_start(now),
+    )
+
+
+def _at_limit(now: datetime):
+    """SQL: the key reached its credit limit in the current period; never null."""
+    return and_(
+        ProviderKey.credit_limit.is_not(None),
+        ProviderKey.credits_used >= func.coalesce(ProviderKey.credit_limit, 0),
+        ~_period_over(now),
+    )
+
+
+def _spend(amount, now: datetime) -> dict:
+    """Column values that add amount to the key's spending; a new month starts at 0."""
+    over = _period_over(now)
+    return {
+        "credits_used": case((over, 0), else_=ProviderKey.credits_used) + amount,
+        "credits_used_since": case(
+            (over, month_start(now)), else_=ProviderKey.credits_used_since
+        ),
+    }
+
+
 def create_provider_key(
-    session: Session, provider: str, name: str, api_key: str
+    session: Session,
+    provider: str,
+    name: str,
+    api_key: str,
+    credit_limit: float | None = None,
+    limit_period: str = LimitPeriod.MONTHLY.value,
 ) -> ProviderKey:
     """Insert a key; raises IntegrityError when the provider has it already."""
-    provider_key = ProviderKey(provider=provider, name=name, api_key=api_key)
+    provider_key = ProviderKey(
+        provider=provider,
+        name=name,
+        api_key=api_key,
+        credit_limit=credit_limit,
+        limit_period=limit_period,
+    )
     session.add(provider_key)
     session.commit()
     return provider_key
@@ -20,12 +65,21 @@ def create_provider_key(
 def record_key_credits(
     session: Session,
     key_id: uuid.UUID,
-    remaining: int,
-    plan: int | None,
+    remaining: float,
+    plan: float | None,
     period_end: datetime | None,
     checked_at: datetime,
+    count_drop: bool,
 ):
-    """Store a good credit check; clears the last check error."""
+    """Store a good credit check; clears the last check error.
+
+    count_drop: a lower balance than at the last check counts as spending."""
+    spending = {}
+    if count_drop:
+        drop = func.greatest(
+            func.coalesce(ProviderKey.credits_remaining, remaining) - remaining, 0
+        )
+        spending = _spend(drop, checked_at)
     session.execute(
         update(ProviderKey)
         .where(ProviderKey.id == key_id)
@@ -35,7 +89,18 @@ def record_key_credits(
             billing_period_end=period_end,
             credits_checked_at=checked_at,
             credits_error=None,
+            **spending,
         )
+    )
+    session.commit()
+
+
+def record_key_spend(session: Session, key_id: uuid.UUID, amount: float, now: datetime):
+    """Add what 1 call cost to the key's spending."""
+    session.execute(
+        update(ProviderKey)
+        .where(ProviderKey.id == key_id)
+        .values(**_spend(amount, now))
     )
     session.commit()
 
@@ -81,14 +146,15 @@ def get_provider_key_by_value(
     )
 
 
-def set_provider_key_enabled(
-    session: Session, key_id: uuid.UUID, enabled: bool
+def update_provider_key(
+    session: Session, key_id: uuid.UUID, changes: dict
 ) -> ProviderKey | None:
     """The updated key, or None when the id is unknown."""
     provider_key = session.get(ProviderKey, key_id)
     if provider_key is None:
         return None
-    provider_key.enabled = enabled
+    for name, value in changes.items():
+        setattr(provider_key, name, value)
     session.commit()
     return provider_key
 
@@ -106,6 +172,7 @@ def take_provider_key(
             ProviderKey.enabled,
             or_(ProviderKey.sleep_until.is_(None), ProviderKey.sleep_until <= now),
             or_(ProviderKey.spent_until.is_(None), ProviderKey.spent_until <= now),
+            ~_at_limit(now),
         )
         .order_by(ProviderKey.last_used_at.asc().nulls_first(), ProviderKey.created_at)
         .limit(1)
@@ -123,8 +190,10 @@ def take_provider_key(
 def provider_pool_state(
     session: Session, provider: str, now: datetime
 ) -> tuple[int, int, datetime | None]:
-    """The provider's enabled keys, spent keys among them, and the earliest wake of a sleeping key."""
-    spent = ProviderKey.spent_until > now
+    """The provider's enabled keys, those spent or at their limit, and the earliest
+    wake of a sleeping key."""
+    resting = and_(ProviderKey.spent_until.is_not(None), ProviderKey.spent_until > now)
+    spent = or_(resting, _at_limit(now))
     enabled_count, spent_count = session.execute(
         select(
             func.count(),
@@ -136,7 +205,7 @@ def provider_pool_state(
             ProviderKey.provider == provider,
             ProviderKey.enabled,
             ProviderKey.sleep_until > now,
-            or_(ProviderKey.spent_until.is_(None), ~spent),
+            ~spent,
         )
     )
     return enabled_count, spent_count, next_wake

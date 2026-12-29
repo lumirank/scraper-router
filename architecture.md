@@ -7,6 +7,9 @@ System view across all parts, plus the internals of each part.
   - `firecrawl`: self-hosted Firecrawl; Firecrawl workers, then the self-hosted Firecrawl server.
   - `crawl4ai`: scrape and map; Crawl4AI workers, image `unclecode/crawl4ai`.
   - `firecrawl_cloud`: the Firecrawl API, with the server's key pool; spends credits.
+  - `tavily_cloud`: the Tavily API, with a key pool; scrape, map, search; spends credits.
+  - `exa_cloud`: the Exa API, with a key pool; scrape, search; spends dollars.
+  - `tinyfish_cloud`: the TinyFish API, with a key pool; scrape, search; spends dollars past its free allowance.
 - The request body's `providers` lists who may run it, comma separated, in order:
   - omitted: `DEFAULT_PROVIDERS`, `firecrawl,crawl4ai,firecrawl_cloud` by default
   - only listed providers run it; a failure moves it to the next listed one
@@ -42,7 +45,7 @@ System view across all parts, plus the internals of each part.
   - Runs each request on the first listed provider that supports it and can take it now; a failure moves it to the next.
   - Knows availability from worker hellos and heartbeats, the self-hosted URL, and the pool keys.
   - Caches successful scrape, map, and search replies in Postgres; workers and providers keep no cache for it.
-  - Holds a pool of Firecrawl API keys for `firecrawl_cloud`.
+  - Holds a pool of API keys per cloud provider, each key with an optional credit limit.
   - Accepts websocket connections from workers and sends each job to a worker that runs its provider.
   - Serves a dashboard behind username and password login.
   - Runs as a systemd service, or in a Docker container: `scraper_manager/docs/docker-guide.md`.
@@ -74,7 +77,7 @@ System view across all parts, plus the internals of each part.
 - Data directory is a host bind mount, so data survives container removal.
 - Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
 - Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`, `response_cache`, `settings`.
-- 2 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache.
+- 3 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache, `b7d2f4a91c36` adds the Tavily, Exa, and TinyFish providers and key limits.
 
 ## Phases
 
@@ -82,6 +85,7 @@ System view across all parts, plus the internals of each part.
 2. Server accepts worker websocket connections and dispatches jobs, with the FC key pool as fallback.
 3. Providers: Crawl4AI joins Firecrawl; routes drop the `/firecrawl` prefix; `provider` in the body routes.
 4. Provider lists: `firecrawl_cloud` splits from `firecrawl`; `providers` lists who may run a request; failover to the next.
+5. More cloud providers: Tavily, Exa, TinyFish; credit units and limits per key.
 
 ## Repo Layout
 

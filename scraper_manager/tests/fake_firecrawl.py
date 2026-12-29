@@ -38,7 +38,7 @@ class FakeFirecrawl:
 
             def _answer(self, method):
                 auth = self.headers.get("Authorization", "")
-                key = auth.removeprefix("Bearer ")
+                key = auth.removeprefix("Bearer ") or self.headers.get("X-API-Key", "")
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length)) if length else None
                 fake.requests.append((self.path, key, body))

@@ -17,8 +17,8 @@ from providers.firecrawl.client import SelfHostedError, post_self_hosted
 from providers.key_pool import KeyAttempt
 from schemas import DocModel
 from services import call_log, response_cache, routing
-from services.firecrawl_runner import run_on_pool
 from services.operations import ProviderOperation
+from services.pool_runner import run_on_pool
 from services.worker_hub import JobCancelledError, WorkerResult, attempt_view
 from services.worker_runner import (
     record_worker,
@@ -111,9 +111,12 @@ def run_request(
 
     run, skipped = routing.next_available(db, runs)
     if run is None:
+        status_code, code = 503, ErrorCode.NO_PROVIDER_AVAILABLE
+        if routing.out_of_credits(db, runs):
+            status_code, code = 402, ErrorCode.POOL_OUT_OF_CREDITS
         failure = Failure(
-            503,
-            ErrorCode.NO_PROVIDER_AVAILABLE,
+            status_code,
+            code,
             f"No {'' if body.provider_fallback else 'listed '}provider can run this "
             "request now: " + "; ".join(skipped),
         )
@@ -202,7 +205,7 @@ def _stage(run: ProviderOperation, use_workers: bool) -> ServedBy:
     if use_workers:
         return ServedBy.WORKER
     if PROVIDER_SPECS[run.provider].pool:
-        return ServedBy.FIRECRAWL_API
+        return ServedBy.CLOUD_API
     return ServedBy.SELF_HOSTED
 
 
@@ -323,16 +326,17 @@ def _run_provider(
         call_log.move(
             db,
             call_id,
-            ServedBy.FIRECRAWL_API.value,
+            ServedBy.CLOUD_API.value,
             [attempt_view(r) for r in tries.workers],
             tries.queued_ms,
             provider=provider,
             retries=tries.count(),
             self_hosted_error=tries.self_hosted_error,
         )
-        outcome, replied = run_on_pool(
+        outcome = run_on_pool(
             db,
             run,
+            fields,
             provider_body,
             tries.keys,
             # The row names the key the call runs on, so per key counts see it
@@ -343,9 +347,7 @@ def _run_provider(
         if isinstance(outcome, Failure):
             return outcome, None
         key_id = str(tries.keys[-1].key_id)
-        return outcome, Served(
-            provider, ServedBy.FIRECRAWL_API, key_id, pool_key_used=True
-        )
+        return outcome, Served(provider, ServedBy.CLOUD_API, key_id, pool_key_used=True)
 
     return failure or worker_failure(provider, []), None
 

@@ -56,7 +56,7 @@ ruff check . && ruff format .
 3. Config is module-level `os.getenv` constants, each with a comment line above, in the module that reads it.
 4. `db/` and `utils/` re-export public names through `__init__.py` `__all__`; import from the package.
 5. ORM queries and SQL live in `db/`; other modules call its functions.
-6. All Firecrawl calls go through `providers/firecrawl/client.py`. Pool keys come from `providers/key_pool.call_with_key`; keys live in the database only.
+6. All Firecrawl calls go through `providers/firecrawl/client.py`. Each cloud provider's calls go through its own `providers/<name>/client.py`. Pool keys come from `providers/key_pool.call_with_key`; keys live in the database only.
 7. Provider fields map in `utils/firecrawl_fields.py` and `utils/crawl4ai_fields.py`: our fields to the provider body, its reply to our shape; no page parsing.
 8. Scraper route errors use our shape: `{"success": false, "call_id", "error": {"code", "message"}}`; codes are provider-neutral, such as `provider_failed`.
 9. Primary keys are Python-assigned UUIDs (`default=uuid.uuid4`); call logs use a `BigInteger` identity id.

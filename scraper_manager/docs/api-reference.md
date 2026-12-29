@@ -43,7 +43,7 @@ Authentication:
 | `GET` | `/admin/provider-keys` | [List provider keys](#list-provider-keys) |
 | `POST` | `/admin/provider-keys/check-credits` | [Check credits](#check-credits) |
 | `GET` | `/admin/provider-keys/{key_id}/key` | [Show a provider key](#show-a-provider-key) |
-| `PATCH` | `/admin/provider-keys/{key_id}` | [Enable or disable a provider key](#enable-or-disable-a-provider-key) |
+| `PATCH` | `/admin/provider-keys/{key_id}` | [Update a provider key](#update-a-provider-key) |
 | `GET` | `/admin/calls` | [List calls](#list-calls) |
 | `GET` | `/admin/calls/{call_id}` | [Get a call](#get-a-call) |
 | `GET` | `/admin/stats` | [Get call stats](#get-call-stats) |
@@ -78,8 +78,8 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -110,12 +110,12 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 | `200` | [ScrapeResult](#scraperesult) | Success. |
 | `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
-| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
+| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: no pool key has credits left under its limit, at the last provider tried or at every listed one. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the server could not connect to the provider. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: the last enabled pool key was disabled while the request ran. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took too long: longer than `timeout_ms`, or than its own limit. |
 
 ## Map
 
@@ -133,8 +133,8 @@ Reads the sitemap and links of a site without scraping each page. Runs on `firec
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
@@ -158,12 +158,12 @@ Reads the sitemap and links of a site without scraping each page. Runs on `firec
 | `200` | [MapResult](#mapresult) | Success. |
 | `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
-| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
+| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: no pool key has credits left under its limit, at the last provider tried or at every listed one. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the server could not connect to the provider. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: the last enabled pool key was disabled while the request ran. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took too long: longer than `timeout_ms`, or than its own limit. |
 
 ## Search
 
@@ -173,7 +173,7 @@ Search the web, and scrape the results when asked.
 
 `POST /search`
 
-Returns web, news, or image results, and with `formats` scrapes each web and news result. Runs on `firecrawl_cloud`; on `firecrawl` only once `search` leaves `SELF_HOSTED_UNSUPPORTED`. `crawl4ai` does not run it.
+Returns web, news, or image results, and with `formats` scrapes each web and news result. Runs on every `_cloud` provider; on `firecrawl` only once `search` leaves `SELF_HOSTED_UNSUPPORTED`. `crawl4ai` does not run it.
 
 **Auth:** `ApiKey` or `Bearer`
 
@@ -181,8 +181,8 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
@@ -211,12 +211,12 @@ Returns web, news, or image results, and with `formats` scrapes each web and new
 | `200` | [SearchResult](#searchresult) | Success. |
 | `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
-| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
+| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: no pool key has credits left under its limit, at the last provider tried or at every listed one. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the server could not connect to the provider. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: the last enabled pool key was disabled while the request ran. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took too long: longer than `timeout_ms`, or than its own limit. |
 
 ## Crawl
 
@@ -234,8 +234,8 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -274,12 +274,12 @@ Starts a crawl of up to `limit` pages and returns its job id at once. Poll `GET 
 | `200` | [CrawlStarted](#crawlstarted) | Success. |
 | `400` | [ErrorReply](#errorreply) | `provider_rejected`: the provider refused a value in the request. `provider_unsupported`: no provider in `providers` runs this operation or these fields. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
-| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
+| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: no pool key has credits left under its limit, at the last provider tried or at every listed one. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: no enabled pool key. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
-| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the server could not connect to the provider. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
+| `503` | [ErrorReply](#errorreply) | `no_provider_available`: a listed provider runs the request, but none can take it now. `no_pool_key`: the last enabled pool key was disabled while the request ran. `job_cancelled`: an admin cancelled the request while it waited for a worker. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took too long: longer than `timeout_ms`, or than its own limit. |
 
 ### Get a crawl's status
 
@@ -307,12 +307,12 @@ Progress and the pages read so far, up to about 10 MB per reply. While `next_ski
 |---|---|---|
 | `200` | [CrawlStatusResult](#crawlstatusresult) | Success. |
 | `401` | [ErrorReply](#errorreply) | `invalid_key`: missing, wrong, or disabled client key. |
-| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: every pool key is out of credits. |
+| `402` | [ErrorReply](#errorreply) | `pool_out_of_credits`: no pool key has credits left under its limit, at the last provider tried or at every listed one. |
 | `404` | [ErrorReply](#errorreply) | `job_not_found`: no crawl with this id for this client key. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
-| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took longer than `timeout_ms`. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the server could not connect to the provider. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
+| `504` | [ErrorReply](#errorreply) | `provider_timeout`: the provider took too long: longer than `timeout_ms`, or than its own limit. |
 
 ### Cancel a crawl
 
@@ -337,7 +337,7 @@ Stops a running crawl on the Firecrawl that runs it. Pages read before the cance
 | `404` | [ErrorReply](#errorreply) | `job_not_found`: no crawl with this id for this client key. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 | `429` | [ErrorReply](#errorreply) | `pool_rate_limited`: every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`; `Retry-After` says when the next one wakes. |
-| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the provider did not answer. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
+| `502` | [ErrorReply](#errorreply) | `provider_unreachable`: the server could not connect to the provider. `provider_failed`: the provider replied with an error, or every worker failed the job. `job_key_gone`: the pool key that started the crawl is gone. |
 
 ## Client
 
@@ -586,12 +586,15 @@ Adds a key to its provider's pool, then checks its credits; a failed check shows
 | `provider` | [Provider](#provider) | yes |  | The cloud provider the key belongs to; `GET /admin/key-providers` lists them. |
 | `name` | string | yes |  | Any name, 1 to 100 characters, to tell keys apart. |
 | `api_key` | string | yes |  | The provider's API key. |
+| `credit_limit` | number or null | no |  | Most the key may spend per `limit_period`, in its provider's `credit_unit`; the pool skips the key once it is reached. Null: no limit. |
+| `limit_period` | [LimitPeriod](#limitperiod) | no | `"monthly"` | When the spending starts again from 0; every value is in `LimitPeriod`. |
 
 ```json
 {
   "provider": "firecrawl_cloud",
   "name": "backup",
-  "api_key": "fc-..."
+  "api_key": "fc-...",
+  "credit_limit": 1000
 }
 ```
 
@@ -665,9 +668,11 @@ The full key, sent with `Cache-Control: no-store`.
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
-### Enable or disable a provider key
+### Update a provider key
 
 `PATCH /admin/provider-keys/{key_id}`
+
+Changes only the fields sent; a null `credit_limit` removes the limit.
 
 **Auth:** `Session`
 
@@ -681,11 +686,14 @@ The full key, sent with `Cache-Control: no-store`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `enabled` | boolean | yes |  | False takes the key out of the pool. |
+| `enabled` | boolean | no | `true` | False takes the key out of the pool. |
+| `credit_limit` | number or null | no |  | Most the key may spend per `limit_period`; null removes the limit. |
+| `limit_period` | [LimitPeriod](#limitperiod) | no | `"monthly"` | When the spending starts again from 0; every value is in `LimitPeriod`. |
 
 ```json
 {
-  "enabled": false
+  "enabled": false,
+  "credit_limit": 1000
 }
 ```
 
@@ -1368,10 +1376,10 @@ Calls by status, per client key, per server, and per pool key.
 
 A `served_by` filter value.
 
-- `worker`, `self_hosted`, `firecrawl_api`, `cache`: as in `ServedBy`.
+- `worker`, `self_hosted`, `cloud_api`, `cache`: as in `ServedBy`.
 - `none`: nobody replied: the call failed before any server answered.
 
-One of: `worker`, `self_hosted`, `firecrawl_api`, `cache`, `none`.
+One of: `worker`, `self_hosted`, `cloud_api`, `cache`, `none`.
 
 ### CallStatus
 
@@ -1415,8 +1423,8 @@ A cancelled crawl.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. Same as the crawl start. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `firecrawl_api`: same as the crawl start. |
-| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `cloud_api`: same as the crawl start. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id; null when that key was deleted. |
 | `data` | [CrawlJob](#crawljob) | yes |  | The job, with status `cancelled`. |
 
 ### CrawlJob
@@ -1434,8 +1442,8 @@ A site to crawl and what to read from each page. `firecrawl` (the self-hosted UR
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -1475,8 +1483,8 @@ A crawl that started; poll its job id.
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
 | `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`. Never `worker`. Every poll and cancel goes to the same one. |
-| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `cloud_api`: with `firecrawl_cloud`. Never `worker`. Every poll and cancel goes to the same one. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id; null when that key was deleted. |
 | `data` | [CrawlJob](#crawljob) | yes |  | The job to poll. |
 
 ### CrawlState
@@ -1513,9 +1521,18 @@ A crawl's status.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. Same as the crawl start. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `firecrawl_api`: same as the crawl start. |
-| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted` or `cloud_api`: same as the crawl start. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id; null when that key was deleted. |
 | `data` | [CrawlStatus](#crawlstatus) | yes |  | Progress and pages. |
+
+### CreditUnit
+
+What a cloud provider counts a key's spending in.
+
+- `credits`: the provider's own credits.
+- `usd`: US dollars.
+
+One of: `credits`, `usd`.
 
 ### ErrorCode
 
@@ -1524,16 +1541,16 @@ A scraper route error code, with the HTTP status it comes with.
 - `provider_rejected` (400): the provider refused a value in the request.
 - `provider_unsupported` (400): no provider in the list runs this operation or these fields.
 - `invalid_key` (401): missing, wrong, or disabled client key.
-- `pool_out_of_credits` (402): every pool key is out of credits.
+- `pool_out_of_credits` (402): no pool key has credits left under its limit, at the last provider tried or at every listed one.
 - `job_not_found` (404): no crawl with this id for this client key.
 - `pool_rate_limited` (429): every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`.
-- `provider_unreachable` (502): the provider did not answer: connect error or timeout.
+- `provider_unreachable` (502): the server could not connect to the provider.
 - `provider_failed` (502): the provider replied with an error, or every worker failed the job.
 - `job_key_gone` (502): the pool key that started the crawl is gone.
-- `no_pool_key` (503): no enabled pool key.
+- `no_pool_key` (503): the last enabled pool key was disabled while the request ran.
 - `job_cancelled` (503): an admin cancelled the request while it waited for a worker.
 - `no_provider_available` (503): a listed provider runs the request, but none can take it now.
-- `provider_timeout` (504): the provider took longer than `timeout_ms`.
+- `provider_timeout` (504): the provider took too long: longer than `timeout_ms`, or than its own limit.
 
 One of: `provider_rejected`, `provider_unsupported`, `invalid_key`, `pool_out_of_credits`, `job_not_found`, `pool_rate_limited`, `provider_unreachable`, `provider_failed`, `job_key_gone`, `no_pool_key`, `job_cancelled`, `no_provider_available`, `provider_timeout`.
 
@@ -1600,9 +1617,9 @@ Server and database state.
 
 How a pool key try ended.
 
-- `replied`: Firecrawl replied; the reply can still be an error.
-- `out_of_credits`: Firecrawl answered 402; the key rests and the next key runs.
-- `rate_limited`: Firecrawl answered 429; the key sleeps and the next key runs.
+- `replied`: the provider replied; the reply can still be an error.
+- `out_of_credits`: the provider reports no credits left; the key rests and the next key runs.
+- `rate_limited`: the provider answered 429; the key sleeps and the next key runs.
 - `error`: no reply: a connect error or timeout.
 
 One of: `replied`, `out_of_credits`, `rate_limited`, `error`.
@@ -1617,6 +1634,16 @@ A cloud provider that takes keys.
 | `label` | string | yes |  | The provider's name on the dashboard. |
 | `key_example` | string | yes |  | What its keys look like. |
 | `checks_credits` | boolean | yes |  | True when the server can read a key's credits. |
+| `credit_unit` | [CreditUnit](#creditunit) | yes |  | What its credits and limits count; every value is in `CreditUnit`. |
+
+### LimitPeriod
+
+When the spending under a key's credit limit starts again from 0.
+
+- `monthly`: on the first of each month, 00:00 UTC.
+- `total`: never.
+
+One of: `monthly`, `total`.
 
 ### LoginRequest
 
@@ -1649,12 +1676,12 @@ The URLs found.
 
 A site whose URLs to list; unknown fields get 422.
 
-`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a port.
+`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a port. `tavily_cloud` skips a map with `search` or `sitemap` `only`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
@@ -1672,9 +1699,9 @@ A finished map.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. `cache`: the response cache had it. |
-| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it, now or when it was cached: the provider's name in `Provider`. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `cloud_api`: the cloud API of the provider ran it. `cache`: the response cache had it. |
+| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id. `cache`: null. |
 | `cached_at` | string (date-time) or null | yes |  | When a provider gave this data, for `served_by` `cache`; null for a fresh reply. |
 | `data` | [MapData](#mapdata) | yes |  |  |
 
@@ -1749,10 +1776,10 @@ Facts about a scraped page.
 |---|---|---|---|---|
 | `title` | string or null | yes |  | The page title. |
 | `description` | string or null | yes |  | The page's meta description. |
-| `language` | string or null | yes |  | The page language, such as `en`; always null on Crawl4AI. |
+| `language` | string or null | yes |  | The page language, such as `en`; always null on Crawl4AI, Tavily, and Exa. |
 | `source_url` | string or null | yes |  | The URL requested. |
 | `url` | string or null | yes |  | The URL after redirects. |
-| `status_code` | integer or null | yes |  | The HTTP status the page answered with; a 404 page still scrapes. |
+| `status_code` | integer or null | yes |  | The HTTP status the page answered with; null on Tavily, Exa, and TinyFish. On the other providers a 404 page still scrapes. |
 | `content_type` | string or null | yes |  | The page's content type. |
 
 ### Provider
@@ -1762,8 +1789,11 @@ A scraper provider; the request's `providers` list names them.
 - `firecrawl`: self-hosted Firecrawl. Runs on workers that run Firecrawl (scrape, map), then the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`. Never spends Firecrawl credits.
 - `crawl4ai`: Crawl4AI. Runs `scrape` and `map`, on workers that run Crawl4AI.
 - `firecrawl_cloud`: the Firecrawl API, with a pool key. Runs every operation. Spends Firecrawl credits.
+- `tavily_cloud`: the Tavily API, with a pool key. Runs `scrape`, `map`, and `search`. Spends Tavily credits.
+- `exa_cloud`: the Exa API, with a pool key. Runs `scrape` and `search`. Spends US dollars.
+- `tinyfish_cloud`: the TinyFish API, with a pool key. Runs `scrape` and `search`. Spends US dollars past its free allowance.
 
-One of: `firecrawl`, `crawl4ai`, `firecrawl_cloud`.
+One of: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`.
 
 ### ProviderKeyCallCounts
 
@@ -1788,6 +1818,8 @@ A cloud provider's API key for its pool.
 | `provider` | [Provider](#provider) | yes |  | The cloud provider the key belongs to; `GET /admin/key-providers` lists them. |
 | `name` | string | yes |  | Any name, 1 to 100 characters, to tell keys apart. |
 | `api_key` | string | yes |  | The provider's API key. |
+| `credit_limit` | number or null | no |  | Most the key may spend per `limit_period`, in its provider's `credit_unit`; the pool skips the key once it is reached. Null: no limit. |
+| `limit_period` | [LimitPeriod](#limitperiod) | no | `"monthly"` | When the spending starts again from 0; every value is in `LimitPeriod`. |
 
 ### ProviderKeyOut
 
@@ -1806,8 +1838,13 @@ A pool key with its stats, without the full key.
 | `failures` | integer | yes |  | Replies that counted against the key: 402, 429, 5xx, 401, 403, or no reply. |
 | `last_error` | string or null | yes |  | The latest failure's text. |
 | `last_used_at` | string (date-time) or null | yes |  | When the pool last took the key. |
-| `credits_remaining` | integer or null | yes |  | Credits left at the last good check; Firecrawl counts them per team, not per key. Null before the first good check, or when the provider has no check. |
-| `plan_credits` | integer or null | yes |  | Credits of the plan, without coupon or pay-as-you-go credits. |
+| `credit_unit` | [CreditUnit](#creditunit) | yes |  | What every credit field of the key counts; every value is in `CreditUnit`. |
+| `credit_limit` | number or null | yes |  | Most the key may spend per `limit_period`; null without a limit. |
+| `limit_period` | [LimitPeriod](#limitperiod) | yes |  | When `credits_used` starts again from 0; every value is in `LimitPeriod`. |
+| `credits_used` | number | yes |  | Spent in the current period. From each reply's cost on Tavily and Exa; from the balance drop between credit checks on Firecrawl and TinyFish. |
+| `limit_reached` | boolean | yes |  | True while the pool skips the key for its limit. |
+| `credits_remaining` | number or null | yes |  | Credits left at the last good check, counted per account, not per key. Null before the first good check, or when the provider has no check. |
+| `plan_credits` | number or null | yes |  | Credits of the plan, without coupon or pay-as-you-go credits. |
 | `billing_period_end` | string (date-time) or null | yes |  | When the billing period ends and the plan credits reset. |
 | `credits_checked_at` | string (date-time) or null | yes |  | When the last credit check ran, good or failed. |
 | `credits_error` | string or null | yes |  | Why the last credit check failed; null when it worked. |
@@ -1815,11 +1852,13 @@ A pool key with its stats, without the full key.
 
 ### ProviderKeyUpdate
 
-A change to a pool key.
+A change to a pool key; fields left out stay as they are.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `enabled` | boolean | yes |  | False takes the key out of the pool. |
+| `enabled` | boolean | no | `true` | False takes the key out of the pool. |
+| `credit_limit` | number or null | no |  | Most the key may spend per `limit_period`; null removes the limit. |
+| `limit_period` | [LimitPeriod](#limitperiod) | no | `"monthly"` | When the spending starts again from 0; every value is in `LimitPeriod`. |
 
 ### ProviderSupportOut
 
@@ -1836,12 +1875,12 @@ What a provider can run, whether or not it is available now.
 
 A page to scrape and what to return.
 
-`crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips a request with an operation or format in `SELF_HOSTED_UNSUPPORTED`. `firecrawl_cloud` takes every field.
+`crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips a request with an operation or format in `SELF_HOSTED_UNSUPPORTED`. `firecrawl_cloud` takes every field. `tavily_cloud`, `exa_cloud`, and `tinyfish_cloud` skip a request with `headers`, `wait_for_ms`, or a format they do not return: `tavily_cloud` returns `markdown`; `exa_cloud` `markdown` and `links`; `tinyfish_cloud` `markdown` or `html`, and `links`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `formats` | array of [PageFormat](#pageformat) | no | `["markdown"]` | What to return per page; every value is in `PageFormat`. `json` needs `json_schema` or `json_prompt`; `crawl4ai` does not run it, and `firecrawl` skips it while `SELF_HOSTED_UNSUPPORTED` lists it. |
 | `json_schema` | object or null | no |  | JSON Schema the `json` result follows. |
@@ -1863,9 +1902,9 @@ A finished scrape.
 |---|---|---|---|---|
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
-| `provider` | [Provider](#provider) | yes |  | The provider that ran it, now or when it was cached: `firecrawl`, `crawl4ai`, or `firecrawl_cloud`. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `firecrawl_api`: the Firecrawl API ran it; with `firecrawl_cloud`. `cache`: the response cache had it. |
-| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id. `cache`: null. |
+| `provider` | [Provider](#provider) | yes |  | The provider that ran it, now or when it was cached: the provider's name in `Provider`. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `worker`: a worker ran it; with `firecrawl` or `crawl4ai`. `self_hosted`: the self-hosted Firecrawl ran it; with `firecrawl`. `cloud_api`: the cloud API of the provider ran it. `cache`: the response cache had it. |
+| `served_by_instance_id` | string or null | yes |  | `worker`: the worker's name. `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id. `cache`: null. |
 | `cached_at` | string (date-time) or null | yes |  | When a provider gave this data, for `served_by` `cache`; null for a fresh reply. |
 | `data` | [Page](#page) | yes |  | The scraped page. |
 
@@ -1899,12 +1938,12 @@ One of: `markdown`, `html`, `raw_html`, `links`, `screenshot`.
 
 ### SearchRequest
 
-A web search, with optional scraping of each result; unknown fields get 422. `firecrawl_cloud`, or `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`.
+A web search, with optional scraping of each result; unknown fields get 422. `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`, or `firecrawl` once `search` leaves `SELF_HOSTED_UNSUPPORTED`. The last 3 cloud providers take 1 source, `web` or `news`, and no `location`; `tavily_cloud` returns at most 20 results, `tinyfish_cloud` 10 and no `formats`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
-| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on `firecrawl_cloud`, which spends credits, even when `providers` does not list it. |
+| `providers` | string or null | no |  | Providers that may run the request, comma separated, in order: `firecrawl`, `crawl4ai`, `firecrawl_cloud`, `tavily_cloud`, `exa_cloud`, `tinyfish_cloud`. Only listed providers run it, unless `provider_fallback` is true. Omitted or null: `DEFAULT_PROVIDERS`. Each name at most once. |
+| `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
 | `query` | string | yes |  | What to search for. |
 | `limit` | integer | no | `10` | Most results per source. |
@@ -1928,8 +1967,8 @@ A finished search.
 | `success` | boolean | no | `true` | Always true. |
 | `call_id` | integer or null | yes |  | The call log id; null when the log write failed. |
 | `provider` | [Provider](#provider) | yes |  | `firecrawl`: the self-hosted Firecrawl ran it. `firecrawl_cloud`: the Firecrawl API ran it. |
-| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `firecrawl_api`: with `firecrawl_cloud`. `cache`: the response cache had it. Never `worker`: workers do not run search. |
-| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `firecrawl_api`: the pool key id; null when that key was deleted. `cache`: null. |
+| `served_by` | [ServedBy](#servedby) | yes |  | `self_hosted`: with `firecrawl`. `cloud_api`: with `firecrawl_cloud`. `cache`: the response cache had it. Never `worker`: workers do not run search. |
+| `served_by_instance_id` | string or null | yes |  | `self_hosted`: the host name of `SELF_HOSTED_FIRECRAWL_URL`. `cloud_api`: the pool key id; null when that key was deleted. `cache`: null. |
 | `cached_at` | string (date-time) or null | yes |  | When a provider gave this data, for `served_by` `cache`; null for a fresh reply. |
 | `data` | [SearchData](#searchdata) | yes |  | The results. |
 
@@ -1949,10 +1988,10 @@ Who ran a request and gave the reply.
 
 - `worker`: a connected worker, on the provider in `provider`. Scrape and map only.
 - `self_hosted`: the self-hosted Firecrawl at `SELF_HOSTED_FIRECRAWL_URL`.
-- `firecrawl_api`: the Firecrawl API, with a pool key.
+- `cloud_api`: the cloud API of the provider in `provider`, with a pool key.
 - `cache`: the response cache; `provider` names the provider that ran it first. Scrape, map, and search only.
 
-One of: `worker`, `self_hosted`, `firecrawl_api`, `cache`.
+One of: `worker`, `self_hosted`, `cloud_api`, `cache`.
 
 ### ServedByStats
 
@@ -1962,7 +2001,7 @@ Calls by who served them.
 |---|---|---|---|---|
 | `worker` | [ServedCounts](#servedcounts) | yes |  | A self-hosted worker served it. |
 | `self_hosted` | [ServedCounts](#servedcounts) | yes |  | The self-hosted Firecrawl URL served it. |
-| `firecrawl_api` | [ServedCounts](#servedcounts) | yes |  | The Firecrawl API key pool served it. |
+| `cloud_api` | [ServedCounts](#servedcounts) | yes |  | The Firecrawl API key pool served it. |
 | `cache` | [ServedCounts](#servedcounts) | yes |  | The response cache served it. |
 | `none` | [ServedCounts](#servedcounts) | yes |  | Nobody gave a reply. |
 
@@ -1986,7 +2025,7 @@ Calls by the last server they ran on.
 | `completed` | integer | yes |  | Calls that ended below 400. |
 | `failed` | integer | yes |  | Calls that ended 400 or above, or that a restart cut off. |
 | `total` | integer | yes |  | The 4 counts summed. |
-| `kind` | one of `worker`, `self_hosted`, `firecrawl_api`, `cache`, `waiting`, `none` | yes |  | `worker`: 1 worker. `self_hosted`, `firecrawl_api`, `cache`: that server. `waiting`: queued for a worker. `none`: old rows with no stage. |
+| `kind` | one of `worker`, `self_hosted`, `cloud_api`, `cache`, `waiting`, `none` | yes |  | `worker`: 1 worker. `self_hosted`, `cloud_api`, `cache`: that server. `waiting`: queued for a worker. `none`: old rows with no stage. |
 | `id` | string (uuid) or null | yes |  | The worker's id; null outside `worker`. |
 | `name` | string or null | yes |  | The worker's name; null outside `worker`. |
 
@@ -2001,7 +2040,7 @@ Calls that started in 1 time bucket.
 | `failed` | integer | yes |  | Calls with a status of 400 or above. |
 | `worker` | integer | yes |  | Calls a worker served. |
 | `self_hosted` | integer | yes |  | Calls the self-hosted Firecrawl URL served. |
-| `firecrawl_api` | integer | yes |  | Calls the key pool served. |
+| `cloud_api` | integer | yes |  | Calls the key pool served. |
 | `cache` | integer | yes |  | Calls the response cache served. |
 | `none` | integer | yes |  | Calls nobody served. |
 | `queued_ms_avg` | integer | yes |  | Average wait in the worker queue; 0 with no calls. |

@@ -10,7 +10,7 @@ const FILTERS = { q: '', operation: '', provider: '', expired: '' };
 // Filter choices, after All
 const CHOICES = {
   operation: ['scrape', 'map', 'search'],
-  provider: ['firecrawl', 'crawl4ai', 'firecrawl_cloud'],
+  provider: ['firecrawl', 'crawl4ai', 'firecrawl_cloud', 'tavily_cloud', 'exa_cloud', 'tinyfish_cloud'],
 };
 
 export function cachePage() {

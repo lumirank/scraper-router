@@ -166,12 +166,21 @@ def test_dashboard_preloads_every_module_and_partial():
 
 
 def test_provider_keys_belong_to_a_cloud_provider(admin, db_session):
-    assert admin.get("/admin/key-providers").json() == [
+    providers = admin.get("/admin/key-providers").json()
+    units = {p["provider"]: p["credit_unit"] for p in providers}
+    assert units == {
+        "firecrawl_cloud": "credits",
+        "tavily_cloud": "credits",
+        "exa_cloud": "usd",
+        "tinyfish_cloud": "usd",
+    }
+    assert providers[:1] == [
         {
             "provider": "firecrawl_cloud",
             "label": "Firecrawl Cloud",
             "key_example": "fc-...",
             "checks_credits": True,
+            "credit_unit": "credits",
         }
     ]
     for provider in ("crawl4ai", "firecrawl", "unknown"):

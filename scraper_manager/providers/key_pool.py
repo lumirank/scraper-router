@@ -1,5 +1,6 @@
 """Key pools of the cloud providers: each provider takes only its own keys."""
 
+import os
 import time
 import uuid
 from collections.abc import Callable
@@ -20,7 +21,8 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-KEY_POOL_MAX_WAIT_SECONDS = 300
+# Seconds a call waits for a rate limited pool key before answering 429
+PROXY_KEY_WAIT_SECONDS = int(os.getenv("PROXY_KEY_WAIT_SECONDS", 30))
 # Used when a rate limit reply gives no Retry-After
 KEY_POOL_DEFAULT_SLEEP_SECONDS = 60
 # Floor for Retry-After, so a 0 reply cannot cause a tight retry loop
@@ -52,7 +54,13 @@ class KeyRateLimitError(Exception):
 
 
 class KeySpentError(Exception):
-    """The key has no credits left; the pool rests it and moves to the next key."""
+    """The key has no credits left; the pool rests it and moves to the next key.
+
+    rest_seconds: time until its credits come back; None when not known."""
+
+    def __init__(self, message: str, rest_seconds: float | None = None):
+        super().__init__(message)
+        self.rest_seconds = rest_seconds
 
 
 class KeyPoolExhaustedError(Exception):
@@ -74,15 +82,18 @@ class KeyPoolExhaustedError(Exception):
 def call_with_key(
     provider: Provider,
     request: Callable[[str], T],
-    max_wait_seconds: float = KEY_POOL_MAX_WAIT_SECONDS,
+    max_wait_seconds: float | None = None,
     attempts: list[KeyAttempt] | None = None,
     on_take: Callable[[KeyAttempt], None] | None = None,
 ) -> T:
     """Run request(key) with the provider's next free key; a rate limited key sleeps.
 
+    max_wait_seconds: None waits PROXY_KEY_WAIT_SECONDS.
     attempts gets 1 KeyAttempt per key taken, in order, with its outcome.
     on_take runs in this thread as each key is taken, before its request."""
     attempts = attempts if attempts is not None else []
+    if max_wait_seconds is None:
+        max_wait_seconds = PROXY_KEY_WAIT_SECONDS
     deadline = time.monotonic() + max_wait_seconds
     while True:
         with SessionLocal() as session:
@@ -102,7 +113,8 @@ def call_with_key(
             return result
         except KeySpentError as e:
             attempt.outcome = "out_of_credits"
-            until = datetime.now(UTC) + timedelta(seconds=KEY_POOL_SPENT_SLEEP_SECONDS)
+            rest_seconds = e.rest_seconds or KEY_POOL_SPENT_SLEEP_SECONDS
+            until = datetime.now(UTC) + timedelta(seconds=rest_seconds)
             with SessionLocal() as session:
                 spend_provider_key(session, key_id, until, str(e))
             logger.warning(f"{provider} key {key_name} is out of credits")
@@ -139,7 +151,8 @@ def _wait_for_key(
         raise KeyPoolExhaustedError(f"No enabled {provider} keys")
     if spent == enabled:
         raise KeyPoolExhaustedError(
-            f"All {enabled} {provider} keys are out of credits", spent=True
+            f"All {enabled} {provider} keys are out of credits or at their limit",
+            spent=True,
         )
     # No wake time means free keys are locked by other workers for a moment
     wake_in = (next_wake - now).total_seconds() if next_wake else 0

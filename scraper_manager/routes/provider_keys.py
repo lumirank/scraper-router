@@ -78,7 +78,7 @@ def admin_list_provider_keys(
     tags=["Provider keys"],
     responses=errors(401),
 )
-def admin_check_firecrawl_credits(db: DbSession, user: CurrentUser):
+def admin_check_credits(db: DbSession, user: CurrentUser):
     """Check credits.
 
     Asks each key's provider for its credits now, then lists the keys. A
@@ -110,5 +110,7 @@ def admin_show_provider_key(
 def admin_update_provider_key(
     key_id: uuid.UUID, body: ProviderKeyUpdate, db: DbSession, user: CurrentUser
 ):
-    """Enable or disable a provider key."""
-    return provider_keys.set_enabled(db, key_id, body.enabled)
+    """Update a provider key.
+
+    Changes only the fields sent; a null `credit_limit` removes the limit."""
+    return provider_keys.update(db, key_id, body)

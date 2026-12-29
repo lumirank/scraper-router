@@ -8,7 +8,7 @@ export const OUTCOME_SERIES = [
 export const SERVER_SERIES = [
   { key: 'worker', label: 'Worker', color: 'var(--chart-worker)' },
   { key: 'self_hosted', label: 'Self-hosted', color: 'var(--chart-self-hosted)' },
-  { key: 'firecrawl_api', label: 'Firecrawl API', color: 'var(--chart-firecrawl-api)' },
+  { key: 'cloud_api', label: 'Cloud API', color: 'var(--chart-cloud-api)' },
   { key: 'cache', label: 'Cache', color: 'var(--chart-cache)' },
   { key: 'none', label: 'No reply', color: 'var(--chart-none)' },
 ];

@@ -117,8 +117,8 @@ export function tryClass(item) {
 
 // Heading over the reply box: who answered
 export function responseTitle(call) {
-  if (call.served_by === 'firecrawl_api') {
-    return 'Response from Firecrawl API';
+  if (call.served_by === 'cloud_api') {
+    return `Response from the ${label('provider', call.provider)} API`;
   }
   if (call.served_by === 'self_hosted') {
     return 'Response from the self-hosted Firecrawl';

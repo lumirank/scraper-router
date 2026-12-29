@@ -3,10 +3,17 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from core.enums import Operation, PageFormat, Provider
+from core.enums import CreditUnit, Operation, PageFormat, Provider
 from providers.crawl4ai import fields as crawl4ai_fields
 from providers.credits import CreditUsage
+from providers.exa import client as exa_client
+from providers.exa import fields as exa_fields
 from providers.firecrawl import client as firecrawl_client
+from providers.http import ProviderReply
+from providers.tavily import client as tavily_client
+from providers.tavily import fields as tavily_fields
+from providers.tinyfish import client as tinyfish_client
+from providers.tinyfish import fields as tinyfish_fields
 
 
 def request_formats(operation: Operation, fields: dict) -> list[str]:
@@ -31,13 +38,22 @@ def _crawl4ai_check(operation: Operation, fields: dict) -> str | None:
 
 @dataclass(frozen=True)
 class KeyPoolSpec:
-    """How the dashboard shows a cloud provider's keys, and how to check them."""
+    """How a cloud provider runs a request with a key, and counts its spending."""
 
     label: str
     # What a key looks like, for the add form
     key_example: str
+    # What its credits and limits count
+    credit_unit: CreditUnit
+    # Runs 1 operation's body with a key; raises KeySpentError, KeyRateLimitError,
+    # or ProviderRequestError
+    send: Callable[[Operation, dict, str], ProviderReply]
     # Credits of 1 key; raises CreditCheckError. None: the provider has no check
     credit_usage: Callable[[str], CreditUsage] | None = None
+    # What a reply says its call cost. None: spending is the drop between credit checks
+    reply_cost: Callable[[dict], float] | None = None
+    # True when a reply says the page took too long. None: the status code says it
+    timed_out: Callable[[dict], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -76,7 +92,55 @@ PROVIDER_SPECS = {
         lambda operation, fields: None,
         frozenset(),
         pool=KeyPoolSpec(
-            "Firecrawl Cloud", "fc-...", firecrawl_client.get_credit_usage
+            "Firecrawl Cloud",
+            "fc-...",
+            CreditUnit.CREDITS,
+            firecrawl_client.send_with_key,
+            firecrawl_client.get_credit_usage,
+        ),
+    ),
+    Provider.TAVILY_CLOUD: ProviderSpec(
+        Provider.TAVILY_CLOUD,
+        frozenset({Operation.SCRAPE, Operation.MAP, Operation.SEARCH}),
+        tavily_fields.unsupported_reason,
+        frozenset(),
+        pool=KeyPoolSpec(
+            "Tavily",
+            "tvly-...",
+            CreditUnit.CREDITS,
+            tavily_client.send_with_key,
+            tavily_client.get_credit_usage,
+            tavily_client.reply_cost,
+        ),
+    ),
+    Provider.EXA_CLOUD: ProviderSpec(
+        Provider.EXA_CLOUD,
+        frozenset({Operation.SCRAPE, Operation.SEARCH}),
+        exa_fields.unsupported_reason,
+        frozenset(),
+        pool=KeyPoolSpec(
+            "Exa",
+            "Exa API key",
+            CreditUnit.USD,
+            exa_client.send_with_key,
+            # A normal key cannot read the team's balance
+            None,
+            exa_client.reply_cost,
+            exa_fields.timed_out,
+        ),
+    ),
+    Provider.TINYFISH_CLOUD: ProviderSpec(
+        Provider.TINYFISH_CLOUD,
+        frozenset({Operation.SCRAPE, Operation.SEARCH}),
+        tinyfish_fields.unsupported_reason,
+        frozenset(),
+        pool=KeyPoolSpec(
+            "TinyFish",
+            "TinyFish API key",
+            CreditUnit.USD,
+            tinyfish_client.send_with_key,
+            tinyfish_client.get_credit_usage,
+            timed_out=tinyfish_fields.timed_out,
         ),
     ),
 }

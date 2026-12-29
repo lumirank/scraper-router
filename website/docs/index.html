@@ -87,14 +87,14 @@
 +----------------+  HTTP  +------------------------+  WS   +-------------------+
 | your app,      |------->| scraper_manager        |&lt;------| VM: Firecrawl     |
 | scripts, jobs  |        |  - job API             |       |   + worker_shell  |
-+----------------+        |  - Firecrawl key pool  |  WS   +-------------------+
++----------------+        |  - cloud key pools     |  WS   +-------------------+
                           |  - worker websocket    |&lt;------| PC: Crawl4AI      |
                           |  - dashboard, Postgres |       |   + worker_shell  |
                           +------------------------+       +-------------------+
                                      |
                                      | HTTPS, fallback
                                      v
-                             Firecrawl API (pool keys, provider firecrawl_cloud)</code></pre>
+                             Cloud APIs (pool keys): Firecrawl, Tavily, Exa, TinyFish</code></pre>
       </div>
 
       <h2 id="when">When to use it</h2>
@@ -117,6 +117,7 @@
       <ul>
         <li><strong>Lower cost.</strong> Self-hosted runs spend no cloud credits.</li>
         <li><strong>Fewer failures.</strong> A failed provider hands the request to the next one in its list; a pool key out of credits or rate limited hands off to the next key.</li>
+            <li><code>tavily_cloud</code>, <code>exa_cloud</code>, <code>tinyfish_cloud</code>: those cloud APIs, each with its own key pool; list them in <code>providers</code>.</li>
         <li><strong>1 contract.</strong> The reply has the same shape whichever provider ran the request. Your code never branches on it.</li>
         <li><strong>Control.</strong> Issue, see, and disable keys per app. Open any call to see its request, reply, and the pool keys it tried.</li>
       </ul>
@@ -127,39 +128,31 @@
           <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
           <tbody>
             <tr><td><strong>Operation</strong></td><td>Scrape, map, search, or crawl. Each has its own route: <code>/scrape</code>, <code>/map</code>, <code>/search</code>, <code>/crawl</code>.</td></tr>
-            <tr><td><strong>Provider</strong></td><td>Who runs a request: <code>firecrawl</code> (self-hosted: workers, then your Firecrawl server), <code>crawl4ai</code> (workers, scrape and map), or <code>firecrawl_cloud</code> (the Firecrawl API, spends credits).</td></tr>
-            <tr><td><strong>Provider list</strong></td><td>The body's <code>providers</code>: provider names, comma separated, in order. Omitted: <code>DEFAULT_PROVIDERS</code>, <code>firecrawl,crawl4ai,firecrawl_cloud</code> by default. Only listed providers run it.</td></tr>
+            <tr><td><strong>Provider</strong></td><td>Who runs a request: <code>firecrawl</code> (self-hosted: workers, then your Firecrawl server), <code>crawl4ai</code> (workers, scrape and map), or a cloud API that spends credits or dollars: <code>firecrawl_cloud</code>, <code>tavily_cloud</code>, <code>exa_cloud</code>, <code>tinyfish_cloud</code>.</td></tr>
+            <tr><td><strong>Provider list</strong></td><td>The body's <code>providers</code>: provider names, comma separated, in order. Left out: <code>firecrawl</code>, <code>crawl4ai</code>, then <code>firecrawl_cloud</code>.</td></tr>
             <tr><td><strong>Client key</strong></td><td>Lets an app call the API. Starts with <code>sc_</code>. Created in the dashboard.</td></tr>
             <tr><td><strong>Worker key</strong></td><td>Lets a worker connect. Starts with <code>sf_</code>. API routes refuse it.</td></tr>
             <tr><td><strong>Worker</strong></td><td>A machine running <code>worker_shell</code> with Firecrawl, Crawl4AI, or both, connected over a websocket.</td></tr>
             <tr><td><strong>Self-hosted Firecrawl</strong></td><td>1 Firecrawl URL the server calls directly, set by <code>SELF_HOSTED_FIRECRAWL_URL</code>.</td></tr>
-            <tr><td><strong>Pool key</strong></td><td>A Firecrawl API key the server holds. Clients never see it.</td></tr>
+            <tr><td><strong>API key</strong></td><td>A key of a paid provider, which the server holds, with an optional credit limit. Your app never sees it. The code calls it a pool key.</td></tr>
             <tr><td><strong>Call</strong></td><td>1 request, logged with its request, reply, and the pool keys tried. Its id is <code>call_id</code>.</td></tr>
             <tr><td><strong>Job</strong></td><td>1 crawl. It runs in the background on the Firecrawl that started it.</td></tr>
-            <tr><td><strong><code>served_by</code></strong></td><td>Where it ran: <code>worker</code>, <code>self_hosted</code>, or <code>firecrawl_api</code>. <code>served_by_instance_id</code> names the worker, host, or pool key id.</td></tr>
+            <tr><td><strong><code>served_by</code></strong></td><td>Where it ran: <code>worker</code>, <code>self_hosted</code>, or <code>cloud_api</code>. <code>served_by_instance_id</code> names the worker, host, or pool key id.</td></tr>
           </tbody>
         </table>
       </div>
 
       <h2 id="routing">How a request is routed</h2>
+      <p>You list the providers that may run a request. The server tries them in that order:</p>
       <ol>
-        <li>The server checks the client key. A missing, wrong, or disabled key gets <code>401</code>.</li>
-        <li>The server checks the body. A bad body or an unknown provider name gets <code>422</code>.</li>
-        <li>It drops each listed provider that does not support the request. None left: <code>400 provider_unsupported</code>.</li>
-        <li>The first remaining provider that can take it now runs it. None: <code>503 no_provider_available</code>.
-          <ul>
-            <li><code>firecrawl</code>: Firecrawl workers for scrape and map, then the self-hosted Firecrawl at <code>SELF_HOSTED_FIRECRAWL_URL</code>.</li>
-            <li><code>crawl4ai</code>: Crawl4AI workers.</li>
-            <li><code>firecrawl_cloud</code>: the Firecrawl API; the pool key used longest ago goes first; a key out of credits or rate limited hands off to the next key.</li>
-          </ul>
-        </li>
-        <li>A failure moves the request to the next listed provider that can take it. <code>400 provider_rejected</code> ends it.</li>
-        <li>The call log stores the provider, the request, the reply, every worker tried, and every pool key tried.</li>
+        <li>It leaves out providers that cannot do the request, such as a search on <code>crawl4ai</code>.</li>
+        <li>A saved reply to the same request comes back at once, at no cost.</li>
+        <li>Else the first provider that is ready runs it.</li>
+        <li>If it fails, the next one takes over. Nobody left: you get the last error.</li>
       </ol>
-      <div class="callout">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
-        <p>A crawl's polls and cancel go to the Firecrawl that started it, with the same pool key.</p>
-      </div>
+      <p>A crawl stays on the provider that started it. The dashboard Calls tab shows every request, its reply, and each provider, worker, and key tried.</p>
+
+      <p>Every detail: <a href="api.html#routing">Routing and failover</a>.</p>
 
       <h2 id="quickstart">Quickstart</h2>
       <h3 id="qs-install" data-toc-item data-toc-label="1. Install">1. Install the server</h3>
@@ -173,7 +166,7 @@
       <h3 id="qs-key" data-toc-item data-toc-label="2. Create a key">2. Create a client key</h3>
       <ol>
         <li>Open the dashboard at the server URL, <code>http://127.0.0.1:8060</code> by default, and sign in.</li>
-        <li>Provider keys tab: add a key for each cloud provider, such as <code>firecrawl_cloud</code>, and check its credits.</li>
+        <li>Provider keys tab: add a key for each cloud provider, such as <code>firecrawl_cloud</code>, set a credit limit, and check its credits. See <a href="api.html#provider-usage">credit limits</a>.</li>
         <li>Access keys tab: enter a name, pick kind <code>client</code>, and click Generate key.</li>
       </ol>
 
@@ -212,7 +205,7 @@ reply = requests.post(
     f"{BASE}/scrape",
     json={"url": "https://example.com", "formats": ["markdown"]},
     headers=HEADERS,
-    timeout=330,
+    timeout=1000,
 )
 body = reply.json()
 print(body["provider"], body["served_by"], body["data"]["markdown"][:200])</code></pre>
