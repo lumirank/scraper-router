@@ -14,8 +14,8 @@ PNG_BASE64_PREFIX = "iVBORw0KGgo"
 JPEG_BASE64_PREFIX = "/9j/"
 # Browser window: Firecrawl's desktop size, so pages and screenshots get the desktop layout
 VIEWPORT = {"viewport_width": 1920, "viewport_height": 1080}
-# Seconds a screenshot waits after load without `wait_for_ms`, so animations finish
-SCREENSHOT_WAIT_SECONDS = 1.5
+# Seconds a screenshot waits after load without `wait_for_ms`; hero media and intro animations end by then
+SCREENSHOT_WAIT_SECONDS = 5
 # DomainMapper sources of each `sitemap` value
 MAP_SOURCES = {
     "include": "sitemap+homepage+probe",
@@ -83,6 +83,8 @@ def scrape_body(fields: dict) -> dict:
     params: dict = {"cache_mode": "bypass"}
     if "screenshot" in fields["formats"]:
         params["screenshot"] = True
+        # Removes cookie consent windows, which cover the page
+        params["remove_consent_popups"] = True
         if screenshot.get("full_page"):
             # Scrolls the page, then captures its full height
             params["scan_full_page"] = True

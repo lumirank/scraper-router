@@ -138,7 +138,17 @@ services:
       - "127.0.0.1:${CRAWL4AI_PORT:-11235}:11235"
     # Chromium needs shared memory beyond the 64 MB default.
     shm_size: 1g
+    configs:
+      # The path holds the Python version of the image; check it on a CRAWL4AI_TAG change.
+      - source: crawl4ai_image_script
+        target: /usr/local/lib/python3.12/site-packages/crawl4ai/js_snippet/update_image_dimensions.js
     logging: *logging
+
+configs:
+  # Crawl4AI's own script sets each image's width and height to its file size, which breaks page layout in screenshots.
+  crawl4ai_image_script:
+    content: |
+      () => {};
 
 networks:
   backend:

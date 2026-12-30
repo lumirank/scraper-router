@@ -115,6 +115,7 @@ Run from `worker_shell/`:
   - The scan connects to public addresses only.
   - No URLs found fails the job.
 - A `crawl4ai` job with `screenshot_quality` gets its PNG screenshot turned into a JPEG.
+- The `crawl4ai` service mounts an empty `update_image_dimensions.js` from a compose `configs` entry, so images keep the size the page gives them.
 - A job result over the server's message limit goes out as a failed result with the size in `error`.
 - Every job type shares 1 queue, `QUEUE_CAPACITY`, and `QUEUE_CONCURRENCY`.
 - `FIRECRAWL_SCRAPE_PATH` and `FIRECRAWL_MAP_PATH` set the Firecrawl endpoints.

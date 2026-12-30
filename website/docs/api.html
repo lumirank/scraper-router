@@ -446,7 +446,8 @@ X-API-Key: sc_your_client_key</code></pre>
         </table>
       </div>
       <ul>
-        <li><code>crawl4ai</code> waits 1.5 seconds before the screenshot, so animations finish. <code>wait_for_ms</code> sets another wait.</li>
+        <li><code>crawl4ai</code> waits 5 seconds before the screenshot, so hero media and animations finish. <code>wait_for_ms</code> sets another wait.</li>
+        <li><code>crawl4ai</code> removes cookie consent windows before the screenshot.</li>
         <li><code>crawl4ai</code> gives a PNG for a page over 65,535 pixels tall, even with <code>quality</code>: a JPEG cannot be taller.</li>
       </ul>
 
