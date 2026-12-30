@@ -720,7 +720,8 @@ The names in `providers`, and the reply's `provider`.
 - `quality` gives a JPEG. Without it, `crawl4ai` gives a PNG.
 - `crawl4ai` keeps a PNG for a page over 65535 pixels tall, the most a JPEG holds.
 - The browser window is 1920x1080; without `full_page` the screenshot shows that window.
-- `crawl4ai` waits 1500 ms after the page loads before the screenshot, so animations finish; `wait_for_ms` sets another wait.
+- `crawl4ai` waits 5000 ms after the page loads before the screenshot, so hero media and animations finish; `wait_for_ms` sets another wait.
+- `crawl4ai` removes cookie consent windows before the screenshot.
 
 ```json
 {

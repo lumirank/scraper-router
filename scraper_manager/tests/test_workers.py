@@ -758,8 +758,9 @@ def test_crawl4ai_screenshot(client, fake_firecrawl):
 
     assert params["screenshot"] is True
     assert "scan_full_page" not in params
-    # A screenshot without wait_for_ms waits 1.5s; the client's value wins
-    assert params["delay_before_return_html"] == 1.5
+    # A screenshot without wait_for_ms waits 5s; the client's value wins
+    assert params["delay_before_return_html"] == 5
+    assert params["remove_consent_popups"] is True
     assert full_params["delay_before_return_html"] == 0.5
     assert full_params["scan_full_page"] is True
     assert visible["data"]["screenshot"] == f"data:image/png;base64,{png}"

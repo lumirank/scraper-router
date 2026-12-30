@@ -19,6 +19,9 @@
 - A cloud provider that gives no reply in time gets `504 provider_timeout`; before, `502 provider_unreachable`.
 - `402 pool_out_of_credits` also answers later requests while every listed provider is out of credits; before, `503`.
 - Breaking: `served_by` `firecrawl_api` is now `cloud_api`, in replies, filters, and stats.
+- `crawl4ai` screenshots keep the page layout: the provider compose replaces the Crawl4AI script that resized every image to its file size.
+- `crawl4ai` screenshots wait 5 seconds after load without `wait_for_ms`; before, 1.5.
+- `crawl4ai` screenshots remove cookie consent windows.
   - The migration renames it in stored calls.
 - `credits_remaining` and `plan_credits` of a provider key are decimal numbers.
 - Successful scrape, map, and search replies are cached in Postgres for 1 hour by default.
