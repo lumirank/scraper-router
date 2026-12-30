@@ -15,6 +15,7 @@ import { cachePage } from './pages/cache.js';
 import { callsPage } from './pages/calls.js';
 import { docsPage } from './pages/docs.js';
 import { providerKeysPage } from './pages/provider_keys.js';
+import { proxiesPage } from './pages/proxies.js';
 import { metricsPage } from './pages/metrics.js';
 import { requestPage } from './pages/request.js';
 import { serverWindow } from './pages/server_window.js';
@@ -40,6 +41,7 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('callsPage', callsPage);
   Alpine.data('accessKeysPage', accessKeysPage);
   Alpine.data('providerKeysPage', providerKeysPage);
+  Alpine.data('proxiesPage', proxiesPage);
   Alpine.data('cachePage', cachePage);
   Alpine.data('settingsPage', settingsPage);
   Alpine.data('docsPage', docsPage);

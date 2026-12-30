@@ -155,6 +155,7 @@ make server-create-user USERNAME=admin
   - Stats: entries, size, and hits and misses of the last 24h, per operation too.
   - Invalidate: 1 entry, by URL or query text, expired, 1 operation, or all.
 - Provider keys tab: pick a provider and add a key; filter by provider; see its state, credits left, reset date, calls, failures, and last used.
+- Proxies tab: add, edit, and delete outbound proxies; a server's details window assigns 1 to that worker.
   - Credits refresh every 15 min (`FIRECRAWL_CREDITS_CHECK_SECONDS`); Check credits refreshes them now.
   - Credits left above the plan, from coupon or extra credits, show as "1,400 (plan 1,000)".
   - Click a key for its details: plan credits, used this period, calls by status, last error, and the credit check error.
@@ -227,6 +228,7 @@ make server-create-user USERNAME=admin
   - Firecrawl and TinyFish: the balance drop between credit checks; it includes other use of the account.
 - The pool skips a key that reached its limit; calls that already run can pass it.
 - Exa gives a key no balance: the server tracks only its own calls.
+  - The dashboard shows what is left of the key's limit, or the amount used without a limit.
   - Usage of the key outside this server is not counted, in `credits_used` or the limit.
 - `POST /admin/provider-keys/check-credits` asks each key's provider for its credits now.
 - `FIRECRAWL_BASE_URL` points at the Firecrawl API, `https://api.firecrawl.dev/v2` by default.
@@ -237,6 +239,12 @@ make server-create-user USERNAME=admin
 - Each worker needs a `worker` access key, sent as `Authorization: Bearer <sf_ key>`.
 - `GET /admin/workers` lists workers: status (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), providers, pending jobs, concurrency, job counts, last error.
 - `PATCH /admin/workers/{id}` with `{"enabled": false}` stops new jobs to a worker.
+- `POST /admin/proxies` with `{"name": "...", "server": "http://host:port", "username": "...", "password": "..."}` adds a proxy, such as a residential one.
+- `PATCH /admin/workers/{id}` with `{"proxy_id": "..."}` sends every scrape and map of a worker through it; null removes it.
+  - Running jobs finish first; then the provider containers restart. An offline worker gets it when it connects.
+  - `proxy.state` in `GET /admin/workers` shows `pending`, `applying`, `applied`, or `failed`.
+  - After `failed` the worker still takes jobs, with the proxy it had before or none.
+  - The worker needs a version with the `proxy` setting.
   - `status_report` holds the worker's latest `worker_status` reply: checks, queue, Docker, providers, system.
 - `GET /admin/worker-jobs` lists jobs running on workers and jobs waiting in the queue.
   - `POST /admin/worker-jobs/{id}/cancel` cancels a queued job; the client gets 503 `job_cancelled`.

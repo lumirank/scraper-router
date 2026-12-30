@@ -365,3 +365,24 @@ async def test_control_over_websocket(handler):
         "message_type": "reboot",
         "request_id": "s2",
     }
+
+
+async def test_docker_up_applies_a_new_proxy(handler):
+    ctl, outbox = handler
+    [msg] = await replies(
+        ctl,
+        outbox,
+        {
+            "type": "config_set",
+            "request_id": "r1",
+            "settings": {"proxy": "http://u:hunter22@gw.example.com:8000"},
+        },
+    )
+    assert msg["success"] is True
+    assert msg["pending_restart"] == sorted(envfile.PROXY_KEYS)
+    assert "hunter22" not in json.dumps(msg)
+
+    await replies(ctl, outbox, {"type": "docker_up", "request_id": "r2"})
+    [msg] = await replies(ctl, outbox, {"type": "config_get", "request_id": "r3"})
+    assert msg["pending_restart"] == []
+    assert msg["settings"]["PROXY_SERVER"] == "http://gw.example.com:8000"

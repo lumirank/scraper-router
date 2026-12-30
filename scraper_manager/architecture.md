@@ -30,9 +30,10 @@ Draft. Each section firms up as its code lands.
   - `worker_runner.py`, `crawl_jobs.py`, `call_log.py`.
   - `auth.py`, `credits.py`, `background.py`, `stats.py`, `worker_sessions.py`.
   - `worker_hub.py`: worker connections, the job queue, round robin dispatch, heartbeats.
+  - `worker_proxies.py`: sends each worker its assigned proxy.
 - `repos/`: SQL, 1 module per table group; `repos/__init__.py` re-exports every query.
 - `db/`: models, engine and session, Alembic migrations.
-- `schemas/`: Pydantic models per area: `common`, `scraper`, `access`, `calls`, `workers`.
+- `schemas/`: Pydantic models per area: `common`, `scraper`, `access`, `calls`, `workers`, `proxies`.
 - `providers/`: `PROVIDER_SPECS` registry; `firecrawl/`, `tavily/`, `exa/`, `tinyfish/` client and fields; `crawl4ai/` fields.
   - `key_pool.py`: key pools; `http.py`: HTTP calls and errors; `pages.py`: page and search shapes of the search API providers.
 - `core/`: `enums.py` every fixed value; `errors.py` `ErrorCode`, `Failure`; `deps.py` FastAPI dependencies.
@@ -200,7 +201,10 @@ Tables:
   - `cache_key`, `provider`, `operation`, `url` (or search query), `data` (JSONB), `created_at`, indexed.
 - `settings`: 1 row per value an admin set: unique `name`, `value` (JSONB), `updated_at`.
   - `cache_ttl_seconds`: no row means `CACHE_TTL_SECONDS`.
+- `proxies`: name, `http://host:port`, username, and password; unique name; the password is stored as is.
 - `workers`: 1 row per worker key and `worker_id` from hello, unique on both.
+  - `proxy_id`: the assigned proxy; `proxy_state`: `pending`, `applied`, `failed`, or null when the server sets none.
+  - `proxy_revision`: goes up on each change, so a slow apply cannot mark a newer one done.
   - `online`: true while its websocket is open; the server sets every worker offline at start.
   - `enabled`: false when an admin disabled it; survives reconnects and restarts.
   - `concurrency` and `providers` (JSONB list) from the latest hello; the server ignores hello's `queue_capacity`.
@@ -274,6 +278,9 @@ Tables:
     - Live state from the hub: `status` (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), `pending`, `failures_in_row`, `cooldown_seconds`.
     - Heartbeat: `health_error`, `checked_at`, and `status_report`, the latest `worker_status_result`.
   - `PATCH /admin/workers/{id}`: set `enabled`; 404 for an unknown worker.
+    - `proxy_id` assigns a proxy; null removes it; the same id again retries a failed apply.
+  - `/admin/proxies`: `POST`, `GET`, `PATCH`, `DELETE`; replies carry `has_password`, never the password.
+    - A new address or login, or a delete, goes to every worker assigned to the proxy.
   - `GET /admin/worker-jobs`: jobs running on a worker, then jobs waiting in the queue.
     - Each job: try number, failed worker names, start time on its worker, queue wait.
   - `POST /admin/worker-jobs/{id}/cancel`: the client gets 503 `job_cancelled`; 404 unless queued.
@@ -297,7 +304,7 @@ Tables:
   - Calls the `/auth` and `/admin` routes with the session cookie; all through `js/api.js`.
   - Renders values with `x-text`, `x-badge`, `x-trunc`, or `x-url`, never `x-html`; names, URLs, and errors come from clients.
   - URLs: an http or https value is a link that opens in a new tab, in rows and details.
-  - Pages by hash route: `#/request`, `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/provider-keys`, `#/cache`, `#/settings`, `#/docs`.
+  - Pages by hash route: `#/request`, `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/provider-keys`, `#/proxies`, `#/cache`, `#/settings`, `#/docs`.
     - Menu groups: Run (New request), Monitor, Manage; `#/servers` stays the start page.
   - Settings page: `js/pages/settings.js`, `partials/settings.html`: cache TTL.
   - Cache page: `js/pages/cache.js`, `partials/cache.html`, `partials/cache_entries.html`: stats, invalidation, and 50 entries per page.
@@ -316,6 +323,7 @@ Tables:
   - Charts: a tap shows the same text as hover.
   - `/dashboard` and `/api-docs` files send `Cache-Control: no-cache`: browsers revalidate by ETag, so a deploy shows at once.
   - Provider keys tab: a provider select on the add form and as a filter; credits left (highlighted under 10% of the plan), reset date, a credit limit, and a Check credits button.
+    - Exa, from `credits_used`: "$9.50 of $10.00" left of the limit; "$0.50 used" without one.
     - "1,234 of 3,000" within the plan; "1,400 (plan 1,000)" when coupon or extra credits top it.
     - Used this period shows only within the plan.
     - Click a key: its details open under it: credits, plan, used, reset, checks, state, counts, errors.
@@ -360,6 +368,12 @@ Tables:
   - The first message must be a valid `hello` within 10s, else close 1008.
   - A newer connection of the same worker replaces the old one, which closes with 4000.
   - `services/worker_hub.py` parses hello, holds the open connections and the queue, and picks workers.
+  - `services/worker_proxies.py` applies a proxy, 1 at a time per connection:
+    - pauses the worker; new jobs wait, running ones get up to 300 seconds to end
+    - sends `config_set`, then `docker_up`; tries again while the worker is `busy`
+    - reads `config_get` to check the proxy is set, then resumes the worker
+    - on each connect, a worker with a proxy stays paused until this check passes or fails
+    - after a failed apply the worker takes jobs again; `proxy.error` says why
     - `serves(provider)`: a usable worker runs the provider; routing and the call runner ask it.
     - Hub state lives on the event loop; sync routes wait on it through `run_coroutine_threadsafe`.
     - Worker socket database calls use their own 4-thread executor; waiting jobs hold the shared pool.
@@ -498,6 +512,7 @@ Tables:
 - `test_dashboard.py` covers full key display and its login check.
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
+- `test_proxies.py` covers proxy routes, and the apply: paused jobs, reconnects, retries, failures, edits, deletes.
 - `test_workers.py` covers Crawl4AI: worker-only runs, map jobs, the reply mapping, per-provider heartbeat.
 - `test_workers.py` covers `providers`: list order, unsupported providers skipped, failover, `provider_fallback`, a final 400, `DEFAULT_PROVIDERS`, `no_provider_available`, instance ids, 422s.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.

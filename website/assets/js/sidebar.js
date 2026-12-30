@@ -37,6 +37,7 @@
         ["api", "providers", "Providers"],
         ["api", "replies", "Replies"],
         ["api", "cache", "Cache"],
+        ["api", "proxies", "Proxies"],
         ["api", "page", "Page object"],
       ],
     },

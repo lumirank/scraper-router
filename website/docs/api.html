@@ -281,7 +281,7 @@ X-API-Key: sc_your_client_key</code></pre>
           <tbody>
             <tr><td><code>firecrawl_cloud</code></td><td>credits</td><td>The account balance goes down</td><td>Yes</td><td>Shown</td></tr>
             <tr><td><code>tavily_cloud</code></td><td>credits</td><td>The cost in each reply</td><td>No</td><td>Shown</td></tr>
-            <tr><td><code>exa_cloud</code></td><td>US dollars</td><td>The cost in each reply</td><td>No</td><td>Not available</td></tr>
+            <tr><td><code>exa_cloud</code></td><td>US dollars</td><td>The cost in each reply</td><td>No</td><td>The limit minus counted spending; without a limit, the spending</td></tr>
             <tr><td><code>tinyfish_cloud</code></td><td>US dollars</td><td>The account balance goes down</td><td>Yes</td><td>Shown</td></tr>
           </tbody>
         </table>
@@ -350,6 +350,53 @@ X-API-Key: sc_your_client_key</code></pre>
       </ul>
       <p>A fresh result reads the live page, with 2 exceptions: <code>tavily_cloud</code> can return Tavily's own copy, and <code>exa_cloud</code> returns its last copy when the live page does not load.</p>
       <p><strong>For admins.</strong> The Settings page sets how long replies stay, and <code>0</code> turns the cache off. Until you set it there, <code>CACHE_TTL_SECONDS</code> applies. The Cache page lists and deletes saved replies.</p>
+
+      <h2 id="proxies">Proxies</h2>
+      <p>A worker can load pages through an outbound proxy, such as a residential one. An admin sets it per worker; a request has no proxy field.</p>
+      <ul>
+        <li>Every scrape and map of a worker with a proxy goes through it, on <code>firecrawl</code> and <code>crawl4ai</code>.</li>
+        <li>Each worker has 1 proxy at a time; several workers can share 1.</li>
+        <li>The server does not look at proxies when it picks a worker. A retry on another worker or provider can go out without one.</li>
+        <li>The <code>_cloud</code> providers and the self-hosted Firecrawl of <code>SELF_HOSTED_FIRECRAWL_URL</code> do not use these proxies.</li>
+        <li>A saved reply can come from before the proxy was set. Send <code>"ignore_cache": true</code> for a fresh one.</li>
+      </ul>
+      <p><strong>For admins.</strong> Set a proxy on the dashboard:</p>
+      <ol>
+        <li>Proxies page: add a proxy with its name, <code>http://host:port</code>, username, and password.</li>
+        <li>Servers page: click Details and output on a worker, pick the proxy, and click Apply.</li>
+      </ol>
+      <ul>
+        <li>Running jobs get up to 5 minutes to finish; then the worker's provider containers restart. New jobs wait.</li>
+        <li>An offline worker gets its proxy when it connects.</li>
+        <li>HTTP proxies only; they carry http and https pages.</li>
+        <li><code>crawl4ai</code> asks the proxy for an IP address, not a hostname; check that your proxy accepts this.</li>
+      </ul>
+      <p>The state next to the proxy shows how it goes:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>State</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>pending</code></td><td>Waits for the worker to connect</td></tr>
+            <tr><td><code>applying</code></td><td>The server sends it to the worker now</td></tr>
+            <tr><td><code>applied</code></td><td>The worker uses it</td></tr>
+            <tr><td><code>failed</code></td><td>The worker did not take it; the dashboard shows the reason. The worker still takes jobs, maybe without the proxy</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The same over HTTP, with a dashboard session:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Route</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>POST /admin/proxies</code></td><td>Add a proxy</td></tr>
+            <tr><td><code>GET /admin/proxies</code></td><td>List proxies; passwords stay hidden</td></tr>
+            <tr><td><code>PATCH /admin/proxies/{proxy_id}</code></td><td>Change a proxy; its workers get the change</td></tr>
+            <tr><td><code>DELETE /admin/proxies/{proxy_id}</code></td><td>Delete a proxy; its workers stop using it</td></tr>
+            <tr><td><code>PATCH /admin/workers/{worker_id}</code></td><td>Set <code>proxy_id</code> on a worker; null removes it</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>To set a proxy on the worker machine, see <a href="installation.html#worker-settings">Worker settings</a>.</p>
 
       <h2 id="page">Page object</h2>
       <p>Scrape returns 1 page. Crawl and search return lists of pages. A page has the same fields everywhere.</p>

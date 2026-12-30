@@ -179,6 +179,7 @@ curl -fsSL https://raw.githubusercontent.com/lumirank/scraper-router/main/instal
         <li>Access keys tab: create a key of kind <code>client</code> for each app.</li>
         <li>Send a request with that key; the Calls tab shows it. See the <a href="./#quickstart">Quickstart</a>.</li>
         <li>Optional: create a key of kind <code>worker</code>, then <a href="#workers">add a worker</a>.</li>
+        <li>Optional: <a href="#worker-proxy">set a proxy</a> for a worker, such as a residential one.</li>
       </ol>
       <p>Add a dashboard user later:</p>
       <div class="code" data-group="run">
@@ -237,6 +238,7 @@ make create-user USERNAME=NAME</code></pre>
             <tr><td><code>crawl4ai_token</code></td><td><code>CRAWL4AI_API_TOKEN</code></td><td>Required with <code>crawl4ai</code></td></tr>
             <tr><td><code>crawl4ai_port</code></td><td><code>CRAWL4AI_PORT</code></td><td>Also sets <code>CRAWL4AI_URL</code></td></tr>
             <tr><td><code>crawl4ai_tag</code></td><td><code>CRAWL4AI_TAG</code></td><td><code>unclecode/crawl4ai</code> image tag</td></tr>
+            <tr><td><code>proxy</code></td><td><code>PROXY_URL</code></td><td><code>http://user:pass@host:port</code>; every scrape and map goes through it</td></tr>
             <tr><td><code>log_level</code></td><td><code>LOG_LEVEL</code></td><td><code>DEBUG</code>, <code>INFO</code>, <code>WARNING</code>, <code>ERROR</code></td></tr>
           </tbody>
         </table>
@@ -256,6 +258,22 @@ docker exec worker-shell worker-shell docker restart</code></pre>
 <pre data-tab="native" data-lang="bash"><code>worker-shell set concurrency=4 name=home-pc</code></pre>
       </div>
       <p>In Docker, <code>docker compose restart</code> keeps the old values; only a new container reads <code>.env</code>.</p>
+
+      <h3 id="worker-proxy" data-toc-item data-toc-label="Worker proxy">Worker proxy</h3>
+      <p>A worker can send every scrape and map through an outbound proxy, such as a residential one.</p>
+      <ol>
+        <li>Proxies tab: add a proxy with its name, <code>http://host:port</code>, username, and password.</li>
+        <li>Servers tab: click Details and output on a worker, pick the proxy, and click Apply.</li>
+      </ol>
+      <ul>
+        <li>Each worker has 1 proxy at a time.</li>
+        <li>Running jobs get up to 5 minutes to finish; then the provider containers restart. New jobs wait.</li>
+        <li>An offline worker gets its proxy when it connects.</li>
+        <li>HTTP proxies only; they carry http and https pages.</li>
+        <li>Crawl4AI asks the proxy for an IP address, not a hostname; check that your proxy accepts this.</li>
+        <li>Cached replies from before the change stay until they expire.</li>
+        <li>In Docker, keep the <code>PROXY_*</code> keys out of the worker's <code>environment:</code>; they override the dashboard proxy.</li>
+      </ul>
 
       <h2 id="settings">Server settings</h2>
       <p>The server reads <code>.env</code> in its folder. After a change, recreate the container in Docker, or restart the service in Native:</p>

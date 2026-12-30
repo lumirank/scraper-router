@@ -6,11 +6,12 @@ from datetime import UTC, datetime
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from core.enums import WorkerStatus
-from db import ApiKey
-from repos import list_workers, set_worker_enabled
-from schemas import WorkerJobOut, WorkerOut
+from core.enums import ProxyState, WorkerStatus
+from db import ApiKey, Proxy, Worker
+from repos import assign_proxy, list_workers, set_worker_enabled
+from schemas import WorkerJobOut, WorkerOut, WorkerProxyOut, WorkerUpdate
 from services.worker_hub import worker_hub
+from services.worker_proxies import apply_to
 
 
 def list_all(db: Session) -> list[WorkerOut]:
@@ -21,12 +22,23 @@ def list_all(db: Session) -> list[WorkerOut]:
     ]
 
 
-def set_enabled(db: Session, worker_id: uuid.UUID, enabled: bool) -> WorkerOut:
-    row = set_worker_enabled(db, worker_id, enabled)
-    if row is None:
+def update(db: Session, worker_id: uuid.UUID, body: WorkerUpdate) -> WorkerOut:
+    """Change the fields the body sets; a new proxy applies in the background."""
+    changes = body.model_fields_set
+    worker = db.get(Worker, worker_id)
+    if worker is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Worker not found")
-    if worker_hub.loop is not None:
-        worker_hub.call(worker_hub.set_enabled, worker_id, enabled)
+    row = worker, db.get(ApiKey, worker.api_key_id)
+    if "proxy_id" in changes:
+        if body.proxy_id is not None and db.get(Proxy, body.proxy_id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Proxy not found")
+        assign_proxy(db, worker, body.proxy_id)
+        apply_to([worker_id])
+    if "enabled" in changes:
+        set_worker_enabled(db, worker_id, body.enabled)
+        if worker_hub.loop is not None:
+            worker_hub.call(worker_hub.set_enabled, worker_id, body.enabled)
+    db.refresh(worker)
     return worker_out(*row, hub_snapshot()["workers"].get(worker_id))
 
 
@@ -108,6 +120,7 @@ def worker_out(worker, api_key: ApiKey, live: dict | None) -> WorkerOut:
             else None
         ),
         status_report=live.get("report"),
+        proxy=proxy_out(worker, live.get("proxy_busy", False)),
         concurrency=worker.concurrency,
         jobs_completed=worker.jobs_completed,
         jobs_failed=worker.jobs_failed,
@@ -116,4 +129,17 @@ def worker_out(worker, api_key: ApiKey, live: dict | None) -> WorkerOut:
         connected_at=worker.connected_at,
         last_seen_at=worker.last_seen_at,
         created_at=worker.created_at,
+    )
+
+
+def proxy_out(worker: Worker, busy: bool) -> WorkerProxyOut | None:
+    """The proxy the server sets on the worker, with its live state."""
+    if worker.proxy_state is None:
+        return None
+    applying = busy and worker.proxy_state == ProxyState.PENDING
+    return WorkerProxyOut(
+        id=worker.proxy_id,
+        name=worker.proxy.name if worker.proxy else None,
+        state=ProxyState.APPLYING if applying else ProxyState(worker.proxy_state),
+        error=worker.proxy_error,
     )

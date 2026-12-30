@@ -4,12 +4,17 @@
 
 ## Unreleased
 
+- Workers can scrape through an outbound proxy, such as a residential one.
+  - The new dashboard Proxies page holds them; a server's details window assigns 1 to a worker.
+  - `worker-shell set proxy=...` sets one on the machine.
+  - Update the workers first; an older worker shows the proxy as `failed`.
 - 3 new cloud providers, each with its own key pool:
   - `tavily_cloud`: scrape, map, search; spends credits
   - `exa_cloud`: scrape, search; spends dollars
   - `tinyfish_cloud`: scrape, search; spends dollars past its free allowance
   - `DEFAULT_PROVIDERS` leaves them out; `provider_fallback: true` tries them once they have a key.
 - Provider keys take a `credit_limit`, in credits or dollars, per month or in total; the pool skips a key at its limit.
+  - The dashboard shows Exa credits left from the key's limit and its counted spending.
 - The API guide and website docs are rewritten: providers side by side, routing, cache, errors, and timeouts.
 - A cloud provider that gives no reply in time gets `504 provider_timeout`; before, `502 provider_unreachable`.
 - `402 pool_out_of_credits` also answers later requests while every listed provider is out of credits; before, `503`.

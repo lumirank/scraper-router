@@ -7,6 +7,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 
 from db import WORKER_NAME_MAX_LENGTH
+from services import worker_proxies
 from services.worker_hub import (
     PROTOCOL_VERSION,
     WORKER_MAX_MESSAGE_BYTES,
@@ -62,7 +63,9 @@ async def serve(websocket: WebSocket):
             await websocket.close(WS_POLICY_VIOLATION, str(e)[:120])
         return
 
-    worker_id, enabled = await in_worker_db(worker_online, api_key.id, hello)
+    worker_id, enabled, sets_proxy = await in_worker_db(
+        worker_online, api_key.id, hello
+    )
     conn = WorkerConnection(
         worker_id=worker_id,
         name=hello.worker_id,
@@ -72,8 +75,12 @@ async def serve(websocket: WebSocket):
         send=websocket.send_text,
         close=lambda: websocket.close(WS_REPLACED, "replaced by a newer connection"),
         orphans=hello.queued,
+        # No job runs before the worker has its proxy
+        paused=sets_proxy,
     )
     old = worker_hub.add(conn)
+    if sets_proxy:
+        worker_proxies.start(conn)
     if old is not None:
         with contextlib.suppress(RuntimeError):
             await old.close()

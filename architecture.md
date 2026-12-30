@@ -47,6 +47,8 @@ System view across all parts, plus the internals of each part.
   - Caches successful scrape, map, and search replies in Postgres; workers and providers keep no cache for it.
   - Holds a pool of API keys per cloud provider, each key with an optional credit limit.
   - Accepts websocket connections from workers and sends each job to a worker that runs its provider.
+  - Holds a list of outbound proxies, such as residential ones; an admin assigns 1 to a worker.
+    - The server sends it with `config_set`, then `docker_up`.
   - Serves a dashboard behind username and password login.
   - Runs as a systemd service, or in a Docker container: `scraper_manager/docs/docker-guide.md`.
 - **worker_shell**
@@ -76,8 +78,8 @@ System view across all parts, plus the internals of each part.
 - Postgres 16 in Docker.
 - Data directory is a host bind mount, so data survives container removal.
 - Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
-- Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `workers`, `calls`, `call_payloads`, `crawl_jobs`, `response_cache`, `settings`.
-- 3 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache, `b7d2f4a91c36` adds the Tavily, Exa, and TinyFish providers and key limits.
+- Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `proxies`, `workers`, `calls`, `call_payloads`, `crawl_jobs`, `response_cache`, `settings`.
+- 4 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache, `b7d2f4a91c36` adds the Tavily, Exa, and TinyFish providers and key limits, `c3e8a5d17f42` adds proxies.
 
 ## Phases
 
@@ -190,6 +192,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
       - The scan's cache goes to a temporary folder in the container, removed after the scan.
   - `crawl4ai_map_script.py`: `DomainMapper` scan of 1 domain; prints `{"links": [...]}` or `{"error": ...}`.
     - `PublicOnlyLoop` refuses connections to private addresses, on every host and redirect.
+    - `use_proxy` sends the scan through `CRAWL4AI_UPSTREAM_PROXY`; its address may be private.
     - `build_links` keeps URLs on the site, drops repeats, and applies `limit`.
     - `add_page_info` reads title and meta description of those links; 10 pages at once, for at most 60 seconds or 80% of the timeout; the rest stay `null`.
   - Every client has `run(job_type, url, options)`, `base_url`, `health_url`; never raises on HTTP or transport errors.
@@ -207,6 +210,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - Docker calls run in a thread; the websocket and jobs keep running.
   - `docker_up`, `docker_down`, `docker_restart` hold 1 lock; a second one gets `busy`.
   - `docker_up` and `docker_restart` poll every enabled provider API until `timeout_seconds`.
+  - `docker_up` and `docker_restart` apply a changed proxy; it leaves `pending_restart`.
   - `worker_status` gathers every `health` check, queue and job counts, connection state, and `providers` state.
   - `config_get` and `config_set` read and write `.env` through `envfile`; secrets go out masked.
   - Settings, checks, and `pending_restart` use `envfile.read_effective`: `.env` with env vars on top.
@@ -236,6 +240,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `read_effective`: `.env` and `.env.example` keys, each env var value over the file value, as `Settings` loads them.
   - `env_overrides`: keys set as env vars; their `.env` value has no effect.
   - Maps short names like `api_key` and `server_address` to `.env` keys.
+  - `proxy_settings`: 1 `proxy` value becomes `PROXY_URL`, `PROXY_SERVER`, `PROXY_USERNAME`, and `PROXY_PASSWORD`.
   - `to_ws_url`: `https://h:p` becomes `wss://h:p/ws/worker`.
 - `service.py`
   - Reads the service state; runs `systemctl` start, stop, restart, and uninstall through `sudo`.
@@ -307,6 +312,10 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
 - `worker_shell/docker-compose.yml` holds every provider; each service sits in its provider's profile.
   - `PROVIDERS` in `.env` picks the profiles; `firecrawl` by default.
   - Plain `docker compose up -d` starts nothing; `worker-shell docker up` passes the profiles.
+- 1 outbound proxy serves every provider and job of a worker; HTTP proxies only.
+  - Firecrawl reads `PROXY_SERVER`, `PROXY_USERNAME`, `PROXY_PASSWORD`.
+  - Crawl4AI reads `CRAWL4AI_UPSTREAM_PROXY`, set from `PROXY_URL`; it ignores a proxy in a request.
+  - Crawl4AI asks the proxy for an IP address, not a hostname.
 
 ### Firecrawl
 

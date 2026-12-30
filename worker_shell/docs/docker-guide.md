@@ -179,6 +179,14 @@ docker exec worker-shell worker-shell docker restart
 
 - Check the result: `docker exec worker-shell worker-shell config`.
 
+### Proxy
+
+- Assign the proxy on the dashboard: Servers tab, Details and output, Proxy.
+  - The server sends it to the worker, which writes `/app/.env` and restarts the changed provider containers.
+  - With the published image, a new container loses `/app/.env`; the server sends the proxy again when the worker connects.
+- Keep `PROXY_URL`, `PROXY_SERVER`, `PROXY_USERNAME`, and `PROXY_PASSWORD` out of `environment:` and `-e`.
+  - These env vars override the dashboard proxy; the dashboard then shows `failed`.
+
 ### Upgrade
 
 1. Set the new tag in `image:`.
@@ -276,4 +284,5 @@ docker push ghcr.io/lumirank/worker-shell:0.1.0
 | Worker up, a provider down                 | `docker exec worker-shell worker-shell docker up`, then check `logs --provider NAME` |
 | Worker cannot reach a provider             | Check `network_mode: host`; on Docker Desktop turn on host networking |
 | Crawl4AI up, port closed                   | Set `CRAWL4AI_API_TOKEN`, then `docker exec worker-shell worker-shell docker restart` |
+| Proxy shows `failed`, env vars override it | Remove the `PROXY_*` keys from `environment:`, recreate the worker, then Try again on the dashboard |
 | Settings change has no effect              | `docker compose up -d`; `restart` keeps the old env values    |

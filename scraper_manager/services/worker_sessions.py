@@ -32,8 +32,8 @@ def use_worker_key(key: str) -> ApiKey | None:
         return use_api_key(session, hash_token(key), ApiKeyKind.WORKER)
 
 
-def worker_online(api_key_id: uuid.UUID, hello: Hello) -> tuple[uuid.UUID, bool]:
-    """Store the worker as online; its id and enabled flag."""
+def worker_online(api_key_id: uuid.UUID, hello: Hello) -> tuple[uuid.UUID, bool, bool]:
+    """Store the worker as online; its id, enabled, and if the server sets its proxy."""
     with SessionLocal() as session:
         return set_worker_online(
             session,

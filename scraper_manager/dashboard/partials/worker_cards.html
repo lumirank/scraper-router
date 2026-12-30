@@ -22,6 +22,7 @@
       <dl class="facts">
         <dt>Providers</dt><dd class="wrap" :class="$worker.providerDown(w) && 'danger-text'" x-text="$worker.providersText(w)"></dd>
         <dt>Docker</dt><dd class="wrap" x-text="$worker.dockerText(w)"></dd>
+        <dt>Proxy</dt><dd class="wrap" :class="w.proxy && w.proxy.state === 'failed' && 'danger-text'" x-text="$worker.proxyText(w)"></dd>
         <dt>Served</dt><dd class="wrap" x-text="$worker.servedText(w)"></dd>
         <dt>Succeeded</dt><dd x-text="$fmt.success($store.counts.of('servers', w.id)) || 'no calls'"></dd>
         <template x-if="w.failures_in_row"><dt>Failed in a row</dt></template>

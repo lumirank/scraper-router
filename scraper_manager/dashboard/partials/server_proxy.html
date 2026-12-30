@@ -1,0 +1,22 @@
+<!-- Proxy of the open server: picker, state, and why the last try failed -->
+<div class="block">
+  <div class="block-head">
+    <h3>Proxy</h3>
+    <template x-for="proxy in (server.proxy ? [server.proxy] : [])" :key="server.id">
+      <span class="pill" x-badge="['proxy', proxy.state]"></span>
+    </template>
+  </div>
+  <div class="form-row">
+    <label class="field field-grow">Scrapes and maps go through
+      <select class="input" x-model="proxyId" :disabled="savingProxy">
+        <option value="">No proxy</option>
+        <template x-for="proxy in proxies" :key="proxy.id">
+          <option :value="proxy.id" :selected="proxy.id === proxyId" x-text="proxy.name + ' (' + proxy.server + ')'"></option>
+        </template>
+      </select>
+    </label>
+    <button type="button" class="btn btn-primary" :disabled="savingProxy || !canApplyProxy(server)" x-on:click="applyProxy(server)" x-text="proxyFailed(server) ? 'Try again' : 'Apply'"></button>
+  </div>
+  <p class="note-bad wrap" x-show="proxyFailed(server)" x-text="proxyFailed(server) ? 'Proxy: ' + server.proxy.error : ''"></p>
+  <p class="field-note" x-text="proxyNote(server)"></p>
+</div>

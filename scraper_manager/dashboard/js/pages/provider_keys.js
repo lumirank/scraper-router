@@ -216,11 +216,23 @@ export function providerKeysPage() {
       return `${used} of ${this.amount(key, key.credit_limit)} ${period}`;
     },
 
+    // What the server's own count leaves of the key's limit; null when the provider
+    // shows a balance, or without a limit
+    limitLeft(key) {
+      if (!this.tracksOnlyHere(key.provider) || key.credit_limit === null) {
+        return null;
+      }
+      return Math.max(0, key.credit_limit - key.credits_used);
+    },
+
     // "1,234 of 3,000"; "1,400 (plan 1,000)" when coupon or extra credits top the plan
     creditsText(key) {
       if (key.credits_remaining === null) {
-        if (this.providerOf(key.provider)?.checks_credits === false) {
-          return 'not available';
+        if (this.tracksOnlyHere(key.provider)) {
+          const left = this.limitLeft(key);
+          return left === null
+            ? `${this.amount(key, key.credits_used)} used`
+            : `${this.amount(key, left)} of ${this.amount(key, key.credit_limit)}`;
         }
         return key.credits_error ? 'check failed' : 'not checked';
       }
@@ -240,17 +252,22 @@ export function providerKeysPage() {
       return key.credits_remaining <= key.plan_credits ? key.plan_credits - key.credits_remaining : null;
     },
 
-    // Credits left as a % of the plan, for the meter
+    // Credits left as a % of the plan, or of the limit, for the meter
     creditsPct(key) {
+      const left = this.limitLeft(key);
+      if (left !== null) {
+        return (left / key.credit_limit) * 100;
+      }
       if (!key.plan_credits || key.credits_remaining === null) {
         return null;
       }
       return Math.min(100, (key.credits_remaining / key.plan_credits) * 100);
     },
 
-    // Under 10% of the plan left
+    // Under 10% of the plan or limit left
     creditsLow(key) {
-      return key.plan_credits > 0 && key.credits_remaining !== null && key.credits_remaining / key.plan_credits < 0.1;
+      const pct = this.creditsPct(key);
+      return pct !== null && pct < 10;
     },
 
     // "1 match", "3 matches"

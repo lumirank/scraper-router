@@ -17,7 +17,7 @@ from sqlalchemy import (
     true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from core.enums import (
     ApiKeyKind,
@@ -26,6 +26,7 @@ from core.enums import (
     LimitPeriod,
     Operation,
     Provider,
+    ProxyState,
     ServedBy,
     values,
 )
@@ -52,6 +53,11 @@ CALL_ACTIVE_STATUSES = (CallStatus.QUEUED.value, CallStatus.RUNNING.value)
 JOB_SERVERS = (ServedBy.SELF_HOSTED.value, ServedBy.CLOUD_API.value)
 # When the spending under a key's credit limit starts again
 LIMIT_PERIODS = values(LimitPeriod)
+# Longest address of a proxy, and longest username or password
+PROXY_SERVER_MAX_LENGTH = 300
+PROXY_LOGIN_MAX_LENGTH = 300
+# Proxy states a worker row keeps; `applying` lives in the hub only
+PROXY_STATES = tuple(s for s in values(ProxyState) if s != ProxyState.APPLYING.value)
 # Longest worker_id a worker may send in hello
 WORKER_NAME_MAX_LENGTH = 100
 # Operations a call runs
@@ -184,12 +190,38 @@ class ProviderKey(Base):
     )
 
 
+class Proxy(Base):
+    """An outbound proxy workers scrape through; stored as is, since they log in with it."""
+
+    __tablename__ = "proxies"
+    __table_args__ = (UniqueConstraint("name", name="uq_proxies_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(KEY_NAME_MAX_LENGTH))
+    # http://host:port, without the login
+    server: Mapped[str] = mapped_column(String(PROXY_SERVER_MAX_LENGTH))
+    username: Mapped[str] = mapped_column(
+        String(PROXY_LOGIN_MAX_LENGTH), default="", server_default=""
+    )
+    password: Mapped[str] = mapped_column(
+        String(PROXY_LOGIN_MAX_LENGTH), default="", server_default=""
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.password)
+
+
 class Worker(Base):
     """A self-hosted worker: 1 row per worker key and worker_id from hello."""
 
     __tablename__ = "workers"
     __table_args__ = (
         UniqueConstraint("api_key_id", "name", name="uq_workers_api_key_id_name"),
+        _in_check("proxy_state", PROXY_STATES, "ck_workers_proxy_state"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -206,6 +238,16 @@ class Worker(Base):
     providers: Mapped[list] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
+    # Proxy an admin assigned; None: no proxy
+    proxy_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("proxies.id", ondelete="SET NULL"), index=True
+    )
+    # None: the server never set a proxy, or removed it; the worker keeps its own
+    proxy_state: Mapped[str | None] = mapped_column(String(16))
+    proxy_error: Mapped[str | None] = mapped_column(Text)
+    # Goes up on every change, so a slow apply can't mark a newer change done
+    proxy_revision: Mapped[int] = mapped_column(default=0, server_default="0")
+    proxy: Mapped[Proxy | None] = relationship(lazy="joined")
     jobs_completed: Mapped[int] = mapped_column(default=0, server_default="0")
     # Jobs that failed, timed out, or lost the connection
     jobs_failed: Mapped[int] = mapped_column(default=0, server_default="0")

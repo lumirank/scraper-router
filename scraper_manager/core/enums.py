@@ -272,6 +272,20 @@ class WorkerStatus(StrEnum):
     OFFLINE = "offline"
 
 
+class ProxyState(StrEnum):
+    """Where a worker's proxy change is.
+
+    - `pending`: waits for the worker to connect, or to finish its jobs.
+    - `applying`: the server sends it to the worker now.
+    - `applied`: the worker's providers use it.
+    - `failed`: the worker refused it or its containers did not start."""
+
+    PENDING = "pending"
+    APPLYING = "applying"
+    APPLIED = "applied"
+    FAILED = "failed"
+
+
 def values(enum: type[StrEnum]) -> tuple[str, ...]:
     """The enum's values, for database check constraints."""
     return tuple(member.value for member in enum)

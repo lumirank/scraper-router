@@ -39,6 +39,16 @@ from repos.provider_keys import (
     take_provider_key,
     update_provider_key,
 )
+from repos.proxies import (
+    ProxyTarget,
+    assign_proxy,
+    create_proxy,
+    delete_proxy,
+    finish_proxy,
+    get_proxy_target,
+    list_proxies,
+    update_proxy,
+)
 from repos.response_cache import (
     cache_call_counts,
     cache_entry_stats,
@@ -106,6 +116,14 @@ __all__ = [
     "sleep_provider_key",
     "spend_provider_key",
     "take_provider_key",
+    "ProxyTarget",
+    "assign_proxy",
+    "create_proxy",
+    "delete_proxy",
+    "finish_proxy",
+    "get_proxy_target",
+    "list_proxies",
+    "update_proxy",
     "cache_call_counts",
     "cache_entry_stats",
     "delete_cache_entry",

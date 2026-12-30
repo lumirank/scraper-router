@@ -30,16 +30,18 @@ def admin_list_workers(db: DbSession, user: CurrentUser):
     "/admin/workers/{worker_id}",
     response_model=WorkerOut,
     tags=["Workers"],
-    responses=errors(401, 404),
+    responses=errors(401, 404, texts={404: "No worker or proxy with this id."}),
 )
 def admin_update_worker(
     worker_id: uuid.UUID, body: WorkerUpdate, db: DbSession, user: CurrentUser
 ):
-    """Enable or disable a worker.
+    """Update a worker.
 
-    A disabled worker gets no new jobs; running jobs finish.
-    The setting survives reconnects and restarts."""
-    return workers.set_enabled(db, worker_id, body.enabled)
+    Changes only the fields sent. A disabled worker gets no new jobs; running
+    jobs finish. A new `proxy_id` applies in the background, or on the next
+    connect of an offline worker; `proxy.state` shows how it goes, and sending
+    the same `proxy_id` tries again. Both survive reconnects and restarts."""
+    return workers.update(db, worker_id, body)
 
 
 @router.get(

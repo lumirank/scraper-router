@@ -191,3 +191,38 @@ def test_set_warns_when_env_var_overrides(tmp_path, monkeypatch, capsys):
 
     assert "warning: env var WORKER_API_KEY overrides" in capsys.readouterr().out
     assert envfile.read_env(env)["WORKER_API_KEY"] == "filekey"
+
+
+def test_proxy_setting_writes_every_key(tmp_path):
+    updates = envfile.resolve("proxy", "http://us%24er:p%40s%23$x@gw.example.com:8000", set())
+    assert updates == {
+        "PROXY_URL": "http://us%24er:p%40s%23%24x@gw.example.com:8000",
+        "PROXY_SERVER": "http://gw.example.com:8000",
+        "PROXY_USERNAME": "us$er",
+        "PROXY_PASSWORD": "p@s#$x",
+    }
+    env = tmp_path / ".env"
+    envfile.write_env(env, updates)
+    assert "PROXY_PASSWORD='p@s#$x'" in env.read_text()
+    assert envfile.read_env(env) == updates
+
+
+def test_proxy_setting_clears_every_key():
+    assert envfile.resolve("PROXY_URL", "", {"PROXY_URL"}) == dict.fromkeys(envfile.PROXY_KEYS, "")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "socks5://u:hunter2@h:1",
+        "http://u:hunter2@h",
+        "http://u:hunter2@h:99999",
+        "http://u:hunter2@h:80/path",
+        "http://u:hunter2%27@h:80",
+        "http://:hunter2@h:80",
+    ],
+)
+def test_proxy_setting_rejects_bad_address_without_the_password(value):
+    with pytest.raises(envfile.SettingError) as error:
+        envfile.resolve("proxy", value, set())
+    assert "hunter2" not in str(error.value)

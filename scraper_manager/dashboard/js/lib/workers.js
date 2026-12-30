@@ -54,6 +54,15 @@ export function servedText(worker) {
   return `${worker.jobs_completed} completed, ${worker.jobs_failed} failed, ${worker.jobs_rejected} refused`;
 }
 
+// The proxy the server sets on the worker
+export function proxyText(worker) {
+  const proxy = worker.proxy;
+  if (!proxy) {
+    return 'none set here';
+  }
+  return `${proxy.name || 'removing'}, ${proxy.state}`;
+}
+
 // Slots in use as a % of the worker's concurrency
 export function slotsPct(worker) {
   return worker.concurrency ? Math.min(100, (worker.pending / worker.concurrency) * 100) : 0;
@@ -64,4 +73,4 @@ export function isDim(worker) {
   return worker.status === 'offline' || worker.status === 'disabled';
 }
 
-export const workers = { report, providerDown, providersText, dockerText, systemText, servedText, slotsPct, isDim };
+export const workers = { report, providerDown, providersText, dockerText, systemText, servedText, proxyText, slotsPct, isDim };

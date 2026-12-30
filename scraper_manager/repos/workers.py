@@ -17,8 +17,9 @@ def set_worker_online(
     name: str,
     concurrency: int,
     providers: list[str],
-) -> tuple[uuid.UUID, bool]:
-    """Upsert the worker from a hello; return its id and enabled."""
+) -> tuple[uuid.UUID, bool, bool]:
+    """Upsert the worker from a hello; its id, enabled, and if the server sets its
+    proxy."""
     now = datetime.now(UTC)
     values = {
         "online": True,
@@ -31,10 +32,10 @@ def set_worker_online(
         insert(Worker)
         .values(id=uuid.uuid4(), api_key_id=api_key_id, name=name, **values)
         .on_conflict_do_update(constraint="uq_workers_api_key_id_name", set_=values)
-        .returning(Worker.id, Worker.enabled)
+        .returning(Worker.id, Worker.enabled, Worker.proxy_state)
     ).one()
     session.commit()
-    return row.id, row.enabled
+    return row.id, row.enabled, row.proxy_state is not None
 
 
 def set_worker_offline(session: Session, worker_id: uuid.UUID):

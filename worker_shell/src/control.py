@@ -140,6 +140,11 @@ class ControlHandler:
     def _effective_env(self) -> dict[str, str]:
         return envfile.read_effective(self._env_file, self._env_example_file)
 
+    def _proxy_env(self) -> dict[str, str]:
+        """Proxy settings; only the containers read them, so `docker_up` applies them."""
+        current = self._effective_env()
+        return {key: current[key] for key in envfile.PROXY_KEYS if key in current}
+
     async def _worker_status(self, request: ControlRequest) -> dict[str, Any]:
         get = self._stat
         current = self._effective_env()
@@ -227,7 +232,9 @@ class ControlHandler:
 
     async def _docker_up(self, request: ControlRequest) -> dict[str, Any]:
         async with self._exclusive(request.type):
+            proxy = self._proxy_env()
             await asyncio.to_thread(containers.up, pull=request.pull, capture=True)
+            self._loaded_env.update(proxy)
             await self._wait_for_api(request)
         return await self._docker_data()
 
@@ -238,7 +245,9 @@ class ControlHandler:
 
     async def _docker_restart(self, request: ControlRequest) -> dict[str, Any]:
         async with self._exclusive(request.type):
+            proxy = self._proxy_env()
             await asyncio.to_thread(containers.restart, capture=True)
+            self._loaded_env.update(proxy)
             await self._wait_for_api(request)
         return await self._docker_data()
 

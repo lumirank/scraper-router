@@ -1800,7 +1800,7 @@
         "tags": [
           "Workers"
         ],
-        "summary": "Enable or disable a worker.",
+        "summary": "Update a worker.",
         "operationId": "admin_update_worker_admin_workers__worker_id__patch",
         "parameters": [
           {
@@ -1847,7 +1847,7 @@
             }
           },
           "404": {
-            "description": "No such id.",
+            "description": "No worker or proxy with this id.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1867,7 +1867,7 @@
             }
           }
         },
-        "description": "A disabled worker gets no new jobs; running jobs finish.\nThe setting survives reconnects and restarts.",
+        "description": "Changes only the fields sent. A disabled worker gets no new jobs; running\njobs finish. A new `proxy_id` applies in the background, or on the next\nconnect of an offline worker; `proxy.state` shows how it goes, and sending\nthe same `proxy_id` tries again. Both survive reconnects and restarts.",
         "security": [
           {
             "Session": []
@@ -2105,6 +2105,263 @@
           }
         },
         "description": "The job leaves the worker queue now. A `firecrawl` job goes on to the\nself-hosted Firecrawl when it is set; then, as on a failure, the call moves to\nthe next listed provider, such as `firecrawl_cloud`.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/proxies": {
+      "post": {
+        "tags": [
+          "Proxies"
+        ],
+        "summary": "Add a proxy.",
+        "operationId": "admin_create_proxy_admin_proxies_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken, or a password has no username.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "No worker uses it until Update worker assigns it with `proxy_id`.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Proxies"
+        ],
+        "summary": "List proxies.",
+        "operationId": "admin_list_proxies_admin_proxies_get",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProxyOut"
+                  },
+                  "title": "Response Admin List Proxies Admin Proxies Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every proxy by name, with its worker count.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/admin/proxies/{proxy_id}": {
+      "patch": {
+        "tags": [
+          "Proxies"
+        ],
+        "summary": "Update a proxy.",
+        "operationId": "admin_update_proxy_admin_proxies__proxy_id__patch",
+        "parameters": [
+          {
+            "name": "proxy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proxy Id"
+            },
+            "description": "The proxy's id (`id` from List proxies)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken, or a password has no username.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Changes only the fields sent. A new address or login goes to every worker\nassigned to it: running jobs finish, then its provider containers restart.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Proxies"
+        ],
+        "summary": "Delete a proxy.",
+        "operationId": "admin_delete_proxy_admin_proxies__proxy_id__delete",
+        "parameters": [
+          {
+            "name": "proxy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proxy Id"
+            },
+            "description": "The proxy's id (`id` from List proxies)."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Its workers go back to a direct connection.",
         "security": [
           {
             "Session": []
@@ -5994,6 +6251,176 @@
         "title": "ProviderSupportOut",
         "description": "What a provider can run, whether or not it is available now."
       },
+      "ProxyCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "description": "Any name, 1 to 100 characters; no 2 proxies share one.",
+            "examples": [
+              "residential-us"
+            ]
+          },
+          "server": {
+            "type": "string",
+            "maxLength": 293,
+            "pattern": "^[^\\s\\x00]+$",
+            "title": "Server",
+            "description": "Its address, `http://host:port`; HTTP proxies only, for http and https pages.",
+            "examples": [
+              "http://gate.example.com:8000"
+            ]
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
+            "title": "Username",
+            "description": "Its username; empty without a login.",
+            "default": "",
+            "examples": [
+              "customer-1"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
+            "title": "Password",
+            "description": "Its password; no reply shows it.",
+            "default": "",
+            "examples": [
+              "..."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "server"
+        ],
+        "title": "ProxyCreate",
+        "description": "A proxy to assign to workers."
+      },
+      "ProxyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The proxy's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Its name."
+          },
+          "server": {
+            "type": "string",
+            "title": "Server",
+            "description": "Its address, `http://host:port`."
+          },
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "description": "Its username; empty without a login."
+          },
+          "has_password": {
+            "type": "boolean",
+            "title": "Has Password",
+            "description": "True when it has a password."
+          },
+          "workers": {
+            "type": "integer",
+            "title": "Workers",
+            "description": "Workers assigned to it.",
+            "default": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When it was added."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "server",
+          "username",
+          "has_password",
+          "created_at"
+        ],
+        "title": "ProxyOut",
+        "description": "A proxy, without its password."
+      },
+      "ProxyState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "applying",
+          "applied",
+          "failed"
+        ],
+        "title": "ProxyState",
+        "description": "Where a worker's proxy change is.\n\n- `pending`: waits for the worker to connect, or to finish its jobs.\n- `applying`: the server sends it to the worker now.\n- `applied`: the worker's providers use it.\n- `failed`: the worker refused it or its containers did not start."
+      },
+      "ProxyUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "description": "Its new name.",
+            "default": "",
+            "examples": [
+              "residential-us"
+            ]
+          },
+          "server": {
+            "type": "string",
+            "maxLength": 293,
+            "pattern": "^[^\\s\\x00]+$",
+            "title": "Server",
+            "description": "Its new address, `http://host:port`.",
+            "default": "",
+            "examples": [
+              "http://gate.example.com:8000"
+            ]
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
+            "title": "Username",
+            "description": "Its new username; empty removes it.",
+            "default": "",
+            "examples": [
+              "customer-1"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
+            "title": "Password",
+            "description": "Its new password; empty removes it.",
+            "default": "",
+            "examples": [
+              "..."
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ProxyUpdate",
+        "description": "A change to a proxy; fields left out stay as they are."
+      },
       "ScrapeRequest": {
         "properties": {
           "providers": {
@@ -7359,6 +7786,17 @@
             "title": "Status Report",
             "description": "Its latest `worker_status_result`: checks, queue, Docker, providers,\nand system state. See docs/websocket_protocol.md."
           },
+          "proxy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerProxyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The proxy every scrape and map of it goes through; null when the server sets\nnone."
+          },
           "concurrency": {
             "type": "integer",
             "title": "Concurrency",
@@ -7440,6 +7878,7 @@
           "health_error",
           "checked_at",
           "status_report",
+          "proxy",
           "concurrency",
           "jobs_completed",
           "jobs_failed",
@@ -7463,6 +7902,60 @@
         ],
         "title": "WorkerOutcome",
         "description": "How a worker try ended.\n\n- `ok`: the worker returned the data.\n- `rejected`: the worker refused the job: queue full, duplicate, or a provider it does not run.\n- `failed`: the worker ran the job and it failed, or its reply missed a requested format.\n- `timeout`: no reply in time.\n- `disconnected`: the websocket closed before the reply."
+      },
+      "WorkerProxyOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "The proxy's id; null while the worker still has to drop its proxy."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The proxy's name; null with a null `id`."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProxyState",
+            "description": "Where the change is; every value is in `ProxyState`."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last try failed; null otherwise."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "state",
+          "error"
+        ],
+        "title": "WorkerProxyOut",
+        "description": "The proxy the server sets on a worker."
       },
       "WorkerStats": {
         "properties": {
@@ -7528,17 +8021,31 @@
             "type": "boolean",
             "title": "Enabled",
             "description": "False: no new jobs; running jobs finish.",
+            "default": true,
             "examples": [
               false
+            ]
+          },
+          "proxy_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Id",
+            "description": "`id` from List proxies; null removes the worker's proxy. The worker's running\njobs finish first, then its provider containers restart.",
+            "examples": [
+              null
             ]
           }
         },
         "type": "object",
-        "required": [
-          "enabled"
-        ],
         "title": "WorkerUpdate",
-        "description": "A change to a worker."
+        "description": "A change to a worker; fields left out stay as they are."
       },
       "ValidationIssue": {
         "description": "1 problem with the request.",
@@ -7664,6 +8171,10 @@
     {
       "name": "Workers",
       "description": "Self-hosted workers that connect over the /ws/worker websocket."
+    },
+    {
+      "name": "Proxies",
+      "description": "Outbound proxies, such as residential ones; Update worker assigns 1 to a worker."
     },
     {
       "name": "Service",

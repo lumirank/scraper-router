@@ -6,8 +6,21 @@ from typing import Literal
 
 from pydantic import Field
 
-from core.enums import Operation, Provider, WorkerStatus
+from core.enums import Operation, Provider, ProxyState, WorkerStatus
 from schemas.common import DocModel
+
+
+class WorkerProxyOut(DocModel):
+    """The proxy the server sets on a worker."""
+
+    id: uuid.UUID | None
+    """The proxy's id; null while the worker still has to drop its proxy."""
+    name: str | None
+    """The proxy's name; null with a null `id`."""
+    state: ProxyState
+    """Where the change is; every value is in `ProxyState`."""
+    error: str | None
+    """Why the last try failed; null otherwise."""
 
 
 class WorkerOut(DocModel):
@@ -44,6 +57,9 @@ class WorkerOut(DocModel):
     status_report: dict | None
     """Its latest `worker_status_result`: checks, queue, Docker, providers,
     and system state. See docs/websocket_protocol.md."""
+    proxy: WorkerProxyOut | None
+    """The proxy every scrape and map of it goes through; null when the server sets
+    none."""
     concurrency: int
     """Jobs it runs at once, from the latest hello."""
     jobs_completed: int
@@ -63,10 +79,13 @@ class WorkerOut(DocModel):
 
 
 class WorkerUpdate(DocModel):
-    """A change to a worker."""
+    """A change to a worker; fields left out stay as they are."""
 
-    enabled: bool = Field(examples=[False])
+    enabled: bool = Field(default=True, examples=[False])
     """False: no new jobs; running jobs finish."""
+    proxy_id: uuid.UUID | None = Field(default=None, examples=[None])
+    """`id` from List proxies; null removes the worker's proxy. The worker's running
+    jobs finish first, then its provider containers restart."""
 
 
 class WorkerJobSend(DocModel):

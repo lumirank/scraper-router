@@ -1566,7 +1566,7 @@
           ]
         },
         {
-          "name": "Enable or disable a worker",
+          "name": "Update a worker",
           "request": {
             "method": "PATCH",
             "header": [],
@@ -1586,7 +1586,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"enabled\": false\n}",
+              "raw": "{\n  \"enabled\": false,\n  \"proxy_id\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1775,6 +1775,203 @@
                 "worker-jobs",
                 "{{worker_job_id}}",
                 "send-to-cloud"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/provider-keys\")) pm.collectionVariables.set(\"provider_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Proxies",
+      "item": [
+        {
+          "name": "Add a proxy",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/proxies",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "proxies"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"residential-us\",\n  \"server\": \"http://gate.example.com:8000\",\n  \"username\": \"customer-1\",\n  \"password\": \"...\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/provider-keys\")) pm.collectionVariables.set(\"provider_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List proxies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/proxies",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "proxies"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/provider-keys\")) pm.collectionVariables.set(\"provider_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update a proxy",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/proxies/{{proxy_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "proxies",
+                "{{proxy_id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"residential-us\",\n  \"server\": \"http://gate.example.com:8000\",\n  \"username\": \"customer-1\",\n  \"password\": \"...\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.headers.get(\"Content-Type\", \"\").includes(\"json\")) {",
+                  "  const body = pm.response.json();",
+                  "  const path = pm.request.url.getPath();",
+                  "  const first = Array.isArray(body) ? body[0] : body;",
+                  "  if (first && first.id) {",
+                  "    if (path.includes(\"/admin/api-keys\")) pm.collectionVariables.set(\"key_id\", first.id);",
+                  "    if (path.includes(\"/admin/provider-keys\")) pm.collectionVariables.set(\"provider_key_id\", first.id);",
+                  "    if (path.includes(\"/admin/calls\")) pm.collectionVariables.set(\"call_id\", first.id);",
+                  "  }",
+                  "  if (body.data && body.data.job_id) pm.collectionVariables.set(\"job_id\", body.data.job_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete a proxy",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{BASE}}/admin/proxies/{{proxy_id}}",
+              "host": [
+                "{{BASE}}"
+              ],
+              "path": [
+                "admin",
+                "proxies",
+                "{{proxy_id}}"
               ]
             },
             "auth": {

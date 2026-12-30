@@ -17,6 +17,7 @@
 - [Routes](#routes)
 - [Reply shape](#reply-shape)
 - [Cache](#cache)
+- [Proxies](#proxies)
 - [Scrape](#scrape)
 - [Map](#map)
 - [Search](#search)
@@ -193,7 +194,7 @@ How the server knows what a key has spent. "Outside use" is what the key spends 
 |---|---|---|---|---|
 | `firecrawl_cloud` | credits | The account balance goes down | Yes | Shown |
 | `tavily_cloud` | credits | The cost in each reply | No | Shown |
-| `exa_cloud` | US dollars | The cost in each reply | No | Not available |
+| `exa_cloud` | US dollars | The cost in each reply | No | The limit minus counted spending; without a limit, the spending |
 | `tinyfish_cloud` | US dollars | The account balance goes down | Yes | Shown |
 
 - The server reads the balance when it starts, every 15 minutes, when you add a key, and when you click Check credits. `FIRECRAWL_CREDITS_CHECK_SECONDS` changes the 15 minutes for all providers.
@@ -349,6 +350,45 @@ The server saves successful scrape, map, and search replies, for 1 hour by defau
 A fresh result reads the live page, with 2 exceptions: `tavily_cloud` can return Tavily's own copy, and `exa_cloud` returns its last copy when the live page does not load.
 
 **For admins.** The Settings page sets how long replies stay, and `0` turns the cache off. Until you set it there, `CACHE_TTL_SECONDS` applies. The Cache page lists and deletes saved replies.
+
+## Proxies
+
+A worker can load pages through an outbound proxy, such as a residential one. An admin sets it per worker; a request has no proxy field.
+
+- Every scrape and map of a worker with a proxy goes through it, on `firecrawl` and `crawl4ai`.
+- Each worker has 1 proxy at a time; several workers can share 1.
+- The server does not look at proxies when it picks a worker. A retry on another worker or provider can go out without one.
+- The `_cloud` providers and the self-hosted Firecrawl of `SELF_HOSTED_FIRECRAWL_URL` do not use these proxies.
+- A saved reply can come from before the proxy was set. Send `"ignore_cache": true` for a fresh one.
+
+**For admins.** Set a proxy on the dashboard:
+
+1. Proxies page: add a proxy with its name, `http://host:port`, username, and password.
+2. Servers page: click Details and output on a worker, pick the proxy, and click Apply.
+
+- Running jobs get up to 5 minutes to finish; then the worker's provider containers restart. New jobs wait.
+- An offline worker gets its proxy when it connects.
+- HTTP proxies only; they carry http and https pages.
+- `crawl4ai` asks the proxy for an IP address, not a hostname; check that your proxy accepts this.
+
+The state next to the proxy shows how it goes:
+
+| State | Meaning |
+|---|---|
+| `pending` | Waits for the worker to connect |
+| `applying` | The server sends it to the worker now |
+| `applied` | The worker uses it |
+| `failed` | The worker did not take it; the dashboard shows the reason. The worker still takes jobs, maybe without the proxy |
+
+The same over HTTP, with a dashboard session:
+
+| Route | What it does |
+|---|---|
+| `POST /admin/proxies` | Add a proxy |
+| `GET /admin/proxies` | List proxies; passwords stay hidden |
+| `PATCH /admin/proxies/{proxy_id}` | Change a proxy; its workers get the change |
+| `DELETE /admin/proxies/{proxy_id}` | Delete a proxy; its workers stop using it |
+| `PATCH /admin/workers/{worker_id}` | Set `proxy_id` on a worker; null removes it |
 
 ## Scrape
 
@@ -867,6 +907,7 @@ These carry a `detail` text, such as `{"detail": "Not signed in"}`:
 | Calls | `GET /admin/calls`, `GET /admin/calls/{call_id}`, `GET /admin/stats`, `GET /admin/call-counts` |
 | Cache | `GET`, `PATCH`, `DELETE /admin/cache`; `GET /admin/cache/entries`; `GET`, `DELETE /admin/cache/entries/{entry_id}` |
 | Workers | `GET /admin/workers`, `PATCH /admin/workers/{worker_id}`, `GET /admin/worker-jobs` |
+| Proxies | `POST`, `GET /admin/proxies`; `PATCH`, `DELETE /admin/proxies/{proxy_id}` |
 | Worker jobs | `POST /admin/worker-jobs/{id}/cancel`, `/send-to-worker`, `/send-to-cloud` |
 
 - `GET /admin/calls` filters: `status` ([CallStatus](#callstatus), repeatable), `operation` ([Operation](#operation)), `provider` ([Provider](#provider)), `served_by` ([ServedBy](#servedby) or `none`), `client`, `worker`, `q`, `since`, `until`, `active`.

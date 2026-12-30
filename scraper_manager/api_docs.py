@@ -100,6 +100,11 @@ TAGS = [
         "name": "Workers",
         "description": "Self-hosted workers that connect over the /ws/worker websocket.",
     },
+    {
+        "name": "Proxies",
+        "description": "Outbound proxies, such as residential ones; Update worker "
+        "assigns 1 to a worker.",
+    },
     {"name": "Service", "description": "Health check."},
 ]
 
@@ -110,6 +115,7 @@ PATH_PARAMS = {
     "call_id": "The call's id (`id` from List calls).",
     "job_id": "The crawl's id (`data.job_id` from Start a crawl).",
     "worker_job_id": "The job's id (`id` from List worker jobs).",
+    "proxy_id": "The proxy's id (`id` from List proxies).",
     "worker_id": "The worker's id (`id` from List workers).",
 }
 

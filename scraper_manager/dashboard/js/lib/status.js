@@ -19,6 +19,8 @@ const TONES = {
   served: { worker: 'neutral', self_hosted: 'neutral', cloud_api: 'api', cache: 'green', none: 'red' },
   workerTry: { ok: 'green', rejected: 'red', failed: 'red', timeout: 'red', disconnected: 'red' },
   keyTry: { replied: 'green', rate_limited: 'amber', out_of_credits: 'amber', error: 'red' },
+  // Where a worker's proxy change is
+  proxy: { pending: 'gray', applying: 'blue', applied: 'green', failed: 'red' },
   check: { ok: 'green', failed: 'red' },
   count: {
     queued: 'gray',

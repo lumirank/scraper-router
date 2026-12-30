@@ -336,6 +336,7 @@ docker compose up -d
 2. Provider keys tab: add a key for each cloud provider, such as `firecrawl_cloud`, set a credit limit, and check its credits.
 3. Access keys tab: create a key of kind `client` for each app.
 4. Send a request with that key; the Calls tab shows it.
+5. Optional: [set a proxy](#worker-proxy) for a worker, such as a residential one.
 
 - Add a dashboard user later:
   - Docker: `docker compose exec server python main.py --create-user NAME`
@@ -382,17 +383,32 @@ docker compose up -d
 | `crawl4ai_token` | `CRAWL4AI_API_TOKEN` | Required with `crawl4ai` |
 | `crawl4ai_port` | `CRAWL4AI_PORT` | Also sets `CRAWL4AI_URL` |
 | `crawl4ai_tag` | `CRAWL4AI_TAG` | `unclecode/crawl4ai` image tag |
+| `proxy` | `PROXY_URL` | `http://user:pass@host:port`; empty uses none |
 | `log_level` | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 
 - Example: `worker-shell set concurrency=4 name=home-pc providers=firecrawl,crawl4ai`.
 - In Docker, set the same keys in `.env` beside the compose file, then recreate the worker:
   - `cd /opt/worker-shell && docker compose up -d --force-recreate worker`
   - `docker compose restart` keeps the old values.
+  - Set the proxy on the dashboard instead; it needs no key in `.env`.
   - Details: [`worker_shell/docs/docker-guide.md`](./worker_shell/docs/docker-guide.md#change-settings).
 
 </details>
 
 - Every command and key: [`worker_shell/README.md`](./worker_shell/README.md).
+
+### Worker Proxy
+
+1. Proxies tab: add a proxy with its name, `http://host:port`, username, and password.
+2. Servers tab: click Details and output on a worker, pick the proxy, and click Apply.
+
+- Every scrape and map of that worker goes through the proxy; each worker has 1 proxy at a time.
+- Running jobs get up to 5 minutes to finish; then the provider containers restart. New jobs wait.
+- An offline worker gets its proxy when it connects.
+- HTTP proxies only; they carry http and https pages.
+- Crawl4AI asks the proxy for an IP address, not a hostname; check that your proxy accepts this.
+- Cached replies from before the change stay until they expire.
+- Without the dashboard, on a native install: `worker-shell set 'proxy=http://user:pass@host:port'`.
 
 ## Server Settings
 

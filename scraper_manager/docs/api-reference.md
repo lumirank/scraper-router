@@ -55,11 +55,15 @@ Authentication:
 | `GET` | `/admin/cache/entries/{entry_id}` | [Get a cached reply](#get-a-cached-reply) |
 | `DELETE` | `/admin/cache/entries/{entry_id}` | [Invalidate a cached reply](#invalidate-a-cached-reply) |
 | `GET` | `/admin/workers` | [List workers](#list-workers) |
-| `PATCH` | `/admin/workers/{worker_id}` | [Enable or disable a worker](#enable-or-disable-a-worker) |
+| `PATCH` | `/admin/workers/{worker_id}` | [Update a worker](#update-a-worker) |
 | `GET` | `/admin/worker-jobs` | [List worker jobs](#list-worker-jobs) |
 | `POST` | `/admin/worker-jobs/{worker_job_id}/cancel` | [Cancel a queued job](#cancel-a-queued-job) |
 | `POST` | `/admin/worker-jobs/{worker_job_id}/send-to-worker` | [Send a queued job to a worker](#send-a-queued-job-to-a-worker) |
 | `POST` | `/admin/worker-jobs/{worker_job_id}/send-to-cloud` | [Send a queued job to the cloud](#send-a-queued-job-to-the-cloud) |
+| `POST` | `/admin/proxies` | [Add a proxy](#add-a-proxy) |
+| `GET` | `/admin/proxies` | [List proxies](#list-proxies) |
+| `PATCH` | `/admin/proxies/{proxy_id}` | [Update a proxy](#update-a-proxy) |
+| `DELETE` | `/admin/proxies/{proxy_id}` | [Delete a proxy](#delete-a-proxy) |
 | `GET` | `/health` | [Check health](#check-health) |
 
 ## Scrape
@@ -966,11 +970,11 @@ Every worker that ever sent a hello, online first, with its job counts and live 
 | `200` | array of [WorkerOut](#workerout) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 
-### Enable or disable a worker
+### Update a worker
 
 `PATCH /admin/workers/{worker_id}`
 
-A disabled worker gets no new jobs; running jobs finish. The setting survives reconnects and restarts.
+Changes only the fields sent. A disabled worker gets no new jobs; running jobs finish. A new `proxy_id` applies in the background, or on the next connect of an offline worker; `proxy.state` shows how it goes, and sending the same `proxy_id` tries again. Both survive reconnects and restarts.
 
 **Auth:** `Session`
 
@@ -984,11 +988,13 @@ A disabled worker gets no new jobs; running jobs finish. The setting survives re
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `enabled` | boolean | yes |  | False: no new jobs; running jobs finish. |
+| `enabled` | boolean | no | `true` | False: no new jobs; running jobs finish. |
+| `proxy_id` | string (uuid) or null | no |  | `id` from List proxies; null removes the worker's proxy. The worker's running jobs finish first, then its provider containers restart. |
 
 ```json
 {
-  "enabled": false
+  "enabled": false,
+  "proxy_id": null
 }
 ```
 
@@ -998,7 +1004,7 @@ A disabled worker gets no new jobs; running jobs finish. The setting survives re
 |---|---|---|
 | `200` | [WorkerOut](#workerout) | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
-| `404` | [ApiError](#apierror) | No such id. |
+| `404` | [ApiError](#apierror) | No worker or proxy with this id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
 ### List worker jobs
@@ -1089,6 +1095,125 @@ The job leaves the worker queue now. A `firecrawl` job goes on to the self-hoste
 | `204` | none | Success. |
 | `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
 | `404` | [ApiError](#apierror) | No queued job with this id. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+## Proxies
+
+Outbound proxies, such as residential ones; Update worker assigns 1 to a worker.
+
+### Add a proxy
+
+`POST /admin/proxies`
+
+No worker uses it until Update worker assigns it with `proxy_id`.
+
+**Auth:** `Session`
+
+**Request body:** [`ProxyCreate`](#proxycreate)
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  | Any name, 1 to 100 characters; no 2 proxies share one. |
+| `server` | string | yes |  | Its address, `http://host:port`; HTTP proxies only, for http and https pages. |
+| `username` | string | no | `""` | Its username; empty without a login. |
+| `password` | string | no | `""` | Its password; no reply shows it. |
+
+```json
+{
+  "name": "residential-us",
+  "server": "http://gate.example.com:8000",
+  "username": "customer-1",
+  "password": "..."
+}
+```
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `201` | [ProxyOut](#proxyout) | Created. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `409` | [ApiError](#apierror) | The name is taken, or a password has no username. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+### List proxies
+
+`GET /admin/proxies`
+
+Every proxy by name, with its worker count.
+
+**Auth:** `Session`
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | array of [ProxyOut](#proxyout) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+
+### Update a proxy
+
+`PATCH /admin/proxies/{proxy_id}`
+
+Changes only the fields sent. A new address or login goes to every worker assigned to it: running jobs finish, then its provider containers restart.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `proxy_id` | string (uuid) | The proxy's id (`id` from List proxies). |
+
+**Request body:** [`ProxyUpdate`](#proxyupdate)
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string | no | `""` | Its new name. |
+| `server` | string | no | `""` | Its new address, `http://host:port`. |
+| `username` | string | no | `""` | Its new username; empty removes it. |
+| `password` | string | no | `""` | Its new password; empty removes it. |
+
+```json
+{
+  "name": "residential-us",
+  "server": "http://gate.example.com:8000",
+  "username": "customer-1",
+  "password": "..."
+}
+```
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `200` | [ProxyOut](#proxyout) | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
+| `409` | [ApiError](#apierror) | The name is taken, or a password has no username. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
+### Delete a proxy
+
+`DELETE /admin/proxies/{proxy_id}`
+
+Its workers go back to a direct connection.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `proxy_id` | string (uuid) | The proxy's id (`id` from List proxies). |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `204` | none | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
 ## Service
@@ -1871,6 +1996,53 @@ What a provider can run, whether or not it is available now.
 | `formats` | array of [PageFormat](#pageformat) | yes |  | The page formats it returns. |
 | `map_ports` | boolean | yes |  | True when it maps a URL with a port, such as `https://example.com:8443`. |
 
+### ProxyCreate
+
+A proxy to assign to workers.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  | Any name, 1 to 100 characters; no 2 proxies share one. |
+| `server` | string | yes |  | Its address, `http://host:port`; HTTP proxies only, for http and https pages. |
+| `username` | string | no | `""` | Its username; empty without a login. |
+| `password` | string | no | `""` | Its password; no reply shows it. |
+
+### ProxyOut
+
+A proxy, without its password.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string (uuid) | yes |  | The proxy's id. |
+| `name` | string | yes |  | Its name. |
+| `server` | string | yes |  | Its address, `http://host:port`. |
+| `username` | string | yes |  | Its username; empty without a login. |
+| `has_password` | boolean | yes |  | True when it has a password. |
+| `workers` | integer | no | `0` | Workers assigned to it. |
+| `created_at` | string (date-time) | yes |  | When it was added. |
+
+### ProxyState
+
+Where a worker's proxy change is.
+
+- `pending`: waits for the worker to connect, or to finish its jobs.
+- `applying`: the server sends it to the worker now.
+- `applied`: the worker's providers use it.
+- `failed`: the worker refused it or its containers did not start.
+
+One of: `pending`, `applying`, `applied`, `failed`.
+
+### ProxyUpdate
+
+A change to a proxy; fields left out stay as they are.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string | no | `""` | Its new name. |
+| `server` | string | no | `""` | Its new address, `http://host:port`. |
+| `username` | string | no | `""` | Its new username; empty removes it. |
+| `password` | string | no | `""` | Its new password; empty removes it. |
+
 ### ScrapeRequest
 
 A page to scrape and what to return.
@@ -2159,6 +2331,7 @@ A self-hosted worker with its job counts.
 | `health_error` | string or null | yes |  | Why its latest heartbeat failed, or which provider APIs are down; null when all is well. |
 | `checked_at` | string (date-time) or null | yes |  | When its latest heartbeat ended; null before the first one. |
 | `status_report` | object or null | yes |  | Its latest `worker_status_result`: checks, queue, Docker, providers, and system state. See docs/websocket_protocol.md. |
+| `proxy` | [WorkerProxyOut](#workerproxyout) or null | yes |  | The proxy every scrape and map of it goes through; null when the server sets none. |
 | `concurrency` | integer | yes |  | Jobs it runs at once, from the latest hello. |
 | `jobs_completed` | integer | yes |  | Jobs it completed. |
 | `jobs_failed` | integer | yes |  | Jobs that failed, timed out, or lost the connection. |
@@ -2179,6 +2352,17 @@ How a worker try ended.
 - `disconnected`: the websocket closed before the reply.
 
 One of: `ok`, `rejected`, `failed`, `timeout`, `disconnected`.
+
+### WorkerProxyOut
+
+The proxy the server sets on a worker.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string (uuid) or null | yes |  | The proxy's id; null while the worker still has to drop its proxy. |
+| `name` | string or null | yes |  | The proxy's name; null with a null `id`. |
+| `state` | [ProxyState](#proxystate) | yes |  | Where the change is; every value is in `ProxyState`. |
+| `error` | string or null | yes |  | Why the last try failed; null otherwise. |
 
 ### WorkerStats
 
@@ -2208,11 +2392,12 @@ One of: `ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`.
 
 ### WorkerUpdate
 
-A change to a worker.
+A change to a worker; fields left out stay as they are.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `enabled` | boolean | yes |  | False: no new jobs; running jobs finish. |
+| `enabled` | boolean | no | `true` | False: no new jobs; running jobs finish. |
+| `proxy_id` | string (uuid) or null | no |  | `id` from List proxies; null removes the worker's proxy. The worker's running jobs finish first, then its provider containers restart. |
 
 ### ValidationIssue
 

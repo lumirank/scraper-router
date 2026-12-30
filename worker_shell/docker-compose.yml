@@ -134,6 +134,8 @@ services:
     environment:
       # Without a token the server binds to loopback inside the container; the port stays closed.
       CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-}
+      # The server's egress proxy dials every page through this proxy.
+      CRAWL4AI_UPSTREAM_PROXY: ${PROXY_URL:-}
     ports:
       - "127.0.0.1:${CRAWL4AI_PORT:-11235}:11235"
     # Chromium needs shared memory beyond the 64 MB default.

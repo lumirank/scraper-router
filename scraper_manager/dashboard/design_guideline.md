@@ -8,6 +8,7 @@
   - `call_details.html` needs `call` in scope and `closeCall()` on the page.
   - `cache_entries.html` needs `cachePage` in scope.
   - `count_chips.html` needs `counts` in scope.
+  - `server_proxy.html` needs `server` in scope, inside `serverWindow`.
   - `request_page.html` needs `page` and `pageKey` in scope, inside `requestPage`.
 - `js/pages/<screen>.js`: 1 `Alpine.data` component per screen.
 - `js/components/`: logic that 2 or more screens use.
@@ -35,6 +36,7 @@
 - Badge tones come from `js/lib/status.js` through `x-badge`; never pick a tone in markup.
   - Call status: queued gray, running blue, completed green, failed red.
   - Worker state: ready green, busy blue, cooldown amber, unhealthy red, disabled and offline gray.
+  - Proxy state: pending gray, applying blue, applied green, failed red.
   - Type: scrape, map, search, and crawl each have their own tone.
 - Rows and details panels take the tint of their status.
 - No hex values or inline colours in markup or JS.

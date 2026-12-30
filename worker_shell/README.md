@@ -157,6 +157,7 @@ Run from `worker_shell/`:
 | `crawl4ai_token`           | `CRAWL4AI_API_TOKEN`| Bearer token; required with `crawl4ai`        |
 | `crawl4ai_port`            | `CRAWL4AI_PORT`     | Also sets `CRAWL4AI_URL`; default `11235`     |
 | `crawl4ai_tag`             | `CRAWL4AI_TAG`      | `unclecode/crawl4ai` image tag, default `0.9.6` |
+| `proxy`                    | `PROXY_URL`         | `http://user:pass@host:port`; also sets `PROXY_SERVER`, `PROXY_USERNAME`, `PROXY_PASSWORD`; empty uses none |
 | `log_level`                | `LOG_LEVEL`         | `DEBUG`, `INFO`, `WARNING`, `ERROR`           |
 
 - Any key in `.env.example` also works, e.g. `worker-shell set reconnect_max_seconds=30`.
@@ -167,7 +168,13 @@ Run from `worker_shell/`:
 - Upgrade Firecrawl: set all 3 image settings together, then `worker-shell docker up --pull`.
 - Crawl4AI without a token binds to loopback inside its container; its port stays closed.
 - Upgrade Crawl4AI: set `CRAWL4AI_TAG`, then `worker-shell docker up --pull`.
-- `status` and `config` mask the API key and `CRAWL4AI_API_TOKEN`.
+- `worker-shell set 'proxy=http://user:pass@host:port'` sends every scrape and map through 1 proxy, such as a residential one.
+  - `worker-shell docker up` applies it; a systemd worker does this on the restart `set` triggers.
+  - HTTP proxies only; they carry http and https pages.
+  - Percent-encode special characters in the login; `'` and `\` are refused.
+  - Crawl4AI asks the proxy for an IP address, not a hostname; check that your proxy accepts this.
+  - A proxy assigned on the dashboard replaces this one.
+- `status` and `config` mask the API key, `CRAWL4AI_API_TOKEN`, `PROXY_URL`, and `PROXY_PASSWORD`.
 
 ## Development
 

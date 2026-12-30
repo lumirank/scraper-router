@@ -35,6 +35,8 @@ REPORT_SKIP_FIELDS = ("type", "version", "request_id")
 JOB_REPLIES = ("fetch_result", "fetch_rejected", "map_result", "map_rejected")
 # Seconds run() waits for a job event before it checks whether the job ended
 EVENT_WAIT_SECONDS = 1.0
+# Seconds between looks at a paused worker's running jobs
+DRAIN_POLL_SECONDS = 0.2
 
 
 class HelloError(ValueError):
@@ -120,8 +122,15 @@ class WorkerConnection:
     checking: bool = False
     # request_ids of control requests sent on this connection and not yet answered
     requests: set[str] = field(default_factory=set)
+    # True while the server changes its proxy; jobs wait
+    paused: bool = False
+    # An apply runs on this connection, and a newer change came in meanwhile
+    proxy_busy: bool = False
+    proxy_again: bool = False
 
     def free_slots(self) -> int:
+        if self.paused:
+            return 0
         return self.concurrency - len(self.pending) - self.orphans
 
     def in_cooldown(self) -> bool:
@@ -307,7 +316,7 @@ class WorkerHub:
     def start(self):
         """Bind to the running event loop and start heartbeats; lifespan calls it."""
         self.loop = asyncio.get_running_loop()
-        self._spawn(self._heartbeat_loop())
+        self.spawn(self._heartbeat_loop())
 
     def stop(self):
         """Stop the heartbeats and checks in flight."""
@@ -319,7 +328,7 @@ class WorkerHub:
         old = self._workers.pop(conn.worker_id, None)
         self._workers[conn.worker_id] = conn
         if WORKER_HEARTBEAT_SECONDS > 0:
-            self._spawn(self._check(conn))
+            self.spawn(self._check(conn))
         self._pump()
         return old
 
@@ -456,6 +465,7 @@ class WorkerHub:
                     "failures": conn.failures,
                     "cooldown_seconds": max(round(conn.cooldown_until - now), 0),
                     "enabled": conn.enabled,
+                    "proxy_busy": conn.proxy_busy,
                     "providers": sorted(conn.providers),
                     "providers_down": sorted(conn.providers_down),
                     "healthy": conn.healthy,
@@ -468,6 +478,27 @@ class WorkerHub:
             "jobs": [self._job_view(job, now) for job in self._running.values()]
             + [self._job_view(job, now) for job in self._queue],
         }
+
+    def connection(self, worker_id: uuid.UUID) -> WorkerConnection | None:
+        """The worker's open connection."""
+        return self._workers.get(worker_id)
+
+    async def pause(self, conn: WorkerConnection, seconds: float):
+        """Stop new jobs to a worker and wait up to `seconds` for its running ones."""
+        conn.paused = True
+        deadline = time.monotonic() + seconds
+        while (conn.pending or conn.orphans) and time.monotonic() < deadline:
+            await asyncio.sleep(DRAIN_POLL_SECONDS)
+
+    def resume(self, conn: WorkerConnection):
+        """Send jobs to a paused worker again."""
+        conn.paused = False
+        self._pump()
+
+    async def check_health(self, conn: WorkerConnection):
+        """Run a heartbeat now, unless heartbeats are off."""
+        if WORKER_HEARTBEAT_SECONDS > 0:
+            await self._check(conn)
 
     def set_enabled(self, worker_id: uuid.UUID, enabled: bool):
         """Enable or disable a connected worker; jobs it runs now finish."""
@@ -730,7 +761,7 @@ class WorkerHub:
             await asyncio.sleep(interval if interval > 0 else 1)
             if interval > 0:
                 for conn in list(self._workers.values()):
-                    self._spawn(self._check(conn))
+                    self.spawn(self._check(conn))
 
     async def _check(self, conn: WorkerConnection):
         """Ask the worker for worker_status; an unhealthy one takes no new jobs."""
@@ -764,7 +795,8 @@ class WorkerHub:
         conn.healthy, conn.health_error = error is None, error or error_note
         self._pump()
 
-    def _spawn(self, coroutine):
+    def spawn(self, coroutine):
+        """Run a background task on the event loop."""
         task = self.loop.create_task(coroutine)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)

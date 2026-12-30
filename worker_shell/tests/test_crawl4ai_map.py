@@ -11,6 +11,7 @@ from worker_shell.providers.crawl4ai_map_script import (
     add_page_info,
     build_links,
     main_site_first,
+    use_proxy,
 )
 
 OPTIONS = {"mapper_config": {}, "limit": 10, "ignore_query_parameters": True}
@@ -140,3 +141,12 @@ async def test_page_info_fills_links_until_the_deadline():
     late = links()
     await add_page_info(late, slow, time.monotonic() + 0.05)
     assert late == links()
+
+
+def test_scan_uses_the_container_proxy():
+    env = {"CRAWL4AI_UPSTREAM_PROXY": "http://u:p@10.0.0.9:81"}
+    assert use_proxy(env) == {("10.0.0.9", 81)}
+    assert env["http_proxy"] == env["https_proxy"] == "http://u:p@10.0.0.9:81"
+    empty = {"CRAWL4AI_UPSTREAM_PROXY": ""}
+    assert use_proxy(empty) == frozenset()
+    assert "https_proxy" not in empty

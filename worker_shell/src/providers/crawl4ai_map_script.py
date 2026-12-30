@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import signal
+import socket
 import sys
 import tempfile
 import time
@@ -25,11 +26,14 @@ HEAD_TIMEOUT_SECONDS = 5
 class PublicOnlyLoop(asyncio.SelectorEventLoop):
     """Refuses connections to private addresses, on every host and redirect."""
 
+    # Addresses of the configured proxy; it may sit in a private network
+    proxy_addresses = frozenset()
+
     async def sock_connect(self, sock, address):
         if isinstance(address, tuple):
             ip = ipaddress.ip_address(address[0].split("%")[0])
             ip = getattr(ip, "ipv4_mapped", None) or ip
-            if not ip.is_global:
+            if not ip.is_global and address[:2] not in self.proxy_addresses:
                 raise OSError(f"{ip} is not a public address")
         return await super().sock_connect(sock, address)
 
@@ -127,6 +131,18 @@ async def scan(job, cache, deadline):
     return links
 
 
+def use_proxy(env):
+    """Sends the scan through the container's proxy; returns the proxy's addresses."""
+    proxy = env.get("CRAWL4AI_UPSTREAM_PROXY")
+    if not proxy:
+        return frozenset()
+    # httpx reads these env vars
+    env["http_proxy"] = env["https_proxy"] = proxy
+    parts = urlsplit(proxy)
+    found = socket.getaddrinfo(parts.hostname, parts.port or 80, type=socket.SOCK_STREAM)
+    return frozenset(address[:2] for *_, address in found)
+
+
 def main():
     started = time.monotonic()
     # Crawl4AI may print; only the reply goes to the real stdout
@@ -138,6 +154,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="map-", ignore_cleanup_errors=True) as cache:
             os.environ["CRAWL4_AI_BASE_DIRECTORY"] = cache
             job = json.loads(sys.argv[1])
+            PublicOnlyLoop.proxy_addresses = use_proxy(os.environ)
             # Stop reading titles in time to send the links
             deadline = started + job["timeout_seconds"] * 0.8
             with asyncio.Runner(loop_factory=PublicOnlyLoop) as runner:

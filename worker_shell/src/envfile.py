@@ -4,13 +4,17 @@ import os
 import re
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from worker_shell.providers import parse_providers
 
 DEFAULT_WS_PATH = "/ws/worker"
 
 _LINE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
+# Keys 1 `proxy` setting writes: PROXY_URL for Crawl4AI, the rest for Firecrawl.
+PROXY_KEYS = ("PROXY_URL", "PROXY_SERVER", "PROXY_USERNAME", "PROXY_PASSWORD")
+# Values written in single quotes, so `$` and `#` stay literal for docker compose.
+_QUOTED_KEYS = {"PROXY_USERNAME", "PROXY_PASSWORD"}
 _WS_SCHEMES = {"http": "ws", "https": "wss", "ws": "ws", "wss": "wss"}
 
 
@@ -51,10 +55,14 @@ def write_env(path: Path, updates: dict[str, str]) -> None:
         match = _LINE.match(line)
         if match and match.group(1) in pending:
             key = match.group(1)
-            lines[i] = f"{key}={pending.pop(key)}"
-    lines.extend(f"{key}={value}" for key, value in pending.items())
+            lines[i] = _env_line(key, pending.pop(key))
+    lines.extend(_env_line(key, value) for key, value in pending.items())
     path.write_text("\n".join(lines) + "\n")
     path.chmod(0o600)
+
+
+def _env_line(key: str, value: str) -> str:
+    return f"{key}='{value}'" if key in _QUOTED_KEYS and value else f"{key}={value}"
 
 
 def _unquote(value: str) -> str:
@@ -102,6 +110,38 @@ def _providers(value: str) -> str:
         raise SettingError(str(exc)) from exc
 
 
+def proxy_settings(value: str) -> dict[str, str]:
+    """`http://user:pass@host:port` as every PROXY_KEYS value; empty clears them all."""
+    value = value.strip()
+    if not value:
+        return dict.fromkeys(PROXY_KEYS, "")
+    # Error texts leave the address out; it can hold a password.
+    try:
+        parts = urlsplit(value if "://" in value else "http://" + value)
+        host, port = parts.hostname, parts.port
+    except ValueError as exc:
+        raise SettingError("bad proxy address; use http://user:pass@host:port") from exc
+    if parts.scheme != "http":
+        raise SettingError("proxy address must start with http://")
+    if not host or not port or parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise SettingError("bad proxy address; use http://user:pass@host:port")
+    username, password = unquote(parts.username or ""), unquote(parts.password or "")
+    if any(c in "'\\" or not c.isprintable() for c in username + password):
+        raise SettingError("proxy username and password can't hold ', \\, or control characters")
+    if password and not username:
+        raise SettingError("proxy password needs a username")
+    address = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    login = quote(username, safe="")
+    if password:
+        login += ":" + quote(password, safe="")
+    return {
+        "PROXY_URL": f"http://{login}@{address}" if login else f"http://{address}",
+        "PROXY_SERVER": f"http://{address}",
+        "PROXY_USERNAME": username,
+        "PROXY_PASSWORD": password,
+    }
+
+
 # Short names for `worker-shell set`: name -> (env key, value check).
 ALIASES: dict[str, tuple[str, Callable[[str], str]]] = {
     "api_key": ("WORKER_API_KEY", _plain),
@@ -117,6 +157,7 @@ ALIASES: dict[str, tuple[str, Callable[[str], str]]] = {
     "crawl4ai_port": ("CRAWL4AI_PORT", _positive_int),
     "crawl4ai_tag": ("CRAWL4AI_TAG", _plain),
     "crawl4ai_token": ("CRAWL4AI_API_TOKEN", _plain),
+    "proxy": ("PROXY_URL", _plain),
     "log_level": ("LOG_LEVEL", _log_level),
 }
 
@@ -124,6 +165,7 @@ SECRET_KEYS = {
     "WORKER_API_KEY",
     "FIRECRAWL_API_KEY",
     "CRAWL4AI_API_TOKEN",
+    "PROXY_URL",
     "PROXY_PASSWORD",
     "POSTGRES_PASSWORD",
 }
@@ -156,6 +198,8 @@ def resolve(key: str, value: str, known_keys: set[str]) -> dict[str, str]:
     else:
         names = ", ".join(sorted(ALIASES))
         raise SettingError(f"unknown setting {key!r}; use one of: {names}, or an .env key")
+    if env_key == "PROXY_URL":
+        return proxy_settings(value)
     value = check(value)
     updates = {env_key: value}
     if env_key == "FIRECRAWL_PORT":

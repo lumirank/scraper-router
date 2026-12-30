@@ -384,6 +384,9 @@ Messages between `scraper_manager` and `worker_shell`.
 - `restart_error`: why `restart` did not run; the settings stay written.
 - New settings apply on the next worker start.
 - Provider settings like `PROVIDERS`, `FIRECRAWL_TAG`, or `CRAWL4AI_TAG` apply on the next `docker_up`, `docker_restart`, or worker restart.
+- `proxy`: `http://user:pass@host:port`, login percent-encoded, or empty for none; applies on the next `docker_up` or `docker_restart`.
+  - It writes `PROXY_URL`, `PROXY_SERVER`, `PROXY_USERNAME`, and `PROXY_PASSWORD`.
+  - The server sends `config_set`, then `docker_up`, to change a worker's proxy.
 - A wrong `SERVER_WS_URL` or `WORKER_API_KEY` cuts the worker off after restart; fix it on the machine with `worker-shell set`.
 
 ### `worker_restart` (server to worker)
