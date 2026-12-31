@@ -40,7 +40,7 @@ def answer(ws, kind, **fields):
     """Read the next frame, check its type, and reply to it."""
     msg = ws.receive_json()
     assert msg["type"] == kind
-    reply = {"version": 6, "success": True, "reason": None, "error": None, **fields}
+    reply = {"version": 7, "success": True, "reason": None, "error": None, **fields}
     ws.send_json({"type": f"{kind}_result", "request_id": msg["request_id"], **reply})
     return msg
 
@@ -90,8 +90,9 @@ def test_proxy_crud_hides_the_password(client):  # noqa: F811
     "fields",
     [
         {"server": "socks5://h:1"},
-        {"server": "http://h"},
+        # A login in both places
         {"server": "http://u:p@h:1"},
+        {"server": "h:0"},
         {"server": "http://h:1/path"},
         {"password": "it's"},
         {"password": "a\\b"},

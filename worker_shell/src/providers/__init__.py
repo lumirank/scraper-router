@@ -23,6 +23,8 @@ class ProviderSpec:
     job_types: frozenset[str]
     # `.env` keys the provider needs a value for.
     required_keys: tuple[str, ...] = ()
+    # True: a job can bring its own proxy.
+    job_proxy: bool = False
 
 
 FIRECRAWL = ProviderSpec(
@@ -41,6 +43,7 @@ CRAWL4AI = ProviderSpec(
     tag_key="CRAWL4AI_TAG",
     job_types=frozenset({"fetch", "map"}),
     required_keys=("CRAWL4AI_API_TOKEN",),
+    job_proxy=True,
 )
 PROVIDERS: dict[str, ProviderSpec] = {p.name: p for p in (FIRECRAWL, CRAWL4AI)}
 

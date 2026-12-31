@@ -175,6 +175,9 @@ Run from `worker_shell/`:
   - Percent-encode special characters in the login; `'` and `\` are refused.
   - Crawl4AI asks the proxy for an IP address, not a hostname; check that your proxy accepts this.
   - A proxy assigned on the dashboard replaces this one.
+- A `crawl4ai` job can bring its own proxy; it replaces the worker's proxy for that job.
+  - Such a scrape starts its own browser in the Crawl4AI container, which adds a few seconds.
+  - It needs the Crawl4AI container on this machine, as map does.
 - `status` and `config` mask the API key, `CRAWL4AI_API_TOKEN`, `PROXY_URL`, and `PROXY_PASSWORD`.
 
 ## Development

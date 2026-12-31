@@ -10,6 +10,7 @@ import {
   OPERATIONS,
   PAGE_FORMATS,
   PROVIDERS,
+  PROXY_OPS,
   SEARCH_FORMATS,
   SEARCH_SOURCES,
   TIME_RANGES,
@@ -32,6 +33,9 @@ export function requestPage() {
     operations: OPERATIONS,
     // What each provider runs, from GET /admin/providers; empty: every provider shows
     support: [],
+    // Saved proxies, from GET /admin/proxies
+    proxies: [],
+    proxyOps: PROXY_OPS,
     pageFormats: PAGE_FORMATS,
     searchFormats: SEARCH_FORMATS,
     searchSources: SEARCH_SOURCES,
@@ -65,6 +69,11 @@ export function requestPage() {
         this.support = await api('GET', '/admin/providers');
       } catch (error) {
         window.Alpine.store('toasts').show(`Provider support did not load: ${error.message}`);
+      }
+      try {
+        this.proxies = await api('GET', '/admin/proxies');
+      } catch (error) {
+        window.Alpine.store('toasts').show(`Proxies did not load: ${error.message}`);
       }
     },
 

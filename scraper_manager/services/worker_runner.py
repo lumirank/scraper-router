@@ -9,6 +9,7 @@ from core.errors import ErrorCode, Failure
 from db import ApiKey, SessionLocal
 from providers.firecrawl.client import http_timeout_seconds
 from repos import record_worker_result
+from services import request_proxy
 from services.operations import ProviderOperation
 from services.worker_hub import JobRun, WorkerResult, worker_hub
 from utils.logger import get_logger
@@ -29,11 +30,14 @@ def run_on_worker(
     Each worker's result in order; empty when no worker was connected."""
     # Crawl4AI bodies carry the page timeout in their config; Firecrawl's in `timeout`
     timeout = http_timeout_seconds({"timeout": fields.get("timeout_ms")})
+    message = run.worker_message(provider_body)
+    if fields.get("proxy"):
+        message["proxy"] = request_proxy.worker_message(fields["proxy"])
     return worker_hub.run(
         run.operation,
         fields.get("url") or fields.get("query") or "",
         api_key.name,
-        run.worker_message(provider_body),
+        message,
         lambda data: run.read_worker(data, fields, provider_body),
         timeout,
         job_id,

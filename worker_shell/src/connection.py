@@ -175,3 +175,5 @@ class ServerConnection:
             raise protocol.ProtocolError(f"provider {job.provider!r} is not enabled here")
         if job.type not in PROVIDERS[job.provider].job_types:
             raise protocol.ProtocolError(f"provider {job.provider!r} does not run {job.type!r}")
+        if job.proxy and not PROVIDERS[job.provider].job_proxy:
+            raise protocol.ProtocolError(f"provider {job.provider!r} takes no proxy per job")

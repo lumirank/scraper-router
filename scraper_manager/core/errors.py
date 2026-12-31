@@ -11,6 +11,7 @@ class ErrorCode(StrEnum):
 
     - `provider_rejected` (400): the provider refused a value in the request.
     - `provider_unsupported` (400): no provider in the list runs this operation or these fields.
+    - `proxy_not_found` (400): no saved proxy has this `proxy_id`.
     - `invalid_key` (401): missing, wrong, or disabled client key.
     - `pool_out_of_credits` (402): no pool key has credits left under its limit, at the last provider tried or at every listed one.
     - `job_not_found` (404): no crawl with this id for this client key.
@@ -25,6 +26,7 @@ class ErrorCode(StrEnum):
 
     PROVIDER_REJECTED = "provider_rejected"
     PROVIDER_UNSUPPORTED = "provider_unsupported"
+    PROXY_NOT_FOUND = "proxy_not_found"
     INVALID_KEY = "invalid_key"
     POOL_OUT_OF_CREDITS = "pool_out_of_credits"
     JOB_NOT_FOUND = "job_not_found"

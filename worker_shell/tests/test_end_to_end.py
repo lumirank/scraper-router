@@ -37,10 +37,10 @@ async def test_fetch_round_trip():
         received.append(json.loads(await ws.recv()))
         for job_id, url in [("ok", "https://a.io"), ("bad", "https://fail.io"), ("ok", "x")]:
             await ws.send(
-                json.dumps({"type": "fetch", "version": 6, **FC, "job_id": job_id, "url": url})
+                json.dumps({"type": "fetch", "version": 7, **FC, "job_id": job_id, "url": url})
             )
         await ws.send("garbage")
-        await ws.send(json.dumps({"type": "fetch", "version": 6, **FC, "job_id": "z"}))
+        await ws.send(json.dumps({"type": "fetch", "version": 7, **FC, "job_id": "z"}))
         while len(received) < 5:
             received.append(json.loads(await ws.recv()))
         done.set()
@@ -83,7 +83,7 @@ async def test_worker_restart_sends_reply_then_exits(monkeypatch, tmp_path):
 
     async def server(ws):
         received.append(json.loads(await ws.recv()))
-        await ws.send(json.dumps({"type": "worker_restart", "version": 6, "request_id": "r1"}))
+        await ws.send(json.dumps({"type": "worker_restart", "version": 7, "request_id": "r1"}))
         received.append(json.loads(await ws.recv()))
         await ws.wait_closed()
 
@@ -125,7 +125,7 @@ async def test_map_jobs_share_the_fetch_queue():
             {"type": "map", "job_id": "bad"},
         ]
         for job in jobs:
-            await ws.send(json.dumps({"version": 6, **FC, **job}))
+            await ws.send(json.dumps({"version": 7, **FC, **job}))
         while len(received) < 6:
             received.append(json.loads(await ws.recv()))
             if sum(m["type"] == "map_rejected" for m in received) == 2:
@@ -204,7 +204,7 @@ async def test_crawl4ai_jobs_and_provider_checks():
             {"type": "fetch", "job_id": "f2", "url": "https://a.io"},
         ]
         for job in jobs:
-            await ws.send(json.dumps({"version": 6, **job}))
+            await ws.send(json.dumps({"version": 7, **job}))
         while len(received) < 6:
             received.append(json.loads(await ws.recv()))
         done.set()

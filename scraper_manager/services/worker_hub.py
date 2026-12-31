@@ -13,7 +13,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 # Websocket protocol version; spec in docs/websocket_protocol.md
-PROTOCOL_VERSION = 6
+PROTOCOL_VERSION = 7
 # Failed jobs in a row that put a worker in cooldown
 WORKER_MAX_FAILURES = int(os.getenv("WORKER_MAX_FAILURES") or 3)
 # Seconds a worker sits out after WORKER_MAX_FAILURES failed jobs

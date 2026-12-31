@@ -87,6 +87,9 @@ def active_ttl(db: Session, operation: Operation) -> int:
 def cache_key(operation: Operation, fields: dict) -> str:
     """SHA-256 hex of the operation and every field that changes the result."""
     keyed = {k: v for k, v in fields.items() if k not in UNKEYED_FIELDS}
+    if keyed.get("proxy"):
+        # Another exit address can get another page; the password changes nothing
+        keyed["proxy"] = [keyed["proxy"]["server"], keyed["proxy"]["username"]]
     for name in UNORDERED_FIELDS:
         if keyed.get(name):
             keyed[name] = sorted(set(keyed[name]))

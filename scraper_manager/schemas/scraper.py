@@ -25,6 +25,7 @@ from core.enums import (
     parse_providers,
 )
 from schemas.common import NO_NUL_PATTERN, DocModel, NoNulStr, WebUrl
+from schemas.proxies import ProxyField
 
 # Longest json_prompt a request accepts
 JSON_PROMPT_MAX_LENGTH = 10_000
@@ -151,22 +152,22 @@ class PageOptions(DocModel):
         return self
 
 
-class ScrapeRequest(CacheField, PageOptions, UrlField):
+class ScrapeRequest(ProxyField, CacheField, PageOptions, UrlField):
     """A page to scrape and what to return.
 
     `crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips
-    a request with an operation or format in `SELF_HOSTED_UNSUPPORTED`.
+    a request with a proxy, or an operation or format in `SELF_HOSTED_UNSUPPORTED`.
     `firecrawl_cloud` takes every field. `tavily_cloud`, `exa_cloud`, and
     `tinyfish_cloud` skip a request with `headers`, `wait_for_ms`, or a format they
     do not return: `tavily_cloud` returns `markdown`; `exa_cloud` `markdown` and
     `links`; `tinyfish_cloud` `markdown` or `html`, and `links`."""
 
 
-class MapRequest(CacheField, UrlField):
+class MapRequest(ProxyField, CacheField, UrlField):
     """A site whose URLs to list; unknown fields get 422.
 
     `crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a
-    port. `tavily_cloud` skips a map with `search` or `sitemap` `only`."""
+    port. `firecrawl` skips a map with a proxy. `tavily_cloud` skips a map with `search` or `sitemap` `only`."""
 
     model_config = ConfigDict(extra="forbid")
 

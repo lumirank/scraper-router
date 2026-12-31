@@ -7,7 +7,10 @@
 - Workers can scrape through an outbound proxy, such as a residential one.
   - The new dashboard Proxies page holds them; a server's details window assigns 1 to a worker.
   - `worker-shell set proxy=...` sets one on the machine.
-  - Update the workers first; an older worker shows the proxy as `failed`.
+- A scrape or map request can bring its own proxy: `proxy` (`user:pass@host:port`, or `url`, `username`, `password`) or `proxy_id` of a saved one.
+  - `crawl4ai` workers use it; `firecrawl` skips the request; `_cloud` providers ignore it.
+- The proxy address field takes `user:pass@host:port`.
+- Websocket protocol v7: update the server and the workers together; the server refuses older workers.
 - 3 new cloud providers, each with its own key pool:
   - `tavily_cloud`: scrape, map, search; spends credits
   - `exa_cloud`: scrape, search; spends dollars

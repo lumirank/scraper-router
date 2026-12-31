@@ -208,6 +208,7 @@ X-API-Key: sc_your_client_key</code></pre>
             <tr><td>Map</td><td><code>search</code></td><td><code>tavily_cloud</code></td></tr>
             <tr><td>Map</td><td><code>sitemap: only</code></td><td><code>tavily_cloud</code></td></tr>
             <tr><td>Map</td><td>a URL with a port, such as <code>https://example.com:8443</code></td><td><code>crawl4ai</code></td></tr>
+            <tr><td>Scrape, map</td><td><code>proxy</code>, <code>proxy_id</code></td><td><code>firecrawl</code>; the <code>_cloud</code> providers ignore it</td></tr>
             <tr><td>Search</td><td><code>limit</code> over 10</td><td><code>tinyfish_cloud</code></td></tr>
             <tr><td>Search</td><td><code>limit</code> over 20</td><td><code>tavily_cloud</code>, <code>tinyfish_cloud</code></td></tr>
             <tr><td>Search</td><td><code>sources</code> with <code>images</code>, or with 2 sources</td><td><code>tavily_cloud</code>, <code>exa_cloud</code>, <code>tinyfish_cloud</code></td></tr>
@@ -352,9 +353,22 @@ X-API-Key: sc_your_client_key</code></pre>
       <p><strong>For admins.</strong> The Settings page sets how long replies stay, and <code>0</code> turns the cache off. Until you set it there, <code>CACHE_TTL_SECONDS</code> applies. The Cache page lists and deletes saved replies.</p>
 
       <h2 id="proxies">Proxies</h2>
-      <p>A worker can load pages through an outbound proxy, such as a residential one. An admin sets it per worker; a request has no proxy field.</p>
+      <p>A worker can load pages through an outbound proxy, such as a residential one. Send a proxy with a request, or let an admin set one per worker.</p>
+      <p><strong>With a request.</strong> <code>/scrape</code> and <code>/map</code> take 1 of these:</p>
+<pre data-lang="json"><code>{"url": "https://example.com", "providers": "crawl4ai", "proxy": "user:pass@host:port"}</code></pre>
+<pre data-lang="json"><code>{"url": "https://example.com", "providers": "crawl4ai", "proxy": {"url": "host:port", "username": "user", "password": "pass"}}</code></pre>
+<pre data-lang="json"><code>{"url": "https://example.com", "providers": "crawl4ai", "proxy_id": "ID_FROM_THE_PROXIES_PAGE"}</code></pre>
       <ul>
-        <li>Every scrape and map of a worker with a proxy goes through it, on <code>firecrawl</code> and <code>crawl4ai</code>.</li>
+        <li><code>crawl4ai</code> uses the proxy, in place of the worker's own. A scrape takes a few seconds longer.</li>
+        <li><code>firecrawl</code> skips the request. The <code>_cloud</code> providers run it without the proxy; leave them out of <code>providers</code> when the proxy matters.</li>
+        <li><code>http://</code> in front of the address is optional. No port means <code>80</code>.</li>
+        <li>A password can hold <code>@</code>, <code>/</code>, or <code>#</code>. <code>%XX</code> counts as percent-encoding; send a <code>%</code> as <code>%25</code>.</li>
+        <li>An address in <code>proxy</code> must be public. A saved proxy can be private.</li>
+        <li>The call log shows the password as <code>***</code>.</li>
+      </ul>
+      <p><strong>For every request of a worker.</strong> An admin assigns a proxy to it:</p>
+      <ul>
+        <li>Every scrape and map of that worker goes through it, on <code>firecrawl</code> and <code>crawl4ai</code>.</li>
         <li>Each worker has 1 proxy at a time; several workers can share 1.</li>
         <li>The server does not look at proxies when it picks a worker. A retry on another worker or provider can go out without one.</li>
         <li>The <code>_cloud</code> providers and the self-hosted Firecrawl of <code>SELF_HOSTED_FIRECRAWL_URL</code> do not use these proxies.</li>
@@ -362,7 +376,7 @@ X-API-Key: sc_your_client_key</code></pre>
       </ul>
       <p><strong>For admins.</strong> Set a proxy on the dashboard:</p>
       <ol>
-        <li>Proxies page: add a proxy with its name, <code>http://host:port</code>, username, and password.</li>
+        <li>Proxies page: add a proxy with its name and address, <code>user:pass@host:port</code>.</li>
         <li>Servers page: click Details and output on a worker, pick the proxy, and click Apply.</li>
       </ol>
       <ul>
@@ -514,6 +528,8 @@ X-API-Key: sc_your_client_key</code></pre>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td>The providers that may run it, best first, separated by commas. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>true</code>: when your list is used up, try every other provider too, paid ones included.</td></tr>
               <tr><td><code>ignore_cache</code></td><td class="type">boolean</td><td><code>true</code>: get a fresh result, not a saved one. See <a href="#cache">Cache</a>.</td></tr>
+              <tr><td><code>proxy</code></td><td class="type">string or object</td><td>Load the page through this proxy. See <a href="#proxies">Proxies</a>.</td></tr>
+              <tr><td><code>proxy_id</code></td><td class="type">string</td><td>The same with a proxy saved on the dashboard. See <a href="#proxies">Proxies</a>.</td></tr>
               <tr><td><a href="#page-fields">page fields</a></td><td class="type"></td><td><code>formats</code>, <code>json_schema</code>, <code>json_prompt</code>, <code>only_main_content</code>, <code>screenshot_options</code>, <code>include_tags</code>, <code>exclude_tags</code>, <code>wait_for_ms</code>, <code>timeout_ms</code>, <code>headers</code>.</td></tr>
             </tbody>
           </table>
@@ -618,6 +634,8 @@ console.log(page.json.price);</code></pre>
               <tr><td><code>providers</code></td><td class="type">string or null</td><td></td><td>The providers that may run it, best first, separated by commas. See <a href="#routing">Routing</a>.</td></tr>
               <tr><td><code>provider_fallback</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: when your list is used up, try every other provider too, paid ones included.</td></tr>
               <tr><td><code>ignore_cache</code></td><td class="type">boolean</td><td><code>false</code></td><td><code>true</code>: get a fresh result, not a saved one. See <a href="#cache">Cache</a>.</td></tr>
+              <tr><td><code>proxy</code></td><td class="type">string or object</td><td></td><td>Load the page through this proxy. See <a href="#proxies">Proxies</a>.</td></tr>
+              <tr><td><code>proxy_id</code></td><td class="type">string</td><td></td><td>The same with a proxy saved on the dashboard. See <a href="#proxies">Proxies</a>.</td></tr>
               <tr><td><code>search</code></td><td class="type">string</td><td></td><td>Order the URLs by relevance to this text.</td></tr>
               <tr><td><code>limit</code></td><td class="type">integer, 1 to 100000</td><td><code>10</code></td><td>Most URLs to return.</td></tr>
               <tr><td><code>include_subdomains</code></td><td class="type">boolean</td><td><code>true</code></td><td>Include URLs on subdomains.</td></tr>
@@ -1137,6 +1155,7 @@ curl -s "$BASE/crawl/$JOB_ID?skip=12" -H "Authorization: Bearer $KEY"</code></pr
           <tbody>
             <tr><td><span class="status status--4">400</span></td><td><code>provider_rejected</code></td><td>The provider says the request is wrong, such as a bad value.</td><td>Fix the request.</td></tr>
             <tr><td><span class="status status--4">400</span></td><td><code>provider_unsupported</code></td><td>No provider in your list can do this request.</td><td>List another provider, or leave out the option.</td></tr>
+            <tr><td><span class="status status--4">400</span></td><td><code>proxy_not_found</code></td><td>No saved proxy has this <code>proxy_id</code>.</td><td>Copy the id from the Proxies page.</td></tr>
             <tr><td><span class="status status--4">401</span></td><td><code>invalid_key</code></td><td>The client key is missing, wrong, or disabled.</td><td>Check the key.</td></tr>
             <tr><td><span class="status status--4">402</span></td><td><code>pool_out_of_credits</code></td><td>No API key has credits left under its limit: at the last provider tried, or at every provider in your list.</td><td>List another provider, or ask an admin to add credits.</td></tr>
             <tr><td><span class="status status--4">404</span></td><td><code>job_not_found</code></td><td>Your client key has no crawl with this id.</td><td>Check the id and the key.</td></tr>

@@ -4968,6 +4968,7 @@
         "enum": [
           "provider_rejected",
           "provider_unsupported",
+          "proxy_not_found",
           "invalid_key",
           "pool_out_of_credits",
           "job_not_found",
@@ -4981,7 +4982,7 @@
           "provider_timeout"
         ],
         "title": "ErrorCode",
-        "description": "A scraper route error code, with the HTTP status it comes with.\n\n- `provider_rejected` (400): the provider refused a value in the request.\n- `provider_unsupported` (400): no provider in the list runs this operation or these fields.\n- `invalid_key` (401): missing, wrong, or disabled client key.\n- `pool_out_of_credits` (402): no pool key has credits left under its limit, at the last provider tried or at every listed one.\n- `job_not_found` (404): no crawl with this id for this client key.\n- `pool_rate_limited` (429): every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`.\n- `provider_unreachable` (502): the server could not connect to the provider.\n- `provider_failed` (502): the provider replied with an error, or every worker failed the job.\n- `job_key_gone` (502): the pool key that started the crawl is gone.\n- `no_pool_key` (503): the last enabled pool key was disabled while the request ran.\n- `job_cancelled` (503): an admin cancelled the request while it waited for a worker.\n- `no_provider_available` (503): a listed provider runs the request, but none can take it now.\n- `provider_timeout` (504): the provider took too long: longer than `timeout_ms`, or than its own limit."
+        "description": "A scraper route error code, with the HTTP status it comes with.\n\n- `provider_rejected` (400): the provider refused a value in the request.\n- `provider_unsupported` (400): no provider in the list runs this operation or these fields.\n- `proxy_not_found` (400): no saved proxy has this `proxy_id`.\n- `invalid_key` (401): missing, wrong, or disabled client key.\n- `pool_out_of_credits` (402): no pool key has credits left under its limit, at the last provider tried or at every listed one.\n- `job_not_found` (404): no crawl with this id for this client key.\n- `pool_rate_limited` (429): every pool key stayed rate limited past `PROXY_KEY_WAIT_SECONDS`.\n- `provider_unreachable` (502): the server could not connect to the provider.\n- `provider_failed` (502): the provider replied with an error, or every worker failed the job.\n- `job_key_gone` (502): the pool key that started the crawl is gone.\n- `no_pool_key` (503): the last enabled pool key was disabled while the request ran.\n- `job_cancelled` (503): an admin cancelled the request while it waited for a worker.\n- `no_provider_available` (503): a listed provider runs the request, but none can take it now.\n- `provider_timeout` (504): the provider took too long: longer than `timeout_ms`, or than its own limit."
       },
       "ErrorDetail": {
         "properties": {
@@ -5370,6 +5371,34 @@
             "description": "True: skip the response cache and run the request now; its reply replaces the\ncached one. No effect while the cache TTL is 0.",
             "default": false
           },
+          "proxy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestProxy"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy",
+            "description": "Load this request's pages through this proxy: `\"user:pass@host:port\"`, or an\nobject with `url`, `username`, and `password`. Its address must be public.\n`crawl4ai` workers use it, in place of the worker's proxy; `firecrawl` skips the\nrequest; `_cloud` providers ignore it."
+          },
+          "proxy_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Id",
+            "description": "The same with a proxy saved on the dashboard: the `id` on its Proxies page. Not\nwith `proxy`."
+          },
           "search": {
             "anyOf": [
               {
@@ -5429,7 +5458,7 @@
           "url"
         ],
         "title": "MapRequest",
-        "description": "A site whose URLs to list; unknown fields get 422.\n\n`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a\nport. `tavily_cloud` skips a map with `search` or `sitemap` `only`."
+        "description": "A site whose URLs to list; unknown fields get 422.\n\n`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a\nport. `firecrawl` skips a map with a proxy. `tavily_cloud` skips a map with `search` or `sitemap` `only`."
       },
       "MapResult": {
         "properties": {
@@ -6266,18 +6295,16 @@
           },
           "server": {
             "type": "string",
-            "maxLength": 293,
+            "maxLength": 2000,
             "pattern": "^[^\\s\\x00]+$",
             "title": "Server",
-            "description": "Its address, `http://host:port`; HTTP proxies only, for http and https pages.",
+            "description": "Its address: `user:pass@host:port`, `host:port`, or either with `http://`. Port\n80 without one. HTTP proxies only, for http and https pages. A login here fills\n`username` and `password`.",
             "examples": [
-              "http://gate.example.com:8000"
+              "user:pass@gate.example.com:8000"
             ]
           },
           "username": {
             "type": "string",
-            "maxLength": 300,
-            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
             "title": "Username",
             "description": "Its username; empty without a login.",
             "default": "",
@@ -6287,8 +6314,6 @@
           },
           "password": {
             "type": "string",
-            "maxLength": 300,
-            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
             "title": "Password",
             "description": "Its password; no reply shows it.",
             "default": "",
@@ -6385,19 +6410,17 @@
           },
           "server": {
             "type": "string",
-            "maxLength": 293,
+            "maxLength": 2000,
             "pattern": "^[^\\s\\x00]+$",
             "title": "Server",
-            "description": "Its new address, `http://host:port`.",
+            "description": "Its new address; a login in it replaces `username` and `password`.",
             "default": "",
             "examples": [
-              "http://gate.example.com:8000"
+              "user:pass@gate.example.com:8000"
             ]
           },
           "username": {
             "type": "string",
-            "maxLength": 300,
-            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
             "title": "Username",
             "description": "Its new username; empty removes it.",
             "default": "",
@@ -6407,8 +6430,6 @@
           },
           "password": {
             "type": "string",
-            "maxLength": 300,
-            "pattern": "^[^'\\\\\\x00-\\x1f\\x7f]*$",
             "title": "Password",
             "description": "Its new password; empty removes it.",
             "default": "",
@@ -6420,6 +6441,45 @@
         "type": "object",
         "title": "ProxyUpdate",
         "description": "A change to a proxy; fields left out stay as they are."
+      },
+      "RequestProxy": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^[^\\s\\x00]+$",
+            "title": "Url",
+            "description": "Its address: `user:pass@host:port`, `host:port`, or either with `http://`.",
+            "examples": [
+              "gate.example.com:8000"
+            ]
+          },
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "description": "Its username, when `url` holds no login.",
+            "default": "",
+            "examples": [
+              "customer-1"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "description": "Its password; the call log shows stars.",
+            "default": "",
+            "examples": [
+              "..."
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "RequestProxy",
+        "description": "A proxy for 1 request; unknown fields get 422."
       },
       "ScrapeRequest": {
         "properties": {
@@ -6599,6 +6659,34 @@
             "title": "Ignore Cache",
             "description": "True: skip the response cache and run the request now; its reply replaces the\ncached one. No effect while the cache TTL is 0.",
             "default": false
+          },
+          "proxy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestProxy"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy",
+            "description": "Load this request's pages through this proxy: `\"user:pass@host:port\"`, or an\nobject with `url`, `username`, and `password`. Its address must be public.\n`crawl4ai` workers use it, in place of the worker's proxy; `firecrawl` skips the\nrequest; `_cloud` providers ignore it."
+          },
+          "proxy_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Id",
+            "description": "The same with a proxy saved on the dashboard: the `id` on its Proxies page. Not\nwith `proxy`."
           }
         },
         "additionalProperties": false,
@@ -6607,7 +6695,7 @@
           "url"
         ],
         "title": "ScrapeRequest",
-        "description": "A page to scrape and what to return.\n\n`crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips\na request with an operation or format in `SELF_HOSTED_UNSUPPORTED`.\n`firecrawl_cloud` takes every field. `tavily_cloud`, `exa_cloud`, and\n`tinyfish_cloud` skip a request with `headers`, `wait_for_ms`, or a format they\ndo not return: `tavily_cloud` returns `markdown`; `exa_cloud` `markdown` and\n`links`; `tinyfish_cloud` `markdown` or `html`, and `links`."
+        "description": "A page to scrape and what to return.\n\n`crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips\na request with a proxy, or an operation or format in `SELF_HOSTED_UNSUPPORTED`.\n`firecrawl_cloud` takes every field. `tavily_cloud`, `exa_cloud`, and\n`tinyfish_cloud` skip a request with `headers`, `wait_for_ms`, or a format they\ndo not return: `tavily_cloud` returns `markdown`; `exa_cloud` `markdown` and\n`links`; `tinyfish_cloud` `markdown` or `html`, and `links`."
       },
       "ScrapeResult": {
         "properties": {

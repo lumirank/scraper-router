@@ -137,6 +137,7 @@ Some options work only on some providers. If your request uses an option below, 
 | Map | `search` | `tavily_cloud` |
 | Map | `sitemap: only` | `tavily_cloud` |
 | Map | a URL with a port, such as `https://example.com:8443` | `crawl4ai` |
+| Scrape, map | `proxy`, `proxy_id` | `firecrawl`; the `_cloud` providers ignore it |
 | Search | `limit` over 10 | `tinyfish_cloud` |
 | Search | `limit` over 20 | `tavily_cloud`, `tinyfish_cloud` |
 | Search | `sources` with `images`, or with 2 sources | `tavily_cloud`, `exa_cloud`, `tinyfish_cloud` |
@@ -353,9 +354,32 @@ A fresh result reads the live page, with 2 exceptions: `tavily_cloud` can return
 
 ## Proxies
 
-A worker can load pages through an outbound proxy, such as a residential one. An admin sets it per worker; a request has no proxy field.
+A worker can load pages through an outbound proxy, such as a residential one. Send a proxy with a request, or let an admin set one per worker.
 
-- Every scrape and map of a worker with a proxy goes through it, on `firecrawl` and `crawl4ai`.
+**With a request.** `/scrape` and `/map` take 1 of these:
+
+```json
+{"url": "https://example.com", "providers": "crawl4ai", "proxy": "user:pass@host:port"}
+```
+
+```json
+{"url": "https://example.com", "providers": "crawl4ai", "proxy": {"url": "host:port", "username": "user", "password": "pass"}}
+```
+
+```json
+{"url": "https://example.com", "providers": "crawl4ai", "proxy_id": "ID_FROM_THE_PROXIES_PAGE"}
+```
+
+- `crawl4ai` uses the proxy, in place of the worker's own. A scrape takes a few seconds longer.
+- `firecrawl` skips the request. The `_cloud` providers run it without the proxy; leave them out of `providers` when the proxy matters.
+- `http://` in front of the address is optional. No port means `80`.
+- A password can hold `@`, `/`, or `#`. `%XX` counts as percent-encoding; send a `%` as `%25`.
+- An address in `proxy` must be public. A saved proxy can be private.
+- The call log shows the password as `***`.
+
+**For every request of a worker.** An admin assigns a proxy to it:
+
+- Every scrape and map of that worker goes through it, on `firecrawl` and `crawl4ai`.
 - Each worker has 1 proxy at a time; several workers can share 1.
 - The server does not look at proxies when it picks a worker. A retry on another worker or provider can go out without one.
 - The `_cloud` providers and the self-hosted Firecrawl of `SELF_HOSTED_FIRECRAWL_URL` do not use these proxies.
@@ -363,7 +387,7 @@ A worker can load pages through an outbound proxy, such as a residential one. An
 
 **For admins.** Set a proxy on the dashboard:
 
-1. Proxies page: add a proxy with its name, `http://host:port`, username, and password.
+1. Proxies page: add a proxy with its name and address, `user:pass@host:port`.
 2. Servers page: click Details and output on a worker, pick the proxy, and click Apply.
 
 - Running jobs get up to 5 minutes to finish; then the worker's provider containers restart. New jobs wait.
@@ -400,6 +424,8 @@ The same over HTTP, with a dashboard session:
 | `providers` | string or null | `null` | The providers that may run it, best first, separated by commas. See [Routing](#routing). |
 | `provider_fallback` | bool | `false` | `true`: when your list is used up, try every other provider too, paid ones included. |
 | `ignore_cache` | bool | `false` | `true`: get a fresh result, not a saved one. See [Cache](#cache). |
+| `proxy` | string or object | none | Load the page through this proxy. See [Proxies](#proxies). |
+| `proxy_id` | string | none | The same with a proxy saved on the dashboard. See [Proxies](#proxies). |
 | `formats` | list of [PageFormat](#pageformat), 1 or more | `["markdown"]` | What to return. |
 | `json_schema` | object | none | JSON Schema the `json` result follows. |
 | `json_prompt` | string, up to 10000 | none | What to extract into the `json` result. |
@@ -473,6 +499,8 @@ The outer fields are the same for every request; see [Reply shape](#reply-shape)
 | `providers` | string or null | `null` | The providers that may run it, best first, separated by commas. See [Routing](#routing). |
 | `provider_fallback` | bool | `false` | `true`: when your list is used up, try every other provider too, paid ones included. |
 | `ignore_cache` | bool | `false` | `true`: get a fresh result, not a saved one. See [Cache](#cache). |
+| `proxy` | string or object | none | Load the page through this proxy. See [Proxies](#proxies). |
+| `proxy_id` | string | none | The same with a proxy saved on the dashboard. See [Proxies](#proxies). |
 | `search` | string | none | Order the URLs by relevance to this text. |
 | `limit` | int, 1 to 100000 | `10` | Most URLs to return. |
 | `include_subdomains` | bool | `true` | Include URLs on subdomains. |
@@ -846,6 +874,7 @@ A failed request looks like this:
 |---|---|---|---|
 | 400 | `provider_rejected` | The provider says the request is wrong, such as a bad value. | Fix the request. |
 | 400 | `provider_unsupported` | No provider in your list can do this request. | List another provider, or leave out the option. |
+| 400 | `proxy_not_found` | No saved proxy has this `proxy_id`. | Copy the id from the Proxies page. |
 | 401 | `invalid_key` | The client key is missing, wrong, or disabled. | Check the key. |
 | 402 | `pool_out_of_credits` | No API key has credits left under its limit: at the last provider tried, or at every provider in your list. | List another provider, or ask an admin to add credits. |
 | 404 | `job_not_found` | Your client key has no crawl with this id. | Check the id and the key. |

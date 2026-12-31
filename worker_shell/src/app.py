@@ -29,7 +29,11 @@ def make_job_handler(
 
     async def handle(job: Job) -> None:
         started = time.monotonic()
-        outcome = await clients[job.provider].run(job.type, job.url, job.options)
+        client = clients[job.provider]
+        if job.proxy:
+            outcome = await client.run_with_proxy(job.type, job.url, job.options, job.proxy)
+        else:
+            outcome = await client.run(job.type, job.url, job.options)
         if job.screenshot_quality and outcome.success and "screenshot" in outcome.data:
             async with converting:
                 jpeg = await asyncio.to_thread(

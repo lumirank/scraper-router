@@ -149,6 +149,16 @@ curl -s -X POST http://127.0.0.1:8060/scrape \
 - A failure moves it to the next listed provider; `400 provider_rejected` ends it.
 - The reply names who ran it: `provider`, `served_by`, and `served_by_instance_id` (worker name, self-hosted host, or pool key id).
 
+### Proxy per Request
+
+- `/scrape` and `/map` take 1 proxy for the request:
+  - `"proxy": "user:pass@host:port"`
+  - `"proxy": {"url": "host:port", "username": "user", "password": "pass"}`
+  - `"proxy_id": "..."`: a proxy saved on the dashboard; Copy id on the Proxies tab
+- Crawl4AI workers use it, in place of the worker's own proxy.
+- `firecrawl` skips the request; `_cloud` providers ignore the proxy.
+- An address in `proxy` must be public; a saved proxy can be private.
+
 ### Cache
 
 - Successful scrape, map, and search replies stay in Postgres and serve the same request again until the TTL.
@@ -399,7 +409,7 @@ docker compose up -d
 
 ### Worker Proxy
 
-1. Proxies tab: add a proxy with its name, `http://host:port`, username, and password.
+1. Proxies tab: add a proxy with its name and address, `user:pass@host:port`.
 2. Servers tab: click Details and output on a worker, pick the proxy, and click Apply.
 
 - Every scrape and map of that worker goes through the proxy; each worker has 1 proxy at a time.

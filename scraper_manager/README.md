@@ -239,7 +239,8 @@ make server-create-user USERNAME=admin
 - Each worker needs a `worker` access key, sent as `Authorization: Bearer <sf_ key>`.
 - `GET /admin/workers` lists workers: status (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), providers, pending jobs, concurrency, job counts, last error.
 - `PATCH /admin/workers/{id}` with `{"enabled": false}` stops new jobs to a worker.
-- `POST /admin/proxies` with `{"name": "...", "server": "http://host:port", "username": "...", "password": "..."}` adds a proxy, such as a residential one.
+- `POST /admin/proxies` with `{"name": "...", "server": "user:pass@host:port"}` adds a proxy, such as a residential one.
+  - `server` also takes `http://host:port`, with the login in `username` and `password`; no port means 80.
 - `PATCH /admin/workers/{id}` with `{"proxy_id": "..."}` sends every scrape and map of a worker through it; null removes it.
   - Running jobs finish first; then the provider containers restart. An offline worker gets it when it connects.
   - `proxy.state` in `GET /admin/workers` shows `pending`, `applying`, `applied`, or `failed`.
@@ -296,8 +297,13 @@ make server-create-user USERNAME=admin
   - Successful replies stay cached for `CACHE_TTL_SECONDS`, 3600 by default, or the TTL of the Settings tab.
   - Every client key shares the cache; a cached reply has `served_by` `cache` and `cached_at`.
   - See the Cache section of `docs/api-guide.md`.
+- `proxy` or `proxy_id`: the proxy of 1 scrape or map; not both.
+  - `proxy`: `"user:pass@host:port"`, or an object with `url`, `username`, `password`; its address must be public.
+  - `proxy_id`: a saved proxy, private or public; any client key can use it.
+  - `crawl4ai` workers use it; `firecrawl` skips the request; `_cloud` providers ignore it.
+  - The call log shows its password as `***`.
 - Does not support:
-  - `firecrawl`: what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default.
+  - `firecrawl`: `proxy`, `proxy_id`, and what `SELF_HOSTED_UNSUPPORTED` lists, `json,screenshot,search` by default.
   - `crawl4ai`: search, crawl, `headers`, format `json`, a map URL with a port.
   - `firecrawl_cloud`: nothing.
 - Every reply has the same envelope, whoever served it:
@@ -316,6 +322,7 @@ make server-create-user USERNAME=admin
 |---|---|---|
 | 400 | `provider_rejected` | The provider refused a value in the request; no other provider runs it. |
 | 400 | `provider_unsupported` | No listed provider supports this operation or these fields. |
+| 400 | `proxy_not_found` | No saved proxy has this `proxy_id`. |
 | 401 | `invalid_key` | Missing, wrong, or disabled client key. |
 | 402 | `pool_out_of_credits` | No pool key has credits left under its limit: at the last provider tried, or at every listed one. |
 | 404 | `job_not_found` | No crawl with this id for this client key. |

@@ -1,10 +1,13 @@
-"""Websocket protocol v5 messages. Spec: docs/websocket_protocol.md."""
+"""Websocket protocol v7 messages. Spec: docs/websocket_protocol.md."""
 
 import json
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
-PROTOCOL_VERSION = 6
+from worker_shell.proxies import JobProxy
+
+PROTOCOL_VERSION = 7
 
 # Server to worker; both run in the job queue.
 FETCH = "fetch"
@@ -71,6 +74,8 @@ class Job:
     provider: str = "firecrawl"
     # JPEG quality for the screenshot; None keeps the provider's PNG.
     screenshot_quality: int | None = None
+    # Proxy of this job alone; None uses the provider's own.
+    proxy: JobProxy | None = None
 
 
 @dataclass(frozen=True)
@@ -129,7 +134,25 @@ def parse_job(msg: dict[str, Any]) -> Job:
         type=msg["type"],
         provider=provider,
         screenshot_quality=quality,
+        proxy=_proxy(msg.get("proxy")),
     )
+
+
+def _proxy(raw: Any) -> JobProxy | None:
+    """A job's `proxy` object; error texts leave its URL out, since it holds a login."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("url"), str):
+        raise ProtocolError("'proxy' must be an object with a string 'url'")
+    allow_private = _get(raw, "allow_private", bool, False)
+    try:
+        parts = urlsplit(raw["url"])
+        usable = parts.scheme == "http" and parts.hostname and parts.port
+    except ValueError:
+        usable = False
+    if not usable:
+        raise ProtocolError("'proxy.url' must be http://user:pass@host:port")
+    return JobProxy(raw["url"], allow_private)
 
 
 def request_id_of(msg: dict[str, Any]) -> str | None:

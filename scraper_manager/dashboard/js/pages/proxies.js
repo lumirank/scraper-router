@@ -48,9 +48,17 @@ export function proxiesPage() {
       this.form = { ...BLANK };
     },
 
+    // The address holds a login; the username and password fields then stay out
+    hasLogin() {
+      return this.form.server.includes('@');
+    },
+
     // An edit with a blank password keeps the old one, unless the username goes too
     body() {
       const { password, ...rest } = this.form;
+      if (this.hasLogin()) {
+        return { name: rest.name, server: rest.server };
+      }
       return this.editing && !password && rest.username ? rest : { ...rest, password };
     },
 

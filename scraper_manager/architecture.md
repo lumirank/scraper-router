@@ -31,6 +31,9 @@ Draft. Each section firms up as its code lands.
   - `auth.py`, `credits.py`, `background.py`, `stats.py`, `worker_sessions.py`.
   - `worker_hub.py`: worker connections, the job queue, round robin dispatch, heartbeats.
   - `worker_proxies.py`: sends each worker its assigned proxy.
+  - `request_proxy.py`: the proxy of 1 request, from `proxy` or `proxy_id`; hides its password in the call log.
+    - `fields["proxy"]` holds it; `worker_runner.py` puts it on the job; cloud bodies leave it out.
+    - `allow_private` is true for a saved proxy only.
 - `repos/`: SQL, 1 module per table group; `repos/__init__.py` re-exports every query.
 - `db/`: models, engine and session, Alembic migrations.
 - `schemas/`: Pydantic models per area: `common`, `scraper`, `access`, `calls`, `workers`, `proxies`.
@@ -124,6 +127,7 @@ Draft. Each section firms up as its code lands.
 - Key: SHA-256 of the operation and the request fields.
   - Left out: `providers`, `provider_fallback`, `timeout_ms`, `ignore_cache`.
   - `formats` and `sources` are sorted first.
+  - A request proxy counts by server and username.
 - `call_runner.run_request` looks it up after `routing.supported`, before `routing.next_available`.
   - A hit is the newest fresh entry that a supported provider of the request ran.
   - A hit writes its own call row: `served_by` and `stage` `cache`, the entry's `provider`.
@@ -363,8 +367,8 @@ Tables:
   - Its server URL is `PUBLIC_URL` from `.env`; unset: `http://127.0.0.1:8060`.
   - `python main.py --api-docs` writes `docs/openapi.json`, `docs/api-reference.md`, and a Postman collection.
     - They hold `PUBLIC_URL` of the machine that wrote them; the docs test renders with that URL.
-- Worker: `WS /ws/worker`, protocol v6 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
-  - Handshake: `X-Protocol-Version: 5`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
+- Worker: `WS /ws/worker`, protocol v7 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
+  - Handshake: `X-Protocol-Version: 7`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
   - The first message must be a valid `hello` within 10s, else close 1008.
   - A newer connection of the same worker replaces the old one, which closes with 4000.
   - `services/worker_hub.py` parses hello, holds the open connections and the queue, and picks workers.
@@ -514,6 +518,7 @@ Tables:
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
 - `test_proxies.py` covers proxy routes, and the apply: paused jobs, reconnects, retries, failures, edits, deletes.
+- `test_request_proxy.py` covers address forms, the job's proxy, the call log, the cache key, and refusals.
 - `test_workers.py` covers Crawl4AI: worker-only runs, map jobs, the reply mapping, per-provider heartbeat.
 - `test_workers.py` covers `providers`: list order, unsupported providers skipped, failover, `provider_fallback`, a final 400, `DEFAULT_PROVIDERS`, `no_provider_available`, instance ids, 422s.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.
