@@ -5,7 +5,7 @@ export const OUTCOME_SERIES = [
   { key: 'failed', label: 'Failed', color: 'var(--chart-failed)' },
 ];
 
-export const SERVER_SERIES = [
+export const SERVED_SERIES = [
   { key: 'worker', label: 'Worker', color: 'var(--chart-worker)' },
   { key: 'self_hosted', label: 'Self-hosted', color: 'var(--chart-self-hosted)' },
   { key: 'cloud_api', label: 'Cloud API', color: 'var(--chart-cloud-api)' },
@@ -21,16 +21,17 @@ export const TIME_SERIES = [
 
 export const CHARTS = [
   { id: 'outcome', title: 'Calls passed and failed', series: OUTCOME_SERIES, time: false },
-  { id: 'server', title: 'Calls by server', series: SERVER_SERIES, time: false },
+  { id: 'served', title: 'Calls by who served them', series: SERVED_SERIES, time: false },
   { id: 'time', title: 'Average queue and process time per call', series: TIME_SERIES, time: true },
 ];
 
-// Axis top and tick values from 0, on a 1, 2, 5 step; emptyMax sets the axis of an empty chart
-export function axis(max, emptyMax = 4) {
+// Axis top and tick values from 0, on a 1, 2, 5 step of at least minStep;
+// emptyMax sets the axis of an empty chart
+export function axis(max, emptyMax = 4, minStep = 0) {
   if (max <= 0) {
     return axis(emptyMax);
   }
-  const raw = max / 4;
+  const raw = Math.max(max / 4, minStep);
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map((multiple) => multiple * power).find((value) => value >= raw);
   const top = Math.ceil(max / step) * step;
@@ -42,9 +43,9 @@ export function axis(max, emptyMax = 4) {
 }
 
 // Axis for the tallest stacked column of the series
-export function seriesAxis(buckets, series, emptyMax = 4) {
+export function seriesAxis(buckets, series, emptyMax, minStep) {
   const totals = buckets.map((bucket) => series.reduce((sum, item) => sum + bucket[item.key], 0));
-  return axis(Math.max(0, ...totals), emptyMax);
+  return axis(Math.max(0, ...totals), emptyMax, minStep);
 }
 
 // Stacked parts of 1 column, bottom first, heights in % of the axis

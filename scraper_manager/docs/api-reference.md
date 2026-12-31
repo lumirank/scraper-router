@@ -37,6 +37,7 @@ Authentication:
 | `GET` | `/admin/api-keys` | [List access keys](#list-access-keys) |
 | `GET` | `/admin/api-keys/{key_id}/key` | [Show an access key](#show-an-access-key) |
 | `PATCH` | `/admin/api-keys/{key_id}` | [Enable or disable an access key](#enable-or-disable-an-access-key) |
+| `DELETE` | `/admin/api-keys/{key_id}` | [Delete an access key](#delete-an-access-key) |
 | `GET` | `/admin/providers` | [List what each provider can run](#list-what-each-provider-can-run) |
 | `GET` | `/admin/key-providers` | [List key providers](#list-key-providers) |
 | `POST` | `/admin/provider-keys` | [Add a provider key](#add-a-provider-key) |
@@ -44,6 +45,7 @@ Authentication:
 | `POST` | `/admin/provider-keys/check-credits` | [Check credits](#check-credits) |
 | `GET` | `/admin/provider-keys/{key_id}/key` | [Show a provider key](#show-a-provider-key) |
 | `PATCH` | `/admin/provider-keys/{key_id}` | [Update a provider key](#update-a-provider-key) |
+| `DELETE` | `/admin/provider-keys/{key_id}` | [Delete a provider key](#delete-a-provider-key) |
 | `GET` | `/admin/calls` | [List calls](#list-calls) |
 | `GET` | `/admin/calls/{call_id}` | [Get a call](#get-a-call) |
 | `GET` | `/admin/stats` | [Get call stats](#get-call-stats) |
@@ -541,6 +543,29 @@ The full key, sent with `Cache-Control: no-store`.
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
+### Delete an access key
+
+`DELETE /admin/api-keys/{key_id}`
+
+It stops working at once and cannot come back. A worker key disconnects its workers; their running jobs move on. Calls keep the key's name.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `key_id` | string (uuid) | The key's id (`id` from the list or create reply). |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `204` | none | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
 ## Providers
 
 What each provider can run.
@@ -714,6 +739,29 @@ Changes only the fields sent; a null `credit_limit` removes the limit.
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
+### Delete a provider key
+
+`DELETE /admin/provider-keys/{key_id}`
+
+It leaves its pool at once; a call that runs on it now finishes. A crawl it started can no longer be polled or cancelled. Calls keep the key's name.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `key_id` | string (uuid) | The key's id (`id` from the list or create reply). |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `204` | none | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
 ## Calls
 
 The log of client requests, with each request and response.
@@ -871,8 +919,9 @@ Deletes the entries that match every filter. With no filter, deletes every entry
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `operation` | [Operation](#operation) or null |  | Only entries of this operation. |
+| `provider` | [Provider](#provider) or null |  | Only entries this provider ran. |
 | `q` | string or null |  | Only entries whose URL or search query contains this text, any case. |
-| `expired` | boolean | `false` | Only entries older than the TTL. |
+| `expired` | boolean or null |  | True: only expired entries. False: only fresh ones. |
 
 **Responses**
 

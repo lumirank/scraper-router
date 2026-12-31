@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import os
 import queue
@@ -14,6 +15,8 @@ logger = get_logger(__name__)
 
 # Websocket protocol version; spec in docs/websocket_protocol.md
 PROTOCOL_VERSION = 7
+# Websocket close code for a bad hello or a deleted key: policy violation
+WS_POLICY_VIOLATION = 1008
 # Failed jobs in a row that put a worker in cooldown
 WORKER_MAX_FAILURES = int(os.getenv("WORKER_MAX_FAILURES") or 3)
 # Seconds a worker sits out after WORKER_MAX_FAILURES failed jobs
@@ -99,7 +102,8 @@ class WorkerConnection:
     name: str
     concurrency: int
     send: Callable[[str], Awaitable[None]]
-    close: Callable[[], Awaitable[None]]
+    # Takes the websocket close code and reason
+    close: Callable[[int, str], Awaitable[None]]
     # Jobs the worker still runs from an earlier connection or a timeout
     orphans: int = 0
     # job_ids sent on this connection and not yet answered
@@ -248,6 +252,12 @@ def providers_down(msg: dict) -> frozenset[str]:
 
 def _api_names(names) -> str:
     return ", ".join(sorted(names)) + (" API is" if len(names) == 1 else " APIs are")
+
+
+async def _close(conn: WorkerConnection, code: int, reason: str):
+    # The worker may have closed already
+    with contextlib.suppress(RuntimeError):
+        await conn.close(code, reason)
 
 
 def attempt_view(result: WorkerResult) -> dict:
@@ -506,6 +516,14 @@ class WorkerHub:
         if conn is not None:
             conn.enabled = enabled
             self._pump()
+
+    def disconnect(self, worker_ids: list[uuid.UUID]):
+        """Close these workers' connections; their open jobs go to the next worker."""
+        for worker_id in worker_ids:
+            conn = self._workers.get(worker_id)
+            if conn is not None:
+                conn.enabled = False
+                self.spawn(_close(conn, WS_POLICY_VIOLATION, "worker key deleted"))
 
     def cancel(self, job_id: str) -> bool:
         """Cancel a queued job; False when it is not waiting."""

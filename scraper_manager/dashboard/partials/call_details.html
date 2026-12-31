@@ -1,4 +1,4 @@
-<!-- 1 call in full, under its row; needs `call` in scope and closeCall() on the page -->
+<!-- 1 call in full, under its row or on its own page; needs `call`, canClose, and closeCall() in scope -->
 <div class="panel" :class="$status.callPanel(call)">
   <div class="panel-head">
     <div class="panel-title">
@@ -12,7 +12,7 @@
       </div>
       <span class="panel-url" x-url.wrap="call.url || ''"></span>
     </div>
-    <button type="button" class="btn btn-md" x-on:click.stop="closeCall()">Minimise</button>
+    <button type="button" class="btn btn-md" x-show="canClose" x-on:click.stop="closeCall()">Minimise</button>
   </div>
 
   <dl class="fact-grid fact-box">

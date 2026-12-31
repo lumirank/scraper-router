@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="css/widgets.css" />
 <link rel="stylesheet" href="css/charts.css" />
 <link rel="stylesheet" href="css/request.css" />
+<link rel="stylesheet" href="css/touch.css" />
 <script type="module" src="js/main.js"></script>
 <!-- Preloads: every module, partial, and Alpine start at once, not 1 import or partial level at a time -->
 <link rel="modulepreload" href="js/api.js" />
@@ -49,8 +50,12 @@
 <link rel="modulepreload" href="js/pages/proxies.js" />
 <link rel="modulepreload" href="js/pages/metrics.js" />
 <link rel="modulepreload" href="js/pages/request.js" />
-<link rel="modulepreload" href="js/pages/server_window.js" />
-<link rel="modulepreload" href="js/pages/servers.js" />
+<link rel="modulepreload" href="js/pages/worker_window.js" />
+<link rel="modulepreload" href="js/pages/worker_proxy.js" />
+<link rel="modulepreload" href="js/pages/workers.js" />
+<link rel="modulepreload" href="js/pages/call.js" />
+<link rel="modulepreload" href="js/components/delete_dialog.js" />
+<link rel="modulepreload" href="js/components/dialog.js" />
 <link rel="modulepreload" href="js/pages/settings.js" />
 <link rel="modulepreload" href="js/pages/sign_in.js" />
 <link rel="modulepreload" href="js/partials.js" />
@@ -60,12 +65,14 @@
 <link rel="preload" href="partials/access_keys.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/cache.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/cache_entries.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/call.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/call_details.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/calls.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/calls_filters.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/count_chips.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/docs.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/error_line.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/delete_dialog.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/provider_key_details.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/provider_keys.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/metrics.html" as="fetch" crossorigin="anonymous" />
@@ -78,12 +85,12 @@
 <link rel="preload" href="partials/request.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/request_page.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/request_result.html" as="fetch" crossorigin="anonymous" />
-<link rel="preload" href="partials/server_calls.html" as="fetch" crossorigin="anonymous" />
-<link rel="preload" href="partials/server_counts.html" as="fetch" crossorigin="anonymous" />
-<link rel="preload" href="partials/server_health.html" as="fetch" crossorigin="anonymous" />
-<link rel="preload" href="partials/server_proxy.html" as="fetch" crossorigin="anonymous" />
-<link rel="preload" href="partials/server_window.html" as="fetch" crossorigin="anonymous" />
-<link rel="preload" href="partials/servers.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/worker_calls.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/served_counts.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/worker_health.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/worker_proxy.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/worker_window.html" as="fetch" crossorigin="anonymous" />
+<link rel="preload" href="partials/workers.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/settings.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/sign_in.html" as="fetch" crossorigin="anonymous" />
 <link rel="preload" href="partials/toast.html" as="fetch" crossorigin="anonymous" />
@@ -106,9 +113,10 @@
       <main class="main">
         <div data-partial="partials/error_line.html"></div>
         <div data-partial="partials/request.html"></div>
-        <div data-partial="partials/servers.html"></div>
+        <div data-partial="partials/workers.html"></div>
         <div data-partial="partials/metrics.html"></div>
         <div data-partial="partials/calls.html"></div>
+        <div data-partial="partials/call.html"></div>
         <div data-partial="partials/access_keys.html"></div>
         <div data-partial="partials/provider_keys.html"></div>
         <div data-partial="partials/proxies.html"></div>
@@ -119,7 +127,9 @@
     </div>
   </template>
 
-  <div data-partial="partials/server_window.html"></div>
+  <div data-partial="partials/worker_window.html"></div>
+  <div data-partial="partials/worker_proxy.html"></div>
+  <div data-partial="partials/delete_dialog.html"></div>
   <div data-partial="partials/toast.html"></div>
 </body>
 </html>

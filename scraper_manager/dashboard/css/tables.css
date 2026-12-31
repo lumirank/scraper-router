@@ -57,8 +57,6 @@
 .w-900 { min-width: 900px; }
 .w-960 { min-width: 960px; }
 .w-1000 { min-width: 1000px; }
-.w-1100 { min-width: 1100px; }
-.w-1380 { min-width: 1380px; }
 .w-540 { min-width: 540px; }
 
 .table-boxed {
@@ -204,99 +202,41 @@
   color: var(--red-fg);
 }
 
-/* Column widths, as % of the table, set on <col> */
-.c-4 {
-  width: 4%;
+/* Column widths, as % of the table, set on <col> or <th> */
+.c-4 { width: 4%; }
+.c-5 { width: 5%; }
+.c-6 { width: 6%; }
+.c-7 { width: 7%; }
+.c-8 { width: 8%; }
+.c-9 { width: 9%; }
+.c-10 { width: 10%; }
+.c-11 { width: 11%; }
+.c-12 { width: 12%; }
+.c-13 { width: 13%; }
+.c-14 { width: 14%; }
+.c-15 { width: 15%; }
+.c-16 { width: 16%; }
+.c-18 { width: 18%; }
+.c-20 { width: 20%; }
+.c-22 { width: 22%; }
+.c-24 { width: 24%; }
+.c-26 { width: 26%; }
+.c-30 { width: 30%; }
+.c-31 { width: 31%; }
+.c-34 { width: 34%; }
+.c-37 { width: 37%; }
+.c-40 { width: 40%; }
+.c-52 { width: 52%; }
+
+/* The Actions column stays at the right edge while the table scrolls sideways */
+.col-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--surface);
 }
 
-.c-5 {
-  width: 5%;
-}
-
-.c-6 {
-  width: 6%;
-}
-
-.c-7 {
-  width: 7%;
-}
-
-.c-8 {
-  width: 8%;
-}
-
-.c-9 {
-  width: 9%;
-}
-
-.c-10 {
-  width: 10%;
-}
-
-.c-11 {
-  width: 11%;
-}
-
-.c-12 {
-  width: 12%;
-}
-
-.c-13 {
-  width: 13%;
-}
-
-.c-14 {
-  width: 14%;
-}
-
-.c-15 {
-  width: 15%;
-}
-
-.c-18 {
-  width: 18%;
-}
-
-.c-20 {
-  width: 20%;
-}
-
-.c-22 {
-  width: 22%;
-}
-
-.c-24 {
-  width: 24%;
-}
-
-.c-26 {
-  width: 26%;
-}
-
-.c-30 {
-  width: 30%;
-}
-
-.c-34 {
-  width: 34%;
-}
-
-.c-37 {
-  width: 37%;
-}
-
-.c-40 {
-  width: 40%;
-}
-
-.c-52 {
-  width: 52%;
-}
-
-.c-16 {
-  width: 16%;
-}
-
-.c-31 {
-  width: 31%;
+/* A last cell that holds 1 icon button */
+.cell-end .icon-btn {
+  margin-left: auto;
 }

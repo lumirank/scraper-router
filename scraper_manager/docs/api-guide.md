@@ -266,7 +266,8 @@ In these examples, `crawl4ai` and `firecrawl_cloud` are ready, and `firecrawl` i
 - Client keys look like `sc_` plus 43 url-safe characters; worker keys start with `sf_`.
 - Create a client key in the dashboard: Access keys tab, kind `client`, Generate key.
   - Or `POST /admin/api-keys` with `{"name": "...", "kind": "client"}` while signed in.
-- Revoke a key: untick Enabled, or `PATCH /admin/api-keys/{key_id}` with `{"enabled": false}`.
+- Pause a key: switch Enabled off, or `PATCH /admin/api-keys/{key_id}` with `{"enabled": false}`.
+- Delete a key: the red trash button at the end of its row, or `DELETE /admin/api-keys/{key_id}`. It stops at once and cannot come back.
 - A worker key on a scraper route gets `401 invalid_key`.
 - A signed in dashboard user without a key runs scraper calls under the client key `admin <username>`.
 - Dashboard users come from `python main.py --create-user <username>`; a login lasts `AUTH_SESSION_TTL_HOURS`.
@@ -280,7 +281,7 @@ In these examples, `crawl4ai` and `firecrawl_cloud` are ready, and `firecrawl` i
 - **Timestamps**: ISO 8601 in UTC with an offset, such as `2026-12-03T09:30:00.123456+00:00`.
 - **IDs**: keys, workers, and crawl jobs have UUIDs; calls have integer ids.
 - **Partial updates**: `PATCH` changes only the fields you send. Every key and worker takes `enabled`; provider keys also take `credit_limit` and `limit_period`; `/admin/cache` takes `ttl_seconds`.
-- **No key deletes**: disable a key instead.
+- **Key deletes**: a delete is final and erases the secret; calls keep the key's name. Disable a key to stop it for a while.
 - **Versioning**: new routes, reply fields, and enum values can appear within version 1; ignore what you do not know.
 
 ## Routes
@@ -339,7 +340,7 @@ A failed request has an `error` instead of `data`; see [Errors](#errors).
 
 ## Cache
 
-The server saves successful scrape, map, and search replies, for 1 hour by default. The same request then gets the saved reply at once, at no cost.
+The server saves successful scrape, map, and search replies, for 1 day by default. The same request then gets the saved reply at once, at no cost.
 
 - A saved reply has `"served_by": "cache"`, and `cached_at` says when it was made.
 - To get a fresh result, send `"ignore_cache": true`. The new reply replaces the saved one.
@@ -388,7 +389,7 @@ A worker can load pages through an outbound proxy, such as a residential one. Se
 **For admins.** Set a proxy on the dashboard:
 
 1. Proxies page: add a proxy with its name and address, `user:pass@host:port`.
-2. Servers page: click Details and output on a worker, pick the proxy, and click Apply.
+2. Workers page: click Set proxy on a worker, pick the proxy, and click Apply.
 
 - Running jobs get up to 5 minutes to finish; then the worker's provider containers restart. New jobs wait.
 - An offline worker gets its proxy when it connects.
@@ -875,7 +876,7 @@ A failed request looks like this:
 | 400 | `provider_rejected` | The provider says the request is wrong, such as a bad value. | Fix the request. |
 | 400 | `provider_unsupported` | No provider in your list can do this request. | List another provider, or leave out the option. |
 | 400 | `proxy_not_found` | No saved proxy has this `proxy_id`. | Copy the id from the Proxies page. |
-| 401 | `invalid_key` | The client key is missing, wrong, or disabled. | Check the key. |
+| 401 | `invalid_key` | The client key is missing, wrong, disabled, or deleted. | Check the key. |
 | 402 | `pool_out_of_credits` | No API key has credits left under its limit: at the last provider tried, or at every provider in your list. | List another provider, or ask an admin to add credits. |
 | 404 | `job_not_found` | Your client key has no crawl with this id. | Check the id and the key. |
 | 429 | `pool_rate_limited` | Every API key of the provider is over its rate limit. | Retry after the seconds in `Retry-After`. |
@@ -883,7 +884,7 @@ A failed request looks like this:
 | 502 | `provider_failed` | The provider tried and failed, such as on a page it cannot read. | Retry, or list another provider. |
 | 502 | `job_key_gone` | The API key that started the crawl no longer exists. | Start the crawl again. |
 | 503 | `no_provider_available` | Your providers can do this request, but none is ready now. | Retry later, or list another provider. |
-| 503 | `no_pool_key` | An admin disabled the provider's last API key while your request ran. | List another provider, or ask an admin to add a key. |
+| 503 | `no_pool_key` | An admin disabled or deleted the provider's last API key while your request ran. | List another provider, or ask an admin to add a key. |
 | 503 | `job_cancelled` | An admin cancelled the request while it waited for a worker. | Send it again. |
 | 504 | `provider_timeout` | The provider took too long: longer than `timeout_ms`, or than its own limit. | Retry with a longer `timeout_ms`. |
 
@@ -931,9 +932,9 @@ These carry a `detail` text, such as `{"detail": "Not signed in"}`:
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /admin/me` |
-| Access keys | `POST`, `GET /admin/api-keys`; `GET /admin/api-keys/{key_id}/key`; `PATCH /admin/api-keys/{key_id}` |
+| Access keys | `POST`, `GET /admin/api-keys`; `GET /admin/api-keys/{key_id}/key`; `PATCH`, `DELETE /admin/api-keys/{key_id}` |
 | Providers | `GET /admin/providers` |
-| Provider keys | `GET /admin/key-providers`; `POST`, `GET /admin/provider-keys`; `POST /admin/provider-keys/check-credits`; `GET .../{key_id}/key`; `PATCH .../{key_id}` |
+| Provider keys | `GET /admin/key-providers`; `POST`, `GET /admin/provider-keys`; `POST /admin/provider-keys/check-credits`; `GET .../{key_id}/key`; `PATCH`, `DELETE .../{key_id}` |
 | Calls | `GET /admin/calls`, `GET /admin/calls/{call_id}`, `GET /admin/stats`, `GET /admin/call-counts` |
 | Cache | `GET`, `PATCH`, `DELETE /admin/cache`; `GET /admin/cache/entries`; `GET`, `DELETE /admin/cache/entries/{entry_id}` |
 | Workers | `GET /admin/workers`, `PATCH /admin/workers/{worker_id}`, `GET /admin/worker-jobs` |
@@ -942,7 +943,7 @@ These carry a `detail` text, such as `{"detail": "Not signed in"}`:
 
 - `GET /admin/calls` filters: `status` ([CallStatus](#callstatus), repeatable), `operation` ([Operation](#operation)), `provider` ([Provider](#provider)), `served_by` ([ServedBy](#servedby) or `none`), `client`, `worker`, `q`, `since`, `until`, `active`.
 - `PATCH /admin/cache` takes `ttl_seconds`; `null` goes back to `CACHE_TTL_SECONDS`.
-- `DELETE /admin/cache` filters: `operation`, `q` (URL or query text), `expired`; none deletes every entry.
+- `DELETE /admin/cache` filters: `operation`, `provider`, `q` (URL or query text), `expired`; none deletes every entry.
 - `GET /admin/cache/entries` filters: `operation`, `provider`, `q`, `expired`; `limit` and `offset` pick the page.
 - A call's `cache_status`: `hit`, `miss`, `ignored`, or null for a crawl or with the cache off.
 - A call's `provider` is the provider that served it, or the last one tried.
@@ -968,7 +969,7 @@ Server `.env` keys that change API behavior:
 | `WORKER_COOLDOWN_SECONDS` | `60` | Cooldown length. |
 | `WORKER_HEARTBEAT_SECONDS` | `15` | Seconds between worker health checks; `0` turns them off. |
 | `WORKER_MAX_MESSAGE_MB` | `64` | Largest message a worker may send, in MB; a larger job result fails the job. |
-| `CACHE_TTL_SECONDS` | `3600` | Seconds a cached reply stays fresh, until the Settings page sets a TTL; `0` turns the cache off. |
+| `CACHE_TTL_SECONDS` | `86400` | Seconds a cached reply stays fresh, until the Settings page sets a TTL; `0` turns the cache off. |
 | `RESPONSE_RETENTION_DAYS` | `0` | Days a call's request and reply stay; `0` keeps them. |
 | `AUTH_SESSION_TTL_HOURS` | `168` | Hours a dashboard login lasts. |
 | `AUTH_COOKIE_SECURE` | `false` | `true` behind HTTPS. |

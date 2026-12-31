@@ -129,52 +129,55 @@ make server-create-user USERNAME=admin
   - Data view: page facts and 1 tab per returned format; Raw JSON view: the reply as sent.
   - Show call log opens the call's tries, request, and reply, as on the Calls tab.
   - A crawl polls every 3s until it ends, with progress, pages, Load more pages, and Cancel crawl.
+  - After a send, the page scrolls to the reply.
   - Copy as cURL gives the same request for a client app.
-- Servers tab: live worker cards, running jobs, and the queue; refreshes every 2.5s.
-  - Each card shows Succeeded; Details and output shows its calls by status.
-  - Calls by server: each worker, self-hosted, and the cloud APIs; click a row for its counts.
+- Workers tab: live worker cards, running jobs, and the queue; refreshes every 2.5s.
+  - Each card shows Succeeded and its proxy; Details shows its calls by status.
+  - Set proxy, or Change proxy, picks the worker's proxy.
+  - Calls by who served them: each worker, self-hosted, and the cloud APIs; click a row for its counts.
   - Each job shows its try number, start time, queue wait, and the workers that failed it.
 - Metrics tab: running calls, then counts and charts for the last 10m, 1h (default), 24h, or 7d.
-  - Calls by status: tables by client, server, and provider key, with Succeeded (completed out of total).
+  - Calls by status: tables by client, who served them, and provider key, with Succeeded (completed out of total).
   - Running calls refresh every 2.5s, stats every 10s.
   - Passed, failed, by worker, by cloud API, retries, queue wait, duration.
-  - Charts: passed and failed over time, calls by server, totals by server, worker tries.
+  - Charts: passed and failed over time, calls and totals by who served them, worker tries.
   - Average queue and process time per call over time; the column height is the average total time.
-  - The Enabled switch stops or resumes new jobs to a server.
-  - Send a queued job to a server or the cloud, or cancel it.
-  - Details and output: health checks, containers, its last 20 calls, including ones it failed, with replies.
+  - The Enabled switch stops or resumes new jobs to a worker.
+  - Send a queued job to a worker or the cloud, or cancel it.
+  - Details: machine, health checks, containers, its last 20 calls, including ones it failed, with replies.
 - Access keys tab: Client keys and Worker keys sub-tabs, each with its own keys.
   - Client keys show calls and Succeeded; click one for its calls by status.
   - Type a name and generate; the sub-tab sets the kind, the server picks a random unique key.
   - The eye button shows the full key, the crossed eye hides it; Copy copies it.
-  - The switch enables or disables a key.
+  - The switch enables or disables a key; the red trash button at the end of its row deletes it, after a confirm dialog.
   - The search box finds keys by name or any part of the key.
 - Settings tab: the cache TTL; 0 turns the cache off; Use default goes back to `CACHE_TTL_SECONDS`.
 - Cache tab: the response cache.
   - Entries: 50 per page, newest first; filter by URL or query text, type, provider, and state; click one for its data.
   - Stats: entries, size, and hits and misses of the last 24h, per operation too.
-  - Invalidate: 1 entry, by URL or query text, expired, 1 operation, or all.
-- Provider keys tab: pick a provider and add a key; filter by provider; see its state, credits left, reset date, calls, failures, and last used.
-- Proxies tab: add, edit, and delete outbound proxies; a server's details window assigns 1 to that worker.
+  - Invalidate: 1 entry, expired, 1 operation, every entry the filters match, or all; the last 3 ask first.
+- Provider keys tab: pick a provider and add a key; filter by provider; see its state, credits left, and calls; click it for the reset date, failures, and last use.
+- Proxies tab: add, edit, and delete outbound proxies; the red trash button asks first; Copy id gives the `proxy_id` for a request.
   - Credits refresh every 15 min (`FIRECRAWL_CREDITS_CHECK_SECONDS`); Check credits refreshes them now.
   - Credits left above the plan, from coupon or extra credits, show as "1,400 (plan 1,000)".
   - Click a key for its details: plan credits, used this period, calls by status, last error, and the credit check error.
   - Firecrawl counts credits per team, so keys of 1 team show the same numbers.
-  - The eye button shows the full key.
+  - The eye button shows the full key; the red trash button at the end of its row deletes the key, after a confirm dialog.
   - The search box finds keys by name or any part of the key.
-- Calls tab: client requests with provider, start time, queue wait, retries, failed workers, and last update.
+- Calls tab: client requests with start time, provider, client, who served them, status, retries, and duration.
+  - Queue wait, failed workers, and keys tried show on the call's own page.
   - 50 per page, last updated first; First, Previous, Next, and Last move between pages.
   - Filters: status, type, provider, served by, client, worker, URL or query text, and a start time range.
-  - Every filter starts on All: no filter; Apply, or Enter, runs them; Clear resets them.
+  - Every filter starts on All: no filter; a pick runs at once, text on Enter or Apply; Clear resets them.
+  - Below 1024px, a Filters button shows them.
   - Status: queued, running, completed (below 400), or failed; the HTTP code shows in the details.
   - Refreshes every 2.5s; last updated first, so running calls stay near the top, with where they run and elapsed time.
-  - Click a running call: its details reload every 2.5s, and stay open when it ends.
-  - Click a row: its details open under it, with each worker try, request, and reply.
-  - Minimise, or click the row again, to close them.
+  - Click a row: the call opens in a new tab, at `#/calls/<id>`, with each worker try, request, and reply.
+  - A running call's page reloads every 2.5s until it ends.
 - Docs tab: links to the [docs site](https://lumirank.github.io/scraper-router/), Swagger UI, ReDoc, the API guide, the API reference, and the Postman collection.
 - URLs and queries that start with http or https open in a new tab, from rows and details.
 - Below 1024px wide, the burger at the top left opens the menu.
-- Keyboard: Tab to a row, then Enter or Space opens it; Escape closes the server window.
+- Keyboard: Tab to a row, then Enter or Space opens it; Escape closes a dialog.
 - On touch screens, tap a chart column or bar for its numbers.
 - Each page has its own link, such as `/dashboard/#/calls`.
 - Plain HTML, CSS, and Alpine.js from `dashboard/alpine.min.js`; no build step.
@@ -202,6 +205,8 @@ make server-create-user USERNAME=admin
 - Clients send the key as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - `GET /client/me` checks a client key.
 - `PATCH /admin/api-keys/{id}` with `{"enabled": false}` disables a key.
+- `DELETE /admin/api-keys/{id}` deletes a key for good; calls keep its name.
+  - A worker key disconnects its workers, and they leave the Workers tab.
 - In `/docs`, the Authorize button sets `X-API-Key` for client routes.
 - A signed in admin calls client routes with no key; calls log under the key `admin <username>`.
 
@@ -222,6 +227,8 @@ make server-create-user USERNAME=admin
 - `GET /admin/provider-keys/{id}/key` returns the full key.
 - `PATCH /admin/provider-keys/{id}` with `{"enabled": false}` takes a key out of the pool.
   - It also takes `credit_limit` and `limit_period`; a null `credit_limit` removes the limit.
+- `DELETE /admin/provider-keys/{id}` deletes a key for good; a call that runs on it finishes.
+  - Polls and cancels of a crawl it started get 502 `job_key_gone`.
 - Units: credits on Firecrawl and Tavily, US dollars on Exa and TinyFish.
 - `credits_used` counts a key's spending in the current period:
   - Tavily and Exa: the cost in each reply; it leaves out usage outside this server.
@@ -294,7 +301,7 @@ make server-create-user USERNAME=admin
   - The first remaining provider that can take it now runs it; none: `503 no_provider_available`.
   - A failure moves it to the next one that can take it; `400 provider_rejected` and `503 job_cancelled` end it.
 - `ignore_cache`: `true` skips the response cache and replaces its entry; on scrape, map, and search.
-  - Successful replies stay cached for `CACHE_TTL_SECONDS`, 3600 by default, or the TTL of the Settings tab.
+  - Successful replies stay cached for `CACHE_TTL_SECONDS`, 86400 (1 day) by default, or the TTL of the Settings tab.
   - Every client key shares the cache; a cached reply has `served_by` `cache` and `cached_at`.
   - See the Cache section of `docs/api-guide.md`.
 - `proxy` or `proxy_id`: the proxy of 1 scrape or map; not both.

@@ -47,8 +47,8 @@
         <table class="table w-900">
           <thead>
             <tr>
-              <th scope="col" class="c-20">Name</th><th scope="col" class="c-22">Key</th><th scope="col" class="c-8">Enabled</th><th scope="col" class="c-15">Created</th><th scope="col" class="c-15">Last used</th>
-              <th scope="col" class="num c-8" x-show="kind === 'client'">Calls</th><th scope="col" class="c-12" x-show="kind === 'client'">Succeeded</th>
+              <th scope="col" class="c-22">Name</th><th scope="col" class="c-21">Key</th><th scope="col" class="c-8">Enabled</th><th scope="col" class="c-11">Created</th><th scope="col" class="c-11">Last used</th>
+              <th scope="col" class="num c-8" x-show="kind === 'client'">Calls</th><th scope="col" class="c-10" x-show="kind === 'client'">Succeeded</th><th scope="col" class="num col-actions c-9">Actions</th>
             </tr>
           </thead>
           <template x-for="k in keysOf(kind)" :key="k.id">
@@ -56,24 +56,27 @@
               <tr :class="kind === 'client' && ['row-click', rowOpen === k.id && 'row-open']" x-clickable="kind === 'client'" :aria-expanded="kind === 'client' ? rowOpen === k.id : null" x-on:click="kind === 'client' && toggleRow(k.id)">
                 <td><span x-trunc="k.name"></span></td>
                 <td x-on:click.stop>
-                  <div class="key-cell" x-show="k.has_key">
-                    <code class="mono" :class="shown[k.id] && 'key-open'" x-trunc="shown[k.id] || k.key_prefix + '...'"></code>
-                    <button type="button" class="icon-btn" :aria-pressed="Boolean(shown[k.id])" :aria-label="shown[k.id] ? 'Hide key' : 'Show key'" :title="shown[k.id] ? 'Hide key' : 'Show key'" x-on:click="toggleKey(k.id)" x-icon.16="shown[k.id] ? 'eyeOff' : 'eye'"></button>
-                    <button type="button" class="icon-btn" aria-label="Copy key" title="Copy key" x-on:click="copyKey(k.id)" x-icon.16="'copy'"></button>
+                  <div class="key-cell">
+                    <code class="mono" x-show="k.has_key" :class="shown[k.id] && 'key-open'" x-trunc="shown[k.id] || k.key_prefix + '...'"></code>
+                    <code class="mono muted trunc" x-show="!k.has_key" x-text="k.key_prefix + '... (prefix only)'"></code>
+                    <button type="button" class="icon-btn" x-show="k.has_key" :aria-pressed="Boolean(shown[k.id])" :aria-label="shown[k.id] ? 'Hide key' : 'Show key'" :title="shown[k.id] ? 'Hide key' : 'Show key'" x-on:click="toggleKey(k.id)" x-icon.16="shown[k.id] ? 'eyeOff' : 'eye'"></button>
+                    <button type="button" class="icon-btn" x-show="k.has_key" aria-label="Copy key" title="Copy key" x-on:click="copyKey(k.id)" x-icon.16="'copy'"></button>
                   </div>
-                  <code class="mono muted" x-show="!k.has_key" x-text="k.key_prefix + '... (prefix only)'"></code>
                 </td>
                 <td x-on:click.stop>
-                  <input class="switch" type="checkbox" :aria-label="'Enable ' + k.name" :checked="k.enabled" x-on:change="setEnabled(k, $event.target)" />
+                  <label class="switch-hit"><input class="switch" type="checkbox" :aria-label="'Enable ' + k.name" :checked="k.enabled" x-on:change="setEnabled(k, $event.target)" /></label>
                 </td>
-                <td><span x-trunc="$fmt.when(k.created_at)"></span></td>
-                <td><span x-trunc="$fmt.when(k.last_used_at) || 'never'"></span></td>
+                <td><span x-ago="k.created_at"></span></td>
+                <td><span x-ago="k.last_used_at || 'never'"></span></td>
                 <td class="num" x-show="kind === 'client'" x-text="$fmt.number($store.counts.of('clients', k.id).total)"></td>
                 <td x-show="kind === 'client'" x-text="$fmt.success($store.counts.of('clients', k.id))"></td>
+                <td class="cell-end col-actions" x-on:click.stop>
+                  <button type="button" class="icon-btn icon-btn-danger" :aria-label="'Delete ' + k.name" title="Delete key" x-on:click="askDelete(k, info().effect)" x-icon.16="'trash'"></button>
+                </td>
               </tr>
               <template x-if="kind === 'client' && rowOpen === k.id">
                 <tr class="details-row">
-                  <td colspan="7">
+                  <td colspan="8">
                     <div class="panel">
                       <div class="panel-head">
                         <h3 class="grow" x-text="'Calls of ' + k.name + ', all time'"></h3>

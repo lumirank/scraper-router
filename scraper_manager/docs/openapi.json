@@ -422,6 +422,67 @@
             "Session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "Access keys"
+        ],
+        "summary": "Delete an access key.",
+        "operationId": "admin_delete_api_key_admin_api_keys__key_id__delete",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            },
+            "description": "The key's id (`id` from the list or create reply)."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "It stops working at once and cannot come back. A worker key disconnects its\nworkers; their running jobs move on. Calls keep the key's name.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
       }
     },
     "/admin/key-providers": {
@@ -804,6 +865,67 @@
           }
         },
         "description": "Changes only the fields sent; a null `credit_limit` removes the limit.",
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Provider keys"
+        ],
+        "summary": "Delete a provider key.",
+        "operationId": "admin_delete_provider_key_admin_provider_keys__key_id__delete",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            },
+            "description": "The key's id (`id` from the list or create reply)."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Not signed in: no valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: a field is missing, has the wrong type, or is out of range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "It leaves its pool at once; a call that runs on it now finishes. A crawl it\nstarted can no longer be polled or cancelled. Calls keep the key's name.",
         "security": [
           {
             "Session": []
@@ -1395,6 +1517,24 @@
             "description": "Only entries of this operation."
           },
           {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Provider"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries this provider ran.",
+              "title": "Provider"
+            },
+            "description": "Only entries this provider ran."
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -1419,12 +1559,18 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "boolean",
-              "description": "Only entries older than the TTL.",
-              "default": false,
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "True: only expired entries. False: only fresh ones.",
               "title": "Expired"
             },
-            "description": "Only entries older than the TTL."
+            "description": "True: only expired entries. False: only fresh ones."
           }
         ],
         "responses": {

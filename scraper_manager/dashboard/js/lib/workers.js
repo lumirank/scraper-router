@@ -58,9 +58,9 @@ export function servedText(worker) {
 export function proxyText(worker) {
   const proxy = worker.proxy;
   if (!proxy) {
-    return 'none set here';
+    return 'none';
   }
-  return `${proxy.name || 'removing'}, ${proxy.state}`;
+  return proxy.name || 'removing';
 }
 
 // Slots in use as a % of the worker's concurrency

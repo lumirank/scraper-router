@@ -1,4 +1,4 @@
-// Opens 1 call's details under its row; Calls, Metrics, and the server window use it.
+// Opens 1 call's details under its row; Metrics, New request, and the worker details window use it.
 // Spread into a page: { ...callOpener(), ... }.
 
 import { api } from '../api.js';
@@ -6,6 +6,8 @@ import { isActive } from '../lib/calls.js';
 
 export function callOpener() {
   return {
+    // The details panel shows a Minimise button
+    canClose: true,
     // The open call with its request and response, or null
     detail: null,
     // The call clicked last; an older click's reply is dropped

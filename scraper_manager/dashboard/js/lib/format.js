@@ -72,6 +72,22 @@ export function when(value) {
   return value ? new Date(value).toLocaleString() : '';
 }
 
+// "just now", "5m ago", "3h ago", "2d ago"; the date past 30 days
+export function ago(value, now = Date.now()) {
+  const seconds = (now - new Date(value)) / 1000;
+  if (seconds < 60) {
+    return 'just now';
+  }
+  if (seconds < 3600) {
+    return `${Math.floor(seconds / 60)}m ago`;
+  }
+  if (seconds < 86400) {
+    return `${Math.floor(seconds / 3600)}h ago`;
+  }
+  const days = Math.floor(seconds / 86400);
+  return days <= 30 ? `${days}d ago` : day(value);
+}
+
 export function day(value) {
   return value ? new Date(value).toLocaleDateString() : '';
 }
@@ -109,4 +125,4 @@ export function json(value) {
   return JSON.stringify(value, null, 2);
 }
 
-export const fmt = { duration, ms, tick, count, number, bytes, when, day, clock, success, successPct, plural, linkable, json };
+export const fmt = { duration, ms, tick, count, number, bytes, when, ago, day, clock, success, successPct, plural, linkable, json };

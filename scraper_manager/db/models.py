@@ -133,6 +133,8 @@ class ApiKey(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set: deleted; the row stays, without its secret, so calls keep the client's name
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def has_key(self) -> bool:
@@ -185,6 +187,8 @@ class ProviderKey(Base):
     credits_used_since: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Set: deleted; the row stays, without its secret, for the calls that used it
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -1,4 +1,4 @@
-<!-- 3 column charts per time bucket, then passed and failed bars per server and worker -->
+<!-- 3 column charts per time bucket, then passed and failed bars per who served and per worker -->
 <template x-if="stats">
   <section class="grid-charts" aria-label="Charts">
     <template x-for="chartDef in charts" :key="chartDef.id">
@@ -38,24 +38,24 @@
 
     <div class="card card-pad">
       <div class="chart-head">
-        <h2>Totals by server</h2>
+        <h2>Totals by who served them</h2>
         <div class="legend">
           <template x-for="item in outcomeSeries" :key="item.key">
             <span><i class="swatch" :style="'background:' + item.color"></i><span x-text="item.label"></span></span>
           </template>
         </div>
       </div>
-      <p class="chart-tip" :class="hover && hover.chart === 'servers' && 'chart-tip-on'" x-text="serverTipText()"></p>
-      <div class="empty" x-show="serverRows().length === 0">
+      <p class="chart-tip" :class="hover && hover.chart === 'served' && 'chart-tip-on'" x-text="servedTipText()"></p>
+      <div class="empty" x-show="servedRows().length === 0">
         <span class="empty-icon" x-icon.22="'chart'"></span>
         <p>No call in this window.</p>
       </div>
       <div class="bars" x-on:mouseleave="hover = null">
-        <template x-for="(row, index) in serverRows()" :key="row.key">
-          <div class="bar-row" :class="isHover('servers', index) && 'bar-row-on'" x-on:mouseenter="hover = { chart: 'servers', index }" x-on:click="hover = { chart: 'servers', index }">
+        <template x-for="(row, index) in servedRows()" :key="row.key">
+          <div class="bar-row" :class="isHover('served', index) && 'bar-row-on'" x-on:mouseenter="hover = { chart: 'served', index }" x-on:click="hover = { chart: 'served', index }">
             <span class="bar-name" x-trunc="row.label"></span>
             <div class="bar-track">
-              <template x-for="part in barParts(row, serverRows())" :key="part.key">
+              <template x-for="part in barParts(row, servedRows())" :key="part.key">
                 <div class="bar-part" :style="'width:' + part.pct + '%;background:' + part.color"></div>
               </template>
             </div>

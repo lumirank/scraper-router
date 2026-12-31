@@ -24,8 +24,8 @@
             <td><span x-trunc="j.sent_to || ''"></span></td>
             <td>
               <div class="btn-group btn-group-end">
-                <select class="select select-sm" aria-label="Send to server" title="Run it on this server next" :disabled="usableWorkers().length === 0" x-on:change="sendToWorker(j, $event.target)">
-                  <option value="">Send to server...</option>
+                <select class="select select-sm" aria-label="Send to worker" title="Run it on this worker next" :disabled="usableWorkers().length === 0" x-on:change="sendToWorker(j, $event.target)">
+                  <option value="">Send to worker...</option>
                   <template x-for="w in usableWorkers()" :key="w.id">
                     <option :value="w.id" x-text="w.name + ' (' + w.status + ')'"></option>
                   </template>

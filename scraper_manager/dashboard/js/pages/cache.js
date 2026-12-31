@@ -1,7 +1,7 @@
 // Cache page: stats, invalidation, and 1 page of entries with the open entry's data.
 
 import { api } from '../api.js';
-import { duration } from '../lib/format.js';
+import { duration, plural } from '../lib/format.js';
 
 // Rows per page
 const PAGE_SIZE = 50;
@@ -18,14 +18,12 @@ export function cachePage() {
     choices: CHOICES,
     // The reply of GET /admin/cache
     cache: null,
-    // Text of the Invalidate card
-    text: '',
     busy: false,
-    // Invalidate all was clicked once
-    confirmAll: false,
     // Filters as typed; Apply copies them to applied, which the list uses
     filters: { ...FILTERS },
     applied: { ...FILTERS },
+    // Phones: the filters show
+    filtersOpen: false,
     entries: [],
     page: 0,
     pageSize: PAGE_SIZE,
@@ -102,8 +100,12 @@ export function cachePage() {
       return Object.keys(FILTERS).some((key) => this.filters[key] !== this.applied[key]);
     },
 
+    filterCount() {
+      return Object.values(this.applied).filter((value) => value.trim()).length;
+    },
+
     filtered() {
-      return Object.values(this.applied).some((value) => value.trim());
+      return this.filterCount() > 0;
     },
 
     pages() {
@@ -152,39 +154,52 @@ export function cachePage() {
 
     // Deletes through the path, says how many went, and reloads the page
     async remove(path) {
-      this.confirmAll = false;
       await this.run(async () => {
         const reply = await api('DELETE', path);
-        const noun = reply.deleted === 1 ? 'entry' : 'entries';
-        window.Alpine.store('toasts').show(`${reply.deleted.toLocaleString()} ${noun} invalidated`);
+        window.Alpine.store('toasts').show(this.deletedText(reply));
         await this.load();
       });
     },
 
-    // filters: operation, q, or expired; none invalidates every entry
-    async invalidate(filters = {}) {
-      const query = new URLSearchParams(filters).toString();
-      await this.remove(`/admin/cache${query ? `?${query}` : ''}`);
+    deletedText(reply) {
+      return `${plural(reply.deleted, 'entry', 'entries')} invalidated`;
+    },
+
+    async invalidateExpired() {
+      await this.remove('/admin/cache?expired=true');
     },
 
     async invalidateEntry(id) {
       await this.remove(`/admin/cache/entries/${id}`);
     },
 
-    async invalidateText() {
-      const text = this.text.trim();
-      if (text) {
-        await this.invalidate({ q: text });
-      }
+    askInvalidateAll() {
+      this.ask('Invalidate the whole cache?', 'Invalidate all', this.cache.entries);
     },
 
-    // The 1st click asks, the 2nd one invalidates
-    async invalidateAll() {
-      if (!this.confirmAll) {
-        this.confirmAll = true;
-        return;
-      }
-      await this.invalidate();
+    // The entries the applied filters show, on every page
+    askInvalidateMatches() {
+      const filters = Object.entries(this.applied).filter(([, value]) => value.trim());
+      this.ask('Invalidate every match?', 'Invalidate matches', this.total, filters);
+    },
+
+    askInvalidateOperation(row) {
+      const title = `Invalidate every ${row.operation} entry?`;
+      this.ask(title, 'Invalidate', row.entries, [['operation', row.operation]]);
+    },
+
+    ask(title, action, count, filters = []) {
+      const query = new URLSearchParams(filters.map(([name, value]) => [name, value.trim()])).toString();
+      window.Alpine.store('app').openDelete({
+        id: 'cache',
+        title,
+        action,
+        effect: `${plural(count, 'cached reply goes', 'cached replies go')} away. The next request for each runs on a provider again, which can spend credits.`,
+        note: 'Past calls stay in the call log.',
+        url: `/admin/cache${query ? `?${query}` : ''}`,
+        toast: (reply) => this.deletedText(reply),
+        done: () => this.refresh(),
+      });
     },
   };
 }

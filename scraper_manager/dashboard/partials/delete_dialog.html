@@ -1,0 +1,22 @@
+<!-- Confirm dialog of every delete; Cancel has the focus, and a click outside or Escape closes it -->
+<div x-data="deleteDialog" x-on:keydown.escape.window="$store.app.toDelete && close()">
+  <!-- A 1-item loop: inner parts read the loop variable, so a close queues no update inside -->
+  <template x-for="item in ($store.app.toDelete ? [$store.app.toDelete] : [])" :key="item.id">
+    <div class="overlay" x-on:click.self="close()">
+      <section class="modal modal-sm" role="alertdialog" aria-modal="true" aria-describedby="delete-effect" x-ref="dialog" x-on:keydown.tab="keepFocus($event)" :aria-label="item.title">
+        <header class="modal-head">
+          <h2 class="wrap" x-text="item.title"></h2>
+        </header>
+        <div class="modal-body">
+          <p id="delete-effect" x-text="item.effect"></p>
+          <p class="field-note" x-text="'You cannot undo this. ' + item.note"></p>
+          <p class="note-bad wrap" x-show="error" x-text="error"></p>
+          <div class="modal-actions">
+            <button type="button" class="btn" x-ref="first" x-on:click="close()">Cancel</button>
+            <button type="button" class="btn btn-danger" :disabled="deleting" x-on:click="confirm(item)" x-text="deleting ? 'Working...' : item.action"></button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </template>
+</div>

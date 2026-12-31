@@ -263,7 +263,7 @@ docker exec worker-shell worker-shell docker restart</code></pre>
       <p>A worker can send every scrape and map through an outbound proxy, such as a residential one.</p>
       <ol>
         <li>Proxies tab: add a proxy with its name and address, <code>user:pass@host:port</code>.</li>
-        <li>Servers tab: click Details and output on a worker, pick the proxy, and click Apply.</li>
+        <li>Workers tab: click Set proxy on a worker, pick the proxy, and click Apply.</li>
       </ol>
       <ul>
         <li>Each worker has 1 proxy at a time.</li>
@@ -309,7 +309,7 @@ sudo systemctl restart scraper_manager</code></pre>
             <tr><td><code>WORKER_COOLDOWN_SECONDS</code></td><td><code>60</code></td><td>Cooldown length</td></tr>
             <tr><td><code>WORKER_HEARTBEAT_SECONDS</code></td><td><code>15</code></td><td>Seconds between worker health checks; <code>0</code> turns them off</td></tr>
             <tr><td><code>WORKER_MAX_MESSAGE_MB</code></td><td><code>64</code></td><td>Largest message a worker may send, in MB; a larger job result fails the job</td></tr>
-            <tr><td><code>CACHE_TTL_SECONDS</code></td><td><code>3600</code></td><td>Seconds a cached reply stays fresh, until the dashboard sets a TTL; <code>0</code> turns the cache off</td></tr>
+            <tr><td><code>CACHE_TTL_SECONDS</code></td><td><code>86400</code></td><td>Seconds a cached reply stays fresh, until the dashboard sets a TTL; <code>0</code> turns the cache off</td></tr>
             <tr><td><code>RESPONSE_RETENTION_DAYS</code></td><td><code>0</code></td><td>Days call payloads stay; <code>0</code> keeps them</td></tr>
             <tr><td><code>FIRECRAWL_CREDITS_CHECK_SECONDS</code></td><td><code>900</code></td><td>Seconds between credit checks of every cloud provider's keys; <code>0</code> turns them off</td></tr>
             <tr><td><code>PROXY_KEY_WAIT_SECONDS</code></td><td><code>30</code></td><td>Wait for a rate limited key before <code>429</code></td></tr>

@@ -186,6 +186,9 @@ def test_stats_and_invalidation(client, db_session, fake_firecrawl):
     assert client.delete("/admin/cache?q=").status_code == 422
     assert deleted("?operation=map") == 0
     assert deleted("?expired=true") == 0
+    assert deleted("?provider=crawl4ai") == 0
+    # The filters of the entry list, combined
+    assert deleted("?provider=firecrawl_cloud&expired=false&q=nothing") == 0
     # _ matches itself, not any character
     assert deleted("?q=axb") == 0
     assert deleted("?q=A_B") == 1
@@ -202,7 +205,7 @@ def test_cache_routes_need_a_login(client):
 
 @pytest.mark.parametrize(
     "raw, ttl",
-    [(None, 3600), ("", 3600), ("0", 0), ("60", 60), ("-5", 3600), ("1h", 3600)],
+    [(None, 86400), ("", 86400), ("0", 0), ("60", 60), ("-5", 86400), ("1h", 86400)],
 )
 def test_default_ttl_from_env(raw, ttl):
     assert response_cache._default_ttl(raw) == ttl

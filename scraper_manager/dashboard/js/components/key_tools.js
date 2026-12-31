@@ -1,4 +1,4 @@
-// Show, hide, copy, enable, and search keys; Access keys and Provider keys use it.
+// Show, hide, copy, enable, delete, and search keys; Access keys and Provider keys use it.
 // Spread into a page that has load(): { ...keyTools('/admin/api-keys/'), ... }.
 
 import { api } from '../api.js';
@@ -48,6 +48,24 @@ export function keyTools(base) {
         box.checked = !box.checked;
         window.Alpine.store('app').fail(error);
       }
+    },
+
+    // Opens the delete dialog; effect says what stops working
+    askDelete(key, effect) {
+      window.Alpine.store('app').openDelete({
+        id: key.id,
+        title: `Delete ${key.name}?`,
+        action: 'Delete key',
+        toast: () => 'Key deleted',
+        url: base + key.id,
+        effect,
+        note: "Past calls keep the key's name. To stop a key for a while, disable it instead.",
+        done: async () => {
+          delete this.shown[key.id];
+          this.rowOpen = null;
+          await this.load();
+        },
+      });
     },
 
     // Debounced: each keystroke restarts the wait; Enter runs the search at once

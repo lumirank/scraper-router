@@ -213,6 +213,16 @@ export function requestPage() {
       } finally {
         clearInterval(this.waitTimer);
         this.sending = false;
+        this.$nextTick(() => this.showReply());
+      }
+    },
+
+    // The form is long; the reply sits under it
+    showReply() {
+      const reply = this.$root.querySelector('.request-result');
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reply) {
+        reply.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
       }
     },
 

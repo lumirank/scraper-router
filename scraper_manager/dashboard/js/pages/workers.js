@@ -1,4 +1,4 @@
-// Servers page: summary tiles, worker cards, the queue, and calls by server.
+// Workers page: summary tiles, worker cards, the queue, and calls by who served them.
 
 import { api } from '../api.js';
 import { startPoll } from '../lib/poll.js';
@@ -6,14 +6,14 @@ import { startPoll } from '../lib/poll.js';
 // Call counts scan every call, so they reload every this many polls
 const COUNTS_EVERY_POLLS = 4;
 
-export function serversPage() {
+export function workersPage() {
   return {
     workers: [],
     jobs: [],
     // The first load finished
     ready: false,
     loading: false,
-    // Open row of Calls by server
+    // Open row of Calls by who served them
     rowOpen: null,
     ticks: 0,
     stopPoll: null,
@@ -62,11 +62,7 @@ export function serversPage() {
       ]);
       this.workers = workers;
       this.jobs = jobs;
-      // The server window shows the fresh row of its worker
-      const app = window.Alpine.store('app');
-      if (app.server) {
-        app.server = workers.find((worker) => worker.id === app.server.id) || app.server;
-      }
+      workers.forEach((worker) => window.Alpine.store('app').workerChanged(worker));
     },
 
     queuedJobs() {
@@ -77,7 +73,7 @@ export function serversPage() {
       return this.jobs.filter((job) => job.status === 'running' && job.worker === worker.name);
     },
 
-    // Servers that can take a sent job
+    // Workers that can take a sent job
     usableWorkers() {
       return this.workers.filter((worker) => ['ready', 'busy', 'cooldown'].includes(worker.status));
     },
@@ -96,9 +92,9 @@ export function serversPage() {
         .reduce((sum, worker) => sum + worker.concurrency, 0);
     },
 
-    // All servers together, all time
+    // Every call, all time
     allCounts() {
-      const rows = window.Alpine.store('counts').servers;
+      const rows = window.Alpine.store('counts').served;
       return {
         completed: rows.reduce((sum, row) => sum + row.completed, 0),
         total: rows.reduce((sum, row) => sum + row.total, 0),
@@ -131,7 +127,7 @@ export function serversPage() {
       await this.load().catch(() => {});
     },
 
-    // 404: the job left the queue or the server can't take it
+    // 404: the job left the queue or the worker can't take it
     async sendToWorker(job, select) {
       const worker = this.workers.find((item) => item.id === select.value);
       select.value = '';

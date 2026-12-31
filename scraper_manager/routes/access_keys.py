@@ -74,3 +74,17 @@ def admin_update_api_key(
 ):
     """Enable or disable an access key."""
     return access_keys.set_enabled(db, key_id, body.enabled)
+
+
+@router.delete(
+    "/admin/api-keys/{key_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Access keys"],
+    responses=errors(401, 404),
+)
+def admin_delete_api_key(key_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    """Delete an access key.
+
+    It stops working at once and cannot come back. A worker key disconnects its
+    workers; their running jobs move on. Calls keep the key's name."""
+    access_keys.delete(db, key_id)

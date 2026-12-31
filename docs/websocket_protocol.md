@@ -37,6 +37,9 @@ Messages between `scraper_manager` and `worker_shell`.
 - Frames are UTF-8 JSON text.
 - Keepalive uses websocket ping and pong frames, not JSON messages.
 - The worker reconnects with exponential backoff and jitter.
+- Close codes from the server:
+  - `1008`: a bad `hello`, or the worker key was deleted.
+  - `4000`: a newer connection of the same worker took over.
 
 ## Messages
 

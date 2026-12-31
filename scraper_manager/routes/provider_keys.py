@@ -114,3 +114,17 @@ def admin_update_provider_key(
 
     Changes only the fields sent; a null `credit_limit` removes the limit."""
     return provider_keys.update(db, key_id, body)
+
+
+@router.delete(
+    "/admin/provider-keys/{key_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Provider keys"],
+    responses=errors(401, 404),
+)
+def admin_delete_provider_key(key_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    """Delete a provider key.
+
+    It leaves its pool at once; a call that runs on it now finishes. A crawl it
+    started can no longer be polled or cancelled. Calls keep the key's name."""
+    provider_keys.delete(db, key_id)

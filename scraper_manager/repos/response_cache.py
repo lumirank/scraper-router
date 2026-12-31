@@ -52,21 +52,41 @@ def save_cached_response(
     session.commit()
 
 
+def _matching(
+    fresh_after: datetime,
+    operation: str | None,
+    provider: str | None,
+    text: str | None,
+    expired: bool | None,
+) -> list:
+    """SQL conditions of the filters; the list and the delete share them.
+
+    expired: True for expired entries only, False for fresh ones only."""
+    conditions = []
+    if operation:
+        conditions.append(CachedResponse.operation == operation)
+    if provider:
+        conditions.append(CachedResponse.provider == provider)
+    if text:
+        conditions.append(CachedResponse.url.icontains(text, autoescape=True))
+    if expired is True:
+        conditions.append(CachedResponse.created_at <= fresh_after)
+    elif expired is False:
+        conditions.append(CachedResponse.created_at > fresh_after)
+    return conditions
+
+
 def delete_cached_responses(
     session: Session,
+    fresh_after: datetime,
     operation: str | None = None,
+    provider: str | None = None,
     text: str | None = None,
-    created_before: datetime | None = None,
+    expired: bool | None = None,
 ) -> int:
     """Delete the entries that match every filter; no filter deletes them all."""
-    query = delete(CachedResponse)
-    if operation:
-        query = query.where(CachedResponse.operation == operation)
-    if text:
-        query = query.where(CachedResponse.url.icontains(text, autoescape=True))
-    if created_before:
-        query = query.where(CachedResponse.created_at <= created_before)
-    result = session.execute(query)
+    conditions = _matching(fresh_after, operation, provider, text, expired)
+    result = session.execute(delete(CachedResponse).where(*conditions))
     session.commit()
     return result.rowcount
 
@@ -81,20 +101,8 @@ def list_cached_responses(
     text: str | None = None,
     expired: bool | None = None,
 ) -> tuple[int, list[tuple[CachedResponse, int]]]:
-    """The match count, and 1 page of entries with their stored bytes, newest first.
-
-    expired: True for expired entries only, False for fresh ones only."""
-    conditions = []
-    if operation:
-        conditions.append(CachedResponse.operation == operation)
-    if provider:
-        conditions.append(CachedResponse.provider == provider)
-    if text:
-        conditions.append(CachedResponse.url.icontains(text, autoescape=True))
-    if expired is True:
-        conditions.append(CachedResponse.created_at <= fresh_after)
-    elif expired is False:
-        conditions.append(CachedResponse.created_at > fresh_after)
+    """The match count, and 1 page of entries with their stored bytes, newest first."""
+    conditions = _matching(fresh_after, operation, provider, text, expired)
     total = session.scalar(
         select(func.count()).select_from(CachedResponse).where(*conditions)
     )

@@ -1,4 +1,4 @@
-<!-- 1 card per worker: state, slots, facts, errors, running jobs -->
+<!-- 1 card per worker: state, slots, facts, errors, running jobs; an offline one shows no live state -->
 <section class="grid-cards" aria-label="Workers" x-show="workers.length > 0">
   <template x-for="w in workers" :key="w.id">
     <article class="card worker" :class="$worker.isDim(w) && 'worker-dim'">
@@ -11,7 +11,7 @@
         </label>
       </div>
 
-      <div class="block">
+      <div class="block" x-show="w.status !== 'offline'">
         <div class="meter-row">
           <span class="muted grow">Slots in use</span>
           <strong x-text="w.pending + ' of ' + w.concurrency"></strong>
@@ -20,19 +20,24 @@
       </div>
 
       <dl class="facts">
-        <dt>Providers</dt><dd class="wrap" :class="$worker.providerDown(w) && 'danger-text'" x-text="$worker.providersText(w)"></dd>
-        <dt>Docker</dt><dd class="wrap" x-text="$worker.dockerText(w)"></dd>
-        <dt>Proxy</dt><dd class="wrap" :class="w.proxy && w.proxy.state === 'failed' && 'danger-text'" x-text="$worker.proxyText(w)"></dd>
+        <dt>Last seen</dt><dd><span x-ago="w.last_seen_at"></span></dd>
+        <template x-if="w.status !== 'offline'"><dt>Providers</dt></template>
+        <template x-if="w.status !== 'offline'"><dd class="wrap" :class="$worker.providerDown(w) && 'danger-text'" x-text="$worker.providersText(w)"></dd></template>
+        <template x-if="w.status !== 'offline'"><dt>Docker</dt></template>
+        <template x-if="w.status !== 'offline'"><dd class="wrap" x-text="$worker.dockerText(w)"></dd></template>
+        <dt>Proxy</dt>
+        <dd class="worker-proxy">
+          <span class="wrap" x-text="$worker.proxyText(w)"></span>
+          <template x-for="proxy in (w.proxy ? [w.proxy] : [])" :key="w.id">
+            <span class="pill pill-sm" x-badge="['proxy', proxy.state]"></span>
+          </template>
+        </dd>
         <dt>Served</dt><dd class="wrap" x-text="$worker.servedText(w)"></dd>
-        <dt>Succeeded</dt><dd x-text="$fmt.success($store.counts.of('servers', w.id)) || 'no calls'"></dd>
+        <dt>Succeeded</dt><dd x-text="$fmt.success($store.counts.of('served', w.id)) || 'no calls'"></dd>
         <template x-if="w.failures_in_row"><dt>Failed in a row</dt></template>
         <template x-if="w.failures_in_row"><dd x-text="w.failures_in_row"></dd></template>
         <template x-if="w.cooldown_seconds"><dt>Cooldown</dt></template>
         <template x-if="w.cooldown_seconds"><dd x-text="w.cooldown_seconds + 's left'"></dd></template>
-        <template x-if="$worker.systemText(w)"><dt>Machine</dt></template>
-        <template x-if="$worker.systemText(w)"><dd class="wrap" x-text="$worker.systemText(w)"></dd></template>
-        <dt>Last seen</dt><dd x-text="$fmt.when(w.last_seen_at)"></dd>
-        <dt>Access key</dt><dd class="mono" x-text="w.key"></dd>
       </dl>
 
       <p class="note-bad wrap" x-show="w.health_error" x-text="'Health: ' + w.health_error"></p>
@@ -53,7 +58,10 @@
         <span class="empty-inline" x-show="jobsOn(w).length === 0">No job running.</span>
       </div>
 
-      <button type="button" class="btn worker-foot" x-on:click="$store.app.openServer(w)">Details and output</button>
+      <div class="worker-foot">
+        <button type="button" class="btn" x-on:click="$store.app.openProxy(w)" x-text="w.proxy ? 'Change proxy' : 'Set proxy'"></button>
+        <button type="button" class="btn" x-on:click="$store.app.openWorker(w)">Details</button>
+      </div>
     </article>
   </template>
 </section>

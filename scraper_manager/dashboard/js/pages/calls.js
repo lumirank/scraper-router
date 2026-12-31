@@ -1,7 +1,6 @@
-// Calls page: filters, 1 page of calls, details under the open row, and the pager.
+// Calls page: filters, 1 page of calls, and the pager. A row opens its call in a new tab.
 
 import { api } from '../api.js';
-import { callOpener } from '../components/call_opener.js';
 import { startPoll } from '../lib/poll.js';
 
 // Rows per page
@@ -31,11 +30,12 @@ const CHOICES = {
 
 export function callsPage() {
   return {
-    ...callOpener(),
     choices: CHOICES,
     // Filters as typed; Apply copies them to applied, which the list uses
     filters: { ...FILTERS },
     applied: { ...FILTERS },
+    // Phones: the filters show
+    filtersOpen: false,
     clientNames: [],
     workerNames: [],
     calls: [],
@@ -98,7 +98,6 @@ export function callsPage() {
       }
       this.calls = result.calls;
       this.total = result.total;
-      await this.refreshDetail();
     },
 
     // Page and filters as query parameters; All adds nothing
@@ -140,8 +139,12 @@ export function callsPage() {
       return Object.keys(FILTERS).some((key) => this.filters[key] !== this.applied[key]);
     },
 
+    filterCount() {
+      return Object.values(this.applied).filter((value) => value.trim()).length;
+    },
+
     filtered() {
-      return Object.values(this.applied).some((value) => value.trim());
+      return this.filterCount() > 0;
     },
 
     pages() {

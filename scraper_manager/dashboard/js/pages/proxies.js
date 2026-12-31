@@ -1,4 +1,4 @@
-// Proxies page: add and edit form, and the proxy list. The server window assigns them.
+// Proxies page: add and edit form, and the proxy list. The Workers page assigns them.
 
 import { api } from '../api.js';
 
@@ -10,8 +10,6 @@ export function proxiesPage() {
     form: { ...BLANK },
     // The proxy the form edits, or null when it adds one
     editing: null,
-    // Id of the proxy whose Delete button waits for a second click
-    confirmId: null,
     ready: false,
     loading: false,
     saving: false,
@@ -84,23 +82,25 @@ export function proxiesPage() {
       }
     },
 
-    // The first click asks, the second deletes
-    async remove(proxy) {
-      if (this.confirmId !== proxy.id) {
-        this.confirmId = proxy.id;
-        return;
-      }
-      this.confirmId = null;
-      try {
-        await api('DELETE', `/admin/proxies/${proxy.id}`);
-        if (this.editing && this.editing.id === proxy.id) {
-          this.reset();
-        }
-        window.Alpine.store('toasts').show('Proxy deleted');
-        await this.refresh();
-      } catch (error) {
-        window.Alpine.store('app').fail(error);
-      }
+    askDelete(proxy) {
+      const count = proxy.workers === 1 ? '1 worker uses it and goes' : `${proxy.workers} workers use it and go`;
+      window.Alpine.store('app').openDelete({
+        id: proxy.id,
+        title: `Delete ${proxy.name}?`,
+        action: 'Delete proxy',
+        toast: () => 'Proxy deleted',
+        url: `/admin/proxies/${proxy.id}`,
+        effect: proxy.workers
+          ? `${count} back to a direct connection: running jobs finish, then the scraper containers restart.`
+          : 'No worker uses it.',
+        note: 'Requests that send its id get 400.',
+        done: async () => {
+          if (this.editing && this.editing.id === proxy.id) {
+            this.reset();
+          }
+          await this.refresh();
+        },
+      });
     },
   };
 }

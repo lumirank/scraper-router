@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from core.enums import Operation
 from db import CachedResponse
 from repos import delete_cache_entry, get_cache_entry
 from schemas import (
@@ -28,12 +27,8 @@ def set_ttl(db: Session, seconds: int | None) -> CacheOut:
     return show(db)
 
 
-def invalidate(
-    db: Session, operation: Operation | None, q: str | None, expired: bool
-) -> CacheInvalidated:
-    return CacheInvalidated(
-        deleted=response_cache.invalidate(db, operation, q, expired)
-    )
+def invalidate(db: Session, **filters) -> CacheInvalidated:
+    return CacheInvalidated(deleted=response_cache.invalidate(db, **filters))
 
 
 def list_page(db: Session, limit: int, offset: int, **filters) -> CacheEntryPage:

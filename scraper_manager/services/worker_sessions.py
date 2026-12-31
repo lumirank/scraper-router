@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from core.enums import ApiKeyKind
 from db import ApiKey, SessionLocal
-from repos import set_worker_offline, set_worker_online, use_api_key
+from repos import get_api_key, set_worker_offline, set_worker_online, use_api_key
 from services.worker_hub import Hello
 from utils import hash_token
 from utils.logger import get_logger
@@ -32,9 +32,15 @@ def use_worker_key(key: str) -> ApiKey | None:
         return use_api_key(session, hash_token(key), ApiKeyKind.WORKER)
 
 
-def worker_online(api_key_id: uuid.UUID, hello: Hello) -> tuple[uuid.UUID, bool, bool]:
-    """Store the worker as online; its id, enabled, and if the server sets its proxy."""
+def worker_online(
+    api_key_id: uuid.UUID, hello: Hello
+) -> tuple[uuid.UUID, bool, bool] | None:
+    """Store the worker as online; its id, enabled, and if the server sets its proxy.
+
+    None when its key was deleted since the handshake."""
     with SessionLocal() as session:
+        if get_api_key(session, api_key_id) is None:
+            return None
         return set_worker_online(
             session,
             api_key_id,

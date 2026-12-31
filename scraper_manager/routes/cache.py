@@ -55,6 +55,9 @@ def admin_invalidate_cache(
     operation: Annotated[
         Operation | None, Query(description="Only entries of this operation.")
     ] = None,
+    provider: Annotated[
+        Provider | None, Query(description="Only entries this provider ran.")
+    ] = None,
     q: Annotated[
         str | None,
         Query(
@@ -65,14 +68,17 @@ def admin_invalidate_cache(
         ),
     ] = None,
     expired: Annotated[
-        bool, Query(description="Only entries older than the TTL.")
-    ] = False,
+        bool | None,
+        Query(description="True: only expired entries. False: only fresh ones."),
+    ] = None,
 ):
     """Invalidate cached replies.
 
     Deletes the entries that match every filter. With no filter, deletes every
     entry."""
-    return cache.invalidate(db, operation, q, expired)
+    return cache.invalidate(
+        db, operation=operation, provider=provider, text=q, expired=expired
+    )
 
 
 @router.get(

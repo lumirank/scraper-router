@@ -80,7 +80,7 @@ System view across all parts, plus the internals of each part.
 - Data directory is a host bind mount, so data survives container removal.
 - Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
 - Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `proxies`, `workers`, `calls`, `call_payloads`, `crawl_jobs`, `response_cache`, `settings`.
-- 4 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache, `b7d2f4a91c36` adds the Tavily, Exa, and TinyFish providers and key limits, `c3e8a5d17f42` adds proxies.
+- 5 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache, `b7d2f4a91c36` adds the Tavily, Exa, and TinyFish providers and key limits, `c3e8a5d17f42` adds proxies, `f4b9d2c86a13` adds key deletes.
 
 ## Phases
 

@@ -83,10 +83,11 @@ def record_worker_result(
 
 
 def list_workers(session: Session) -> list[tuple[Worker, ApiKey]]:
-    """Online workers first, then by name, with the worker key."""
+    """Online workers first, then by name, with the worker key; a deleted key hides its."""
     rows = session.execute(
         select(Worker, ApiKey)
         .join(ApiKey, ApiKey.id == Worker.api_key_id)
+        .where(ApiKey.deleted_at.is_(None))
         .order_by(Worker.online.desc(), Worker.name)
     )
     return [tuple(row) for row in rows]

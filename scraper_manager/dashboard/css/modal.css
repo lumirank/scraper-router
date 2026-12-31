@@ -1,4 +1,4 @@
-/* The server window: overlay, modal, blocks, and code output. */
+/* The worker dialogs: overlay, modal, blocks, and code output. */
 
 /* Modal: scrolls inside its body, never the page */
 .overlay {
@@ -22,6 +22,18 @@
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
+}
+
+/* A dialog with 1 short form */
+.modal-sm {
+  max-width: 520px;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .modal-head {
@@ -93,6 +105,16 @@
 
 .code-tall {
   max-height: 640px;
+}
+
+/* A call on its own page: a card, with the full height for its output */
+.call-page .panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.call-page .code {
+  max-height: 75vh;
 }
 
 .code-light {

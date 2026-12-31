@@ -121,7 +121,11 @@ def list_provider_keys(
     session: Session, text: str | None = None, provider: str | None = None
 ) -> list[ProviderKey]:
     """Oldest first; text keeps keys whose name or full key holds it, any case."""
-    query = select(ProviderKey).order_by(ProviderKey.created_at)
+    query = (
+        select(ProviderKey)
+        .where(ProviderKey.deleted_at.is_(None))
+        .order_by(ProviderKey.created_at)
+    )
     if provider:
         query = query.where(ProviderKey.provider == provider)
     if text:
@@ -133,7 +137,9 @@ def list_provider_keys(
 
 
 def get_provider_key(session: Session, key_id: uuid.UUID) -> ProviderKey | None:
-    return session.get(ProviderKey, key_id)
+    """The key; None for an unknown or deleted one."""
+    provider_key = session.get(ProviderKey, key_id)
+    return provider_key if provider_key and provider_key.deleted_at is None else None
 
 
 def get_provider_key_by_value(
@@ -150,13 +156,28 @@ def update_provider_key(
     session: Session, key_id: uuid.UUID, changes: dict
 ) -> ProviderKey | None:
     """The updated key, or None when the id is unknown."""
-    provider_key = session.get(ProviderKey, key_id)
+    provider_key = get_provider_key(session, key_id)
     if provider_key is None:
         return None
     for name, value in changes.items():
         setattr(provider_key, name, value)
     session.commit()
     return provider_key
+
+
+def delete_provider_key(session: Session, key_id: uuid.UUID) -> bool:
+    """Erase the key's secret and hide it; False when not found.
+
+    The row stays: a call that runs on the key now still writes its id."""
+    provider_key = get_provider_key(session, key_id)
+    if provider_key is None:
+        return False
+    provider_key.enabled = False
+    # Unique per provider; the same key can join the pool again
+    provider_key.api_key = f"deleted:{key_id.hex}"
+    provider_key.deleted_at = datetime.now(UTC)
+    session.commit()
+    return True
 
 
 def take_provider_key(
