@@ -32,6 +32,9 @@ export function blankForm() {
     providers: [],
     providerFallback: false,
     ignoreCache: false,
+    // A saved proxy's id, or an address typed in; the address wins
+    proxyId: '',
+    proxy: '',
     url: '',
     query: '',
     formats: ['markdown'],
@@ -94,6 +97,18 @@ function pageFields(form) {
   };
 }
 
+// Operations that take a proxy; only crawl4ai workers use it
+export const PROXY_OPS = ['scrape', 'map'];
+
+function hasProxy(op, form) {
+  return PROXY_OPS.includes(op) && Boolean(form.proxy.trim() || form.proxyId);
+}
+
+function proxyFields(form) {
+  const proxy = form.proxy.trim() || undefined;
+  return { proxy, proxy_id: proxy ? undefined : form.proxyId || undefined };
+}
+
 // The request body for an operation; empty fields are left out, so the API defaults apply
 export function buildBody(op, form) {
   const common = {
@@ -103,10 +118,11 @@ export function buildBody(op, form) {
   // A crawl takes no ignore_cache: the cache holds scrape, map, and search replies
   const cached = { ...common, ignore_cache: form.ignoreCache || undefined };
   const bodies = {
-    scrape: () => ({ url: form.url.trim(), ...cached, ...pageFields(form) }),
+    scrape: () => ({ url: form.url.trim(), ...cached, ...proxyFields(form), ...pageFields(form) }),
     map: () => ({
       url: form.url.trim(),
       ...cached,
+      ...proxyFields(form),
       search: form.search.trim() || undefined,
       limit: number(form.limit),
       include_subdomains: form.includeSubdomains,
@@ -155,6 +171,10 @@ function hasPort(url) {
 // Whether a provider runs this form; support: its row from GET /admin/providers
 export function runsForm(support, op, form) {
   if (!support.operations.includes(op)) {
+    return false;
+  }
+  // Firecrawl takes no proxy per request
+  if (support.provider === 'firecrawl' && hasProxy(op, form)) {
     return false;
   }
   if (op === 'map') {

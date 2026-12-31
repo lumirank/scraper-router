@@ -46,6 +46,11 @@ export function whereText(call) {
   return isActive(call) ? stageText(call) : servedText(call);
 }
 
+// The same for a table row: a worker by its name alone
+export function whereShort(call) {
+  return whereText(call).replace(/^worker (?=.)/, '');
+}
+
 // Time so far while it runs; the logged duration once it ended
 export function timeText(call) {
   return isActive(call) ? duration(call.elapsed_seconds) : ms(call.duration_ms);
@@ -132,13 +137,20 @@ export function responseTitle(call) {
   return 'Response';
 }
 
+// The call's own page, in a new browser tab
+export function openTab(call) {
+  window.open(`#/calls/${call.id}`, '_blank', 'noopener');
+}
+
 export const calls = {
+  openTab,
   isActive,
   statusText,
   stageText,
   stageTone,
   servedText,
   whereText,
+  whereShort,
   timeText,
   payload,
   tries,

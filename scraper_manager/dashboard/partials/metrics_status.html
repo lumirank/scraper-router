@@ -1,12 +1,12 @@
-<!-- Calls by status per client, server, and pool key, for the chosen window -->
+<!-- Calls by status per client, who served them, and pool key, for the chosen window -->
 <template x-if="stats">
   <section class="page" aria-label="Calls by status">
     <div class="section-head">
       <h2>Calls by status</h2>
       <p>Queued and running: now. Completed and failed: calls that started in the chosen range. Succeeded: completed out of total.</p>
     </div>
-    <div class="grid-wide">
-      <template x-for="group in [{ title: 'By client', list: 'clients' }, { title: 'By server', list: 'servers' }, { title: 'By provider key', list: 'provider_keys' }]" :key="group.list">
+    <div class="page">
+      <template x-for="group in [{ title: 'By client', list: 'clients' }, { title: 'By who served them', list: 'servers' }, { title: 'By provider key', list: 'provider_keys' }]" :key="group.list">
         <div class="card card-table">
           <div class="card-head"><h3 x-text="group.title"></h3></div>
           <div class="empty" x-show="stats.counts[group.list].length === 0">
@@ -14,7 +14,7 @@
             <p>No call in this window.</p>
           </div>
           <div class="table-scroll" x-show="stats.counts[group.list].length > 0">
-            <table class="table w-540">
+            <table class="table w-640">
               <colgroup><col class="c-22" /><col class="c-11" /><col class="c-11" /><col class="c-13" /><col class="c-10" /><col class="c-11" /><col class="c-22" /></colgroup>
               <thead>
                 <tr><th scope="col">Name</th><th scope="col" class="num">Queued</th><th scope="col" class="num">Running</th><th scope="col" class="num">Completed</th><th scope="col" class="num">Failed</th><th scope="col" class="num">Total</th><th scope="col" class="num">Succeeded</th></tr>
@@ -22,7 +22,7 @@
               <tbody>
                 <template x-for="row in stats.counts[group.list]" :key="(row.kind || '') + (row.id || '')">
                   <tr>
-                    <td><span x-trunc="group.list === 'servers' ? $store.counts.serverName(row) : row.name"></span></td>
+                    <td><span x-trunc="group.list === 'servers' ? $store.counts.servedName(row) : row.name"></span></td>
                     <td class="num" x-text="$fmt.number(row.queued)"></td>
                     <td class="num" :class="row.running && 'text-blue'" x-text="$fmt.number(row.running)"></td>
                     <td class="num" :class="row.completed && 'text-green'" x-text="$fmt.number(row.completed)"></td>

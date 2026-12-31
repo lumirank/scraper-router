@@ -92,7 +92,7 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* The page stays still while the server window is open */
+/* The page stays still while a dialog is open */
 body.no-scroll {
   overflow: hidden;
 }

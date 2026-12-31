@@ -49,6 +49,7 @@ System view across all parts, plus the internals of each part.
   - Accepts websocket connections from workers and sends each job to a worker that runs its provider.
   - Holds a list of outbound proxies, such as residential ones; an admin assigns 1 to a worker.
     - The server sends it with `config_set`, then `docker_up`.
+  - A scrape or map can bring its own proxy, or name a saved one; `crawl4ai` jobs carry it, `firecrawl` skips the request.
   - Serves a dashboard behind username and password login.
   - Runs as a systemd service, or in a Docker container: `scraper_manager/docs/docker-guide.md`.
 - **worker_shell**
@@ -79,7 +80,7 @@ System view across all parts, plus the internals of each part.
 - Data directory is a host bind mount, so data survives container removal.
 - Stores calls with their provider, job status, output, errors, logs, worker stats, FC key stats, users, and API keys.
 - Tables: `users`, `auth_sessions`, `api_keys`, `provider_keys`, `proxies`, `workers`, `calls`, `call_payloads`, `crawl_jobs`, `response_cache`, `settings`.
-- 4 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache, `b7d2f4a91c36` adds the Tavily, Exa, and TinyFish providers and key limits, `c3e8a5d17f42` adds proxies.
+- 5 Alembic migrations: `d4a7e9b2c613` creates the schema, `ec491824b8d8` adds the response cache, `b7d2f4a91c36` adds the Tavily, Exa, and TinyFish providers and key limits, `c3e8a5d17f42` adds proxies, `f4b9d2c86a13` adds key deletes.
 
 ## Phases
 
@@ -157,8 +158,8 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
   - `Settings` reads env vars and `worker_shell/.env`.
   - `SERVER_WS_URL` defaults to `ws://127.0.0.1:8060/ws/worker` when empty or unset.
 - `protocol.py`
-  - Protocol v6 message names, builders, and the job and control request parsers.
-  - `Job`: `job_id`, `url`, `options`, `type` (`fetch` or `map`), `provider`, `screenshot_quality`.
+  - Protocol v7 message names, builders, and the job and control request parsers.
+  - `Job`: `job_id`, `url`, `options`, `type` (`fetch` or `map`), `provider`, `screenshot_quality`, `proxy`.
   - `hello` carries `providers`.
   - `job_result` and `job_rejected` build `<type>_result` and `<type>_rejected`.
   - `fit_job_result` swaps a job result over the server's message limit for a failed one.
@@ -166,6 +167,9 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
 - `screenshots.py`
   - `to_jpeg`: turns a base64 PNG into a JPEG with Pillow, for a job with `screenshot_quality`.
   - The job handler runs it in a thread, 1 at a time.
+- `proxies.py`
+  - `JobProxy`: the proxy of 1 job; `hide` removes its login from error texts.
+  - `dial_url`: checks that a public-only proxy has public addresses, and returns the checked one.
 - `queue_service.py`
   - `QueueService`: in-memory `asyncio.Queue` with `QUEUE_CAPACITY` slots.
   - `QUEUE_CONCURRENCY` consumer tasks call the job handler.
@@ -184,6 +188,7 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
     - `scrape` POSTs `{**options, "urls": [url]}` to `CRAWL4AI_URL/crawl`, with `CRAWL4AI_API_TOKEN` as Bearer.
     - Result data is `results[0]`, trimmed by `trim_result` to the fields the server reads.
     - A result with `success: false` fails with its `error_message`; a 4xx with `detail`.
+    - `run_with_proxy` runs a job with its own proxy, through a script in the container; the login goes on stdin.
     - Health: `GET /health`, no token.
     - `map` runs `crawl4ai_map_script.py` in the Crawl4AI container through `docker compose exec`, script on stdin.
       - The Crawl4AI HTTP API has no map route; the image holds the `crawl4ai` package.
@@ -195,6 +200,9 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
     - `use_proxy` sends the scan through `CRAWL4AI_UPSTREAM_PROXY`; its address may be private.
     - `build_links` keeps URLs on the site, drops repeats, and applies `limit`.
     - `add_page_info` reads title and meta description of those links; 10 pages at once, for at most 60 seconds or 80% of the timeout; the rest stay `null`.
+  - `crawl4ai_scrape_script.py`: 1 scrape with its own proxy and browser.
+    - It calls the Crawl4AI server's own `/crawl` handler behind a new `PinningProxy`, which refuses private addresses.
+    - It needs the container on the worker's machine, as map does.
   - Every client has `run(job_type, url, options)`, `base_url`, `health_url`; never raises on HTTP or transport errors.
 - `connection.py`
   - `ServerConnection.run_forever`: connect, send `hello`, read frames, reconnect on loss.
@@ -312,9 +320,9 @@ All under `worker_shell/src/`; they install as package `worker_shell`.
 - `worker_shell/docker-compose.yml` holds every provider; each service sits in its provider's profile.
   - `PROVIDERS` in `.env` picks the profiles; `firecrawl` by default.
   - Plain `docker compose up -d` starts nothing; `worker-shell docker up` passes the profiles.
-- 1 outbound proxy serves every provider and job of a worker; HTTP proxies only.
+- 1 outbound proxy serves every provider and job of a worker, except a job with its own proxy; HTTP proxies only.
   - Firecrawl reads `PROXY_SERVER`, `PROXY_USERNAME`, `PROXY_PASSWORD`.
-  - Crawl4AI reads `CRAWL4AI_UPSTREAM_PROXY`, set from `PROXY_URL`; it ignores a proxy in a request.
+  - Crawl4AI reads `CRAWL4AI_UPSTREAM_PROXY`, set from `PROXY_URL`.
   - Crawl4AI asks the proxy for an IP address, not a hostname.
 
 ### Firecrawl

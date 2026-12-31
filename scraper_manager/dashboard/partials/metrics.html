@@ -23,7 +23,7 @@
         <div class="card tile"><span class="tile-label">Queued now</span><span class="tile-value" x-text="$fmt.count(stats.queued)"></span></div>
         <div class="card tile"><span class="tile-label">Processed</span><span class="tile-value" x-text="$fmt.count(stats.processed)"></span></div>
         <div class="card tile tile-good"><span class="tile-label">Passed</span><span class="tile-value" x-text="$fmt.count(stats.passed)"></span><span class="tile-sub" x-text="pctOfProcessed(stats.passed)"></span></div>
-        <div class="card tile tile-bad"><span class="tile-label">Failed</span><span class="tile-value" x-text="$fmt.count(stats.failed)"></span><span class="tile-sub" x-text="pctOfProcessed(stats.failed)"></span></div>
+        <div class="card tile" :class="stats.failed && 'tile-bad'"><span class="tile-label">Failed</span><span class="tile-value" x-text="$fmt.count(stats.failed)"></span><span class="tile-sub" x-text="pctOfProcessed(stats.failed)"></span></div>
         <div class="card tile"><span class="tile-label">By workers</span><span class="tile-value" x-text="$fmt.count(stats.served_by.worker.passed + stats.served_by.worker.failed)"></span></div>
         <div class="card tile"><span class="tile-label">By cloud API</span><span class="tile-value" x-text="$fmt.count(stats.served_by.cloud_api.passed + stats.served_by.cloud_api.failed)"></span></div>
         <div class="card tile"><span class="tile-label">Retries</span><span class="tile-value" x-text="$fmt.count(stats.retries)"></span><span class="tile-sub" x-text="$fmt.plural(stats.retried_calls, 'call') + ' retried'"></span></div>

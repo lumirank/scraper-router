@@ -1,15 +1,15 @@
-<!-- Servers page: summary, worker cards, queue, calls by server -->
-<template x-if="$store.app.page === 'servers'">
-  <section class="page" x-data="serversPage">
+<!-- Workers page: summary, worker cards, queue, calls by who served them -->
+<template x-if="$store.app.page === 'workers'">
+  <section class="page" x-data="workersPage">
     <header class="page-head">
       <div class="page-title">
-        <h1>Servers</h1>
+        <h1>Workers</h1>
         <div class="page-actions">
           <span class="live">Live, every 2.5s</span>
           <button type="button" class="btn" :disabled="loading" x-on:click="refresh()">Refresh</button>
         </div>
       </div>
-      <p class="page-about">Self-hosted workers, their running jobs, and the queue.</p>
+      <p class="page-about">Machines that run your scrapers, their running jobs, and the queue.</p>
     </header>
 
     <section class="grid-summary" aria-label="Summary" x-show="ready">
@@ -37,13 +37,13 @@
 
     <div class="card" x-show="ready && workers.length === 0">
       <div class="empty">
-        <span class="empty-icon" x-icon.22="'server'"></span>
+        <span class="empty-icon" x-icon.22="'worker'"></span>
         <p>No worker has connected yet. Run worker_shell with a worker access key.</p>
       </div>
     </div>
 
     <div data-partial="partials/worker_cards.html"></div>
     <div data-partial="partials/queue_table.html"></div>
-    <div data-partial="partials/server_counts.html"></div>
+    <div data-partial="partials/served_counts.html"></div>
   </section>
 </template>

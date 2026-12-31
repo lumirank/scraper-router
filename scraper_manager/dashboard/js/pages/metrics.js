@@ -96,9 +96,9 @@ export function metricsPage() {
       return minutes < 60 ? `${minutes} min` : `${minutes / 60}h`;
     },
 
-    // An empty time chart shows 0 to 4s, not 0 to 4 ms
+    // An empty time chart shows 0 to 4s, not 0 to 4 ms; calls count in whole steps
     axisOf(chartDef) {
-      return chart.seriesAxis(this.stats.series, chartDef.series, chartDef.time ? 4000 : 4);
+      return chart.seriesAxis(this.stats.series, chartDef.series, chartDef.time ? 4000 : 4, chartDef.time ? 0 : 1);
     },
 
     segments(bucket, chartDef) {
@@ -128,17 +128,17 @@ export function metricsPage() {
       return `${chart.bucketLabel(bucket, this.minutes)}: ${parts.join(', ') || 'no calls'}`;
     },
 
-    serverRows() {
-      return chart.SERVER_SERIES.map((item) => ({ ...this.stats.served_by[item.key], key: item.key, label: item.label })).filter(
+    servedRows() {
+      return chart.SERVED_SERIES.map((item) => ({ ...this.stats.served_by[item.key], key: item.key, label: item.label })).filter(
         (row) => row.passed + row.failed > 0,
       );
     },
 
-    serverTipText() {
-      const row = this.hover && this.hover.chart === 'servers' ? this.serverRows()[this.hover.index] : null;
-      // A refresh can drop the hovered server
+    servedTipText() {
+      const row = this.hover && this.hover.chart === 'served' ? this.servedRows()[this.hover.index] : null;
+      // A refresh can drop the hovered row
       if (!row) {
-        return 'Hover or tap a server for its counts.';
+        return 'Hover or tap a row for its counts.';
       }
       return `${row.label}: ${row.passed} passed, ${row.failed} failed`;
     },

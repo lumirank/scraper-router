@@ -28,7 +28,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 # TTL when CACHE_TTL_SECONDS is unset or invalid
-BUILT_IN_TTL_SECONDS = 3600
+BUILT_IN_TTL_SECONDS = 86400
 # Setting that holds the TTL an admin set
 TTL_SETTING = "cache_ttl_seconds"
 # Operations the cache takes; a crawl start gives a job, not a result
@@ -87,6 +87,9 @@ def active_ttl(db: Session, operation: Operation) -> int:
 def cache_key(operation: Operation, fields: dict) -> str:
     """SHA-256 hex of the operation and every field that changes the result."""
     keyed = {k: v for k, v in fields.items() if k not in UNKEYED_FIELDS}
+    if keyed.get("proxy"):
+        # Another exit address can get another page; the password changes nothing
+        keyed["proxy"] = [keyed["proxy"]["server"], keyed["proxy"]["username"]]
     for name in UNORDERED_FIELDS:
         if keyed.get(name):
             keyed[name] = sorted(set(keyed[name]))
@@ -120,17 +123,9 @@ def store(
         logger.error(f"Cache write failed, reply still sent: {e}")
 
 
-def invalidate(
-    db: Session,
-    operation: Operation | None = None,
-    text: str | None = None,
-    expired: bool = False,
-) -> int:
-    """Delete matching entries; returns how many."""
-    before = _fresh_after(ttl_seconds(db)) if expired else None
-    return delete_cached_responses(
-        db, operation.value if operation else None, text, before
-    )
+def invalidate(db: Session, **filters) -> int:
+    """Delete the entries that match the filters of list_entries; returns how many."""
+    return delete_cached_responses(db, _fresh_after(ttl_seconds(db)), **filters)
 
 
 def list_entries(

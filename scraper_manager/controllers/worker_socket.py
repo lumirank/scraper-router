@@ -11,6 +11,7 @@ from services import worker_proxies
 from services.worker_hub import (
     PROTOCOL_VERSION,
     WORKER_MAX_MESSAGE_BYTES,
+    WS_POLICY_VIOLATION,
     HelloError,
     WorkerConnection,
     parse_hello,
@@ -28,8 +29,6 @@ logger = get_logger(__name__)
 
 # Seconds a new worker websocket has to send hello
 WORKER_HELLO_TIMEOUT_SECONDS = 10
-# Websocket close code for a bad hello: policy violation
-WS_POLICY_VIOLATION = 1008
 # Websocket close code when a newer connection of the same worker takes over
 WS_REPLACED = 4000
 
@@ -63,9 +62,12 @@ async def serve(websocket: WebSocket):
             await websocket.close(WS_POLICY_VIOLATION, str(e)[:120])
         return
 
-    worker_id, enabled, sets_proxy = await in_worker_db(
-        worker_online, api_key.id, hello
-    )
+    stored = await in_worker_db(worker_online, api_key.id, hello)
+    if stored is None:
+        with contextlib.suppress(RuntimeError):
+            await websocket.close(WS_POLICY_VIOLATION, "worker key deleted")
+        return
+    worker_id, enabled, sets_proxy = stored
     conn = WorkerConnection(
         worker_id=worker_id,
         name=hello.worker_id,
@@ -73,7 +75,7 @@ async def serve(websocket: WebSocket):
         enabled=enabled,
         providers=frozenset(hello.providers),
         send=websocket.send_text,
-        close=lambda: websocket.close(WS_REPLACED, "replaced by a newer connection"),
+        close=websocket.close,
         orphans=hello.queued,
         # No job runs before the worker has its proxy
         paused=sets_proxy,
@@ -83,7 +85,7 @@ async def serve(websocket: WebSocket):
         worker_proxies.start(conn)
     if old is not None:
         with contextlib.suppress(RuntimeError):
-            await old.close()
+            await old.close(WS_REPLACED, "replaced by a newer connection")
     logger.info(
         f"Worker {conn.name} connected: {', '.join(hello.providers)}, "
         f"{hello.concurrency} slots, {hello.queued} jobs still running"

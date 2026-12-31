@@ -33,7 +33,7 @@ def client(db_session):
         yield test_client
 
 
-def connect(client, key=WORKER_KEY, version="6"):
+def connect(client, key=WORKER_KEY, version="7"):
     return client.websocket_connect(
         "/ws/worker",
         headers={"Authorization": f"Bearer {key}", "X-Protocol-Version": version},
@@ -45,7 +45,7 @@ def hello(ws, name, concurrency=1, queued=0, providers=("firecrawl",)):
     ws.send_json(
         {
             "type": "hello",
-            "version": 6,
+            "version": 7,
             "worker_id": name,
             "queue_capacity": 10,
             "concurrency": concurrency,
@@ -92,7 +92,7 @@ def finish(thread, out) -> dict:
 def result(fetch, success=True, markdown="# From the worker", error=None):
     return {
         "type": "fetch_result",
-        "version": 6,
+        "version": 7,
         "job_id": fetch["job_id"],
         "success": success,
         "status_code": 200 if success else 500,
@@ -121,11 +121,11 @@ def active(client) -> list[dict]:
     return client.get("/admin/calls", params={"active": True}).json()["calls"]
 
 
-def test_handshake_needs_worker_key_and_version_6(client):
+def test_handshake_needs_worker_key_and_version_7(client):
     for key, version, status in (
-        (CLIENT_KEY, "6", 401),
-        ("sf_wrong", "6", 401),
-        (WORKER_KEY, "5", 400),
+        (CLIENT_KEY, "7", 401),
+        ("sf_wrong", "7", 401),
+        (WORKER_KEY, "6", 400),
     ):
         with pytest.raises(WebSocketDenialResponse) as denied:
             with connect(client, key, version):
@@ -164,7 +164,7 @@ def test_worker_serves_scrape_before_the_pool(client, fake_firecrawl):
             fetch["options"],
         ) == (
             "fetch",
-            6,
+            7,
             "firecrawl",
             "https://example.com",
             {"formats": ["markdown"], "onlyMainContent": True, "maxAge": 0},
@@ -425,7 +425,7 @@ def status_reply(msg, api_up=True, crawl4ai_up=None):
         providers["crawl4ai"] = {"url": "http://localhost:11235", "api_up": crawl4ai_up}
     return {
         "type": "worker_status_result",
-        "version": 6,
+        "version": 7,
         "request_id": msg["request_id"],
         "success": True,
         "reason": None,
@@ -790,7 +790,7 @@ def test_crawl4ai_map_runs_on_a_crawl4ai_worker(client, fake_firecrawl):
     def run(body, **reply):
         thread, out = scrape_async(client, body, "map")
         job = ws.receive_json()
-        base = {"type": "map_result", "version": 6, "job_id": job["job_id"]}
+        base = {"type": "map_result", "version": 7, "job_id": job["job_id"]}
         ws.send_json({**base, "status_code": None, "duration_ms": 5, **reply})
         return job, finish(thread, out)
 

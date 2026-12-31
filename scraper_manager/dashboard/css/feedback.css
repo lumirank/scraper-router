@@ -95,7 +95,7 @@
 .boot {
   position: fixed;
   inset: 0;
-  /* Above the menu 20, the server window 50, and the toast 60 */
+  /* Above the menu 20, the dialogs 50, and the toast 60 */
   z-index: 70;
   display: flex;
   flex-direction: column;

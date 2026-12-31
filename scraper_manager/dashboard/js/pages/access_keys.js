@@ -7,8 +7,8 @@ const BASE = '/admin/api-keys/';
 
 // 1 tab per key kind
 const KINDS = [
-  { kind: 'client', label: 'Client keys', about: 'Clients send scrape requests with these keys.', example: 'Name, e.g. price tracker' },
-  { kind: 'worker', label: 'Worker keys', about: 'Self-hosted workers connect to the server with these keys.', example: 'Name, e.g. home PC worker' },
+  { kind: 'client', label: 'Client keys', about: 'Clients send scrape requests with these keys.', example: 'Name, e.g. price tracker', effect: 'Apps that send this key get 401 at once. Crawls it started can no longer be read.' },
+  { kind: 'worker', label: 'Worker keys', about: 'Self-hosted workers connect to the server with these keys.', example: 'Name, e.g. home PC worker', effect: 'Workers that use this key disconnect now and leave the Workers page. Their running jobs move to another worker or provider.' },
 ];
 
 export function accessKeysPage() {

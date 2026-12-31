@@ -37,6 +37,10 @@
             <label class="field field-grow-2" x-show="op === 'search'">Query
               <input class="input" x-model="form.query" placeholder="web scraping tools" maxlength="500" />
             </label>
+            <div class="btn-group">
+              <button type="submit" class="btn btn-primary" :disabled="!canSend()" x-text="sending ? 'Sending... ' + waited + 's' : 'Send request'"></button>
+              <button type="button" class="btn" x-on:click="$copy(curl())">Copy as cURL</button>
+            </div>
           </div>
           <fieldset class="field-set">
             <legend>Providers, in the order clicked</legend>
@@ -168,6 +172,18 @@
                   <input class="input mono" x-model="form.excludeTags" placeholder="nav, .ads" />
                 </label>
               </div>
+              <div class="form-row" x-show="proxyOps.includes(op)">
+                <label class="field field-grow">Saved proxy
+                  <select class="select" x-model="form.proxyId" :disabled="form.proxy.trim() !== ''">
+                    <option value="">none</option>
+                    <template x-for="p in proxies" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+                  </select>
+                </label>
+                <label class="field field-grow-2">Or a proxy address
+                  <input class="input mono" x-model="form.proxy" maxlength="2000" placeholder="user:pass@host:port" autocomplete="off" />
+                </label>
+              </div>
+              <p class="field-note" x-show="proxyOps.includes(op) && (form.proxy.trim() || form.proxyId)">Crawl4AI workers use the proxy. Firecrawl skips the request; _cloud providers ignore the proxy.</p>
               <p class="field-note">Lists take commas. Use the JSON tab for fields the form lacks, such as json_schema or headers.</p>
             </div>
           </details>
@@ -181,7 +197,8 @@
       </template>
       <p class="note-bad" x-show="jsonError" x-text="jsonError"></p>
 
-      <div class="form-row request-actions">
+      <!-- The JSON body has no URL field to sit beside -->
+      <div class="form-row request-actions" x-show="mode === 'json'">
         <button type="submit" class="btn btn-primary" :disabled="!canSend()" x-text="sending ? 'Sending... ' + waited + 's' : 'Send request'"></button>
         <button type="button" class="btn" x-on:click="$copy(curl())">Copy as cURL</button>
       </div>

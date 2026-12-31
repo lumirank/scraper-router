@@ -181,7 +181,7 @@ docker exec worker-shell worker-shell docker restart
 
 ### Proxy
 
-- Assign the proxy on the dashboard: Servers tab, Details and output, Proxy.
+- Assign the proxy on the dashboard: Workers tab, Set proxy.
   - The server sends it to the worker, which writes `/app/.env` and restarts the changed provider containers.
   - With the published image, a new container loses `/app/.env`; the server sends the proxy again when the worker connects.
 - Keep `PROXY_URL`, `PROXY_SERVER`, `PROXY_USERNAME`, and `PROXY_PASSWORD` out of `environment:` and `-e`.

@@ -8,7 +8,7 @@
           <button type="button" class="btn" :disabled="loading" x-on:click="refresh()">Refresh</button>
         </div>
       </div>
-      <p class="page-about">Outbound proxies for the workers, such as residential ones. To assign one, open a server on the Servers page.</p>
+      <p class="page-about">Outbound proxies for the workers, such as residential ones. To assign one, click Set proxy on a worker of the Workers page. To use one for 1 request, send its id as proxy_id.</p>
     </header>
 
     <form class="card card-pad" x-on:submit.prevent="save()">
@@ -21,13 +21,13 @@
           <input class="input" x-ref="name" x-model="form.name" maxlength="100" placeholder="e.g. residential-us" required />
         </label>
         <label class="field field-grow-2">Address
-          <input class="input mono" x-model="form.server" maxlength="290" placeholder="http://host:port" autocomplete="off" required />
+          <input class="input mono" x-model="form.server" maxlength="2000" placeholder="user:pass@host:port" autocomplete="off" required />
         </label>
         <label class="field field-grow">Username
-          <input class="input mono" x-model="form.username" maxlength="300" placeholder="optional" autocomplete="off" />
+          <input class="input mono" x-model="form.username" maxlength="300" :disabled="hasLogin()" :placeholder="hasLogin() ? 'in the address' : 'optional'" autocomplete="off" />
         </label>
         <label class="field field-grow">Password
-          <input class="input mono" type="password" x-model="form.password" maxlength="300" :placeholder="passwordHint()" autocomplete="new-password" />
+          <input class="input mono" type="password" x-model="form.password" maxlength="300" :disabled="hasLogin()" :placeholder="hasLogin() ? 'in the address' : passwordHint()" autocomplete="new-password" />
         </label>
         <div class="btn-group">
           <button type="submit" class="btn btn-primary" :disabled="saving || !form.name.trim() || !form.server.trim()" x-text="editing ? 'Save' : 'Add proxy'"></button>
@@ -44,10 +44,10 @@
         <p>No proxies yet. Add one above.</p>
       </div>
       <div class="table-scroll" x-show="proxies.length > 0">
-        <table class="table w-900">
+        <table class="table w-1000">
           <thead>
             <tr>
-              <th scope="col" class="c-18">Name</th><th scope="col" class="c-22">Address</th><th scope="col" class="c-15">Username</th><th scope="col" class="c-8">Password</th><th scope="col" class="num c-7">Workers</th><th scope="col" class="c-10">Added</th><th scope="col" class="c-20">Actions</th>
+              <th scope="col" class="c-15">Name</th><th scope="col" class="c-24">Address</th><th scope="col" class="c-12">Username</th><th scope="col" class="c-8">Password</th><th scope="col" class="num c-7">Workers</th><th scope="col" class="c-10">Added</th><th scope="col" class="num col-actions c-24">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -58,11 +58,12 @@
                 <td class="mono"><span x-trunc="p.username || 'none'"></span></td>
                 <td x-text="p.has_password ? 'set' : 'none'"></td>
                 <td class="num" x-text="$fmt.number(p.workers)"></td>
-                <td><span x-trunc="$fmt.when(p.created_at)"></span></td>
-                <td>
-                  <div class="btn-group">
+                <td><span x-ago="p.created_at"></span></td>
+                <td class="col-actions">
+                  <div class="btn-group btn-group-end">
+                    <button type="button" class="btn btn-sm" :title="p.id" x-on:click="$copy(p.id)">Copy id</button>
                     <button type="button" class="btn btn-sm" x-on:click="edit(p)">Edit</button>
-                    <button type="button" class="btn btn-sm btn-danger" x-on:click="remove(p)" x-on:blur="confirmId = null" x-text="confirmId === p.id ? 'Click again to confirm' : 'Delete'"></button>
+                    <button type="button" class="icon-btn icon-btn-danger" :aria-label="'Delete ' + p.name" title="Delete proxy" x-on:click="askDelete(p)" x-icon.16="'trash'"></button>
                   </div>
                 </td>
               </tr>

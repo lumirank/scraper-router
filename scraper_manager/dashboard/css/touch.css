@@ -1,0 +1,67 @@
+/* Phones and tablets: controls a finger can hit, filters behind a button. Loads last. */
+
+.filters-toggle {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .btn,
+  .btn-sm,
+  .btn-md,
+  .input,
+  .select,
+  .select-sm,
+  .search,
+  .icon-btn,
+  .segmented button {
+    height: var(--touch);
+  }
+
+  .icon-btn {
+    width: var(--touch);
+  }
+
+  .page-title {
+    align-items: center;
+  }
+
+  /* 2 buttons share the cell with the key */
+  .key-cell .icon-btn {
+    width: 36px;
+  }
+
+  .check,
+  .switch-label {
+    min-height: var(--touch);
+  }
+
+  .switch-hit {
+    display: inline-flex;
+    align-items: center;
+    min-width: var(--touch);
+    min-height: var(--touch);
+  }
+
+  .search input {
+    height: auto;
+  }
+
+  .filters-toggle {
+    display: inline-flex;
+    align-self: flex-start;
+  }
+
+  .filters-closed {
+    display: none;
+  }
+
+  /* Shows that the table goes on under the Actions column */
+  .col-actions {
+    box-shadow: -6px 0 6px -6px var(--border-input);
+  }
+
+  /* Clears the sticky top bar */
+  .request-result {
+    scroll-margin-top: calc(var(--header-height) + var(--space-4));
+  }
+}

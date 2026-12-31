@@ -31,6 +31,9 @@ Draft. Each section firms up as its code lands.
   - `auth.py`, `credits.py`, `background.py`, `stats.py`, `worker_sessions.py`.
   - `worker_hub.py`: worker connections, the job queue, round robin dispatch, heartbeats.
   - `worker_proxies.py`: sends each worker its assigned proxy.
+  - `request_proxy.py`: the proxy of 1 request, from `proxy` or `proxy_id`; hides its password in the call log.
+    - `fields["proxy"]` holds it; `worker_runner.py` puts it on the job; cloud bodies leave it out.
+    - `allow_private` is true for a saved proxy only.
 - `repos/`: SQL, 1 module per table group; `repos/__init__.py` re-exports every query.
 - `db/`: models, engine and session, Alembic migrations.
 - `schemas/`: Pydantic models per area: `common`, `scraper`, `access`, `calls`, `workers`, `proxies`.
@@ -124,11 +127,12 @@ Draft. Each section firms up as its code lands.
 - Key: SHA-256 of the operation and the request fields.
   - Left out: `providers`, `provider_fallback`, `timeout_ms`, `ignore_cache`.
   - `formats` and `sources` are sorted first.
+  - A request proxy counts by server and username.
 - `call_runner.run_request` looks it up after `routing.supported`, before `routing.next_available`.
   - A hit is the newest fresh entry that a supported provider of the request ran.
   - A hit writes its own call row: `served_by` and `stage` `cache`, the entry's `provider`.
   - `ignore_cache: true` skips the lookup; the reply still replaces the entry.
-- TTL: the `cache_ttl_seconds` setting, else `CACHE_TTL_SECONDS`, 3600 by default; 0 turns the cache off.
+- TTL: the `cache_ttl_seconds` setting, else `CACHE_TTL_SECONDS`, 86400 by default; 0 turns the cache off.
   - Freshness is the entry's `created_at` against the TTL now, so a new TTL applies at once.
 - A database error in the cache only logs; the request runs without it.
 - `background.purge_expired_cache` deletes expired entries at start, then every hour.
@@ -240,6 +244,9 @@ Tables:
     - `?q=`: text in the name, full key, or prefix, any case.
   - `GET /admin/api-keys/{id}/key`: the full key, `Cache-Control: no-store`.
   - `PATCH /admin/api-keys/{id}`: sets `enabled`.
+  - `DELETE /admin/api-keys/{id}`: sets `deleted_at` and erases the secret; 404 when gone.
+    - The row stays for `calls`, `crawl_jobs`, and `workers`; every list and lookup skips it.
+    - The hub closes the connections of its workers with 1008; their open jobs go to the next worker.
   - `GET /admin/key-providers`: the cloud providers that take keys, with label, key example, `checks_credits`, and `credit_unit`.
   - `GET /admin/providers`: operations, page formats, and map URLs each provider takes, from the routing checks in `providers/__init__.py`.
   - `POST /admin/provider-keys`: adds a key to the pool of its `provider`; 409 names the key that holds the same value.
@@ -247,6 +254,8 @@ Tables:
     - `?q=`: text in the name or full key, any case; `?provider=`: 1 provider's keys.
   - `GET /admin/provider-keys/{id}/key`: the full key, `Cache-Control: no-store`.
   - `PATCH /admin/provider-keys/{id}`: sets `enabled`.
+  - `DELETE /admin/provider-keys/{id}`: the same with `deleted_at`; the same key can be added again.
+    - A call that runs on it finishes; a crawl it started answers `job_key_gone`.
   - `POST /admin/provider-keys/check-credits`: checks every pool key's credits now; returns the keys.
   - `GET /admin/calls?limit=100&offset=0`: 1 page of calls, last updated first (`updated_at`, indexed); without payloads.
     - Reply: `total` (every match), `offset`, `limit` (no upper cap), `calls`.
@@ -273,7 +282,7 @@ Tables:
   - `PATCH /admin/cache`: sets `ttl_seconds`, 0 to 30 days; null goes back to `CACHE_TTL_SECONDS`.
   - `GET /admin/cache/entries`: 1 page of entries, newest first, without `data`; filters `operation`, `provider`, `q`, `expired`.
   - `GET /admin/cache/entries/{id}`: 1 entry with its `data`; `DELETE` deletes it; 404 when gone.
-  - `DELETE /admin/cache`: deletes entries by `operation`, `q`, and `expired`; no filter deletes all.
+  - `DELETE /admin/cache`: deletes entries by the filters of the entry list; no filter deletes all.
   - `GET /admin/workers`: every worker that sent a hello, online first, with its counts.
     - Live state from the hub: `status` (`ready`, `busy`, `cooldown`, `unhealthy`, `disabled`, `offline`), `pending`, `failures_in_row`, `cooldown_seconds`.
     - Heartbeat: `health_error`, `checked_at`, and `status_report`, the latest `worker_status_result`.
@@ -293,9 +302,9 @@ Tables:
     - Preloads every module, partial, and `alpine.min.js`, so all start at once, not 1 level at a time.
   - `partials/`: 1 HTML file per screen or shared block; `js/partials.js` fills the slots, then `js/main.js` starts Alpine.
   - `js/pages/`: 1 `Alpine.data` component per screen; `js/components/`: logic 2 screens share.
-  - `js/stores/`: app state (user, page, menu, server window), toasts, all-time call counts.
+  - `js/stores/`: app state (user, page, menu, open call, dialogs), toasts, all-time call counts.
   - `js/lib/`: formatting, badge colours, chart math, polling, clipboard, call and worker text.
-  - `js/directives/`: `x-badge`, `x-trunc`, `x-url`, `x-icon`, `x-clickable`.
+  - `js/directives/`: `x-badge`, `x-trunc`, `x-ago`, `x-url`, `x-icon`, `x-clickable`.
   - `css/`: `tokens.css` holds every colour, size, and font; the other files use its variables.
   - Fonts: Inter and JetBrains Mono from Google Fonts, linked in `index.html`.
   - Icons: `favicon.svg` for tabs, `icon-192.png` for Android, `apple-touch-icon.png` for iOS.
@@ -304,8 +313,8 @@ Tables:
   - Calls the `/auth` and `/admin` routes with the session cookie; all through `js/api.js`.
   - Renders values with `x-text`, `x-badge`, `x-trunc`, or `x-url`, never `x-html`; names, URLs, and errors come from clients.
   - URLs: an http or https value is a link that opens in a new tab, in rows and details.
-  - Pages by hash route: `#/request`, `#/servers`, `#/metrics`, `#/calls`, `#/access`, `#/provider-keys`, `#/proxies`, `#/cache`, `#/settings`, `#/docs`.
-    - Menu groups: Run (New request), Monitor, Manage; `#/servers` stays the start page.
+  - Pages by hash route: `#/request`, `#/workers`, `#/metrics`, `#/calls`, `#/calls/<id>`, `#/access`, `#/provider-keys`, `#/proxies`, `#/cache`, `#/settings`, `#/docs`.
+    - Menu groups: Run (New request), Monitor, Manage; `#/workers` is the start page; `#/servers` opens it too.
   - Settings page: `js/pages/settings.js`, `partials/settings.html`: cache TTL.
   - Cache page: `js/pages/cache.js`, `partials/cache.html`, `partials/cache_entries.html`: stats, invalidation, and 50 entries per page.
   - New request page: `js/pages/request.js`, `js/lib/request_body.js`, `partials/request*.html`, `css/request.css`.
@@ -319,7 +328,9 @@ Tables:
   - From 1024px: side menu, 200px to 320px, and content in a 1:3 split.
   - Below 1024px: a top bar with a burger; the menu slides in from the left and closes on a link click.
   - Keyboard: Tab reaches clickable rows; Enter or Space opens them.
-  - Server window: focus moves to Close on open, stays inside, and returns to the opener on close.
+  - Worker dialogs, `js/components/dialog.js`: focus moves inside on open, stays inside, and returns to the opener on close.
+    - `worker_window`: details; `worker_proxy`: the proxy picker.
+    - `js/components/delete_dialog.js`: the confirm dialog of every delete, opened with `$store.app.openDelete`.
   - Charts: a tap shows the same text as hover.
   - `/dashboard` and `/api-docs` files send `Cache-Control: no-cache`: browsers revalidate by ETag, so a deploy shows at once.
   - Provider keys tab: a provider select on the add form and as a filter; credits left (highlighted under 10% of the plan), reset date, a credit limit, and a Check credits button.
@@ -330,28 +341,29 @@ Tables:
     - 1 search box: name or full key, through `GET /admin/provider-keys?q=`; runs 300ms after the last keystroke, or at once on Enter.
   - Succeeded: completed out of total calls, as a percent.
   - Calls by status, all time, with Succeeded, in each expand:
-    - a client key row, a provider key row, a row of Calls by server, and a worker's Details and output.
-  - Metrics tab: Calls by status tables by client, server, and provider key; they follow the range.
+    - a client key row, a provider key row, a row of Calls by who served them, and a worker's Details.
+  - Metrics tab: Calls by status tables by client, who served them, and provider key; they follow the range.
   - Access keys tab: Client keys and Worker keys sub-tabs; the open sub-tab sets a new key's kind.
     - 1 search box: name, full key, or prefix, through `GET /admin/api-keys?q=`.
   - Metrics tab: running calls every 2.5s, stats every 10s; window 1h by default, or 10m, 24h, or 7d.
     - Tiles: running, queued, processed, passed, failed, by worker, by cloud API, retries, queue wait, duration.
-    - Charts: passed and failed over time, calls by server over time, totals by server, worker tries.
+    - Charts: passed and failed over time, calls by who served them over time, totals by who served them, worker tries.
     - Average queue and process time per call over time: stacked columns, queue at the bottom.
     - Plain HTML and CSS bars; colors checked for color vision deficiency on the dark card surface.
   - Calls tab refreshes every 2.5s while open: 50 calls per page, last updated first.
     - First, Previous, Next, and Last buttons; the refresh keeps the page and the applied filters.
     - Filter bar: status, type, served by, client, worker, URL or query, from and to; each starts on All.
-    - Filters run on Apply or Enter, back to page 1; typing alone fetches nothing.
+    - A picked filter runs at once, text on Apply or Enter, back to page 1; typing alone fetches nothing.
   - Call status: `queued`, `running`, `completed` (status below 400), or `failed`.
-  - An open call's details reload every 2.5s until it ends: stage, queue wait, elapsed, worker tries so far, request.
-    - The same row becomes the ended call; its details stay open.
-  - Calls tab and server details: a call's details open under its row; Minimise or a 2nd click closes them.
+  - A row of the Calls tab opens the call in a new browser tab: `js/pages/call.js`, `partials/call.html`.
+    - It reloads every 2.5s until the call ends: stage, queue wait, elapsed, worker tries so far, request.
+  - Metrics tab and worker details: a call's details open under its row; Minimise or a 2nd click closes them.
   - The UI shows durations in s, m, h, and d; the API sends ms.
-  - Servers tab refreshes every 2.5s while open.
-    - 1 card per worker: status, enable switch, Firecrawl, Docker, machine, running jobs.
-    - Queue: send a job to a server or the cloud, or cancel it.
-    - Details: health checks, containers, its last 20 calls, including ones it failed, with output, raw status report.
+  - Workers tab refreshes every 2.5s while open.
+    - 1 card per worker: status, enable switch, providers, Docker, proxy, running jobs.
+    - Queue: send a job to a worker or the cloud, or cancel it.
+    - Set proxy: a dialog that assigns a saved proxy.
+    - Details: machine, health checks, containers, its last 20 calls, including ones it failed, with output, raw status report.
 - `/api-docs/`: static files from `docs/`, for the dashboard Docs tab; no login, like `/docs`.
 - API docs: `api_docs.py` builds the OpenAPI schema from the code.
   - Enum descriptions: the docstring of each enum in `core/enums.py` and `core/errors.py`.
@@ -363,8 +375,8 @@ Tables:
   - Its server URL is `PUBLIC_URL` from `.env`; unset: `http://127.0.0.1:8060`.
   - `python main.py --api-docs` writes `docs/openapi.json`, `docs/api-reference.md`, and a Postman collection.
     - They hold `PUBLIC_URL` of the machine that wrote them; the docs test renders with that URL.
-- Worker: `WS /ws/worker`, protocol v6 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
-  - Handshake: `X-Protocol-Version: 5`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
+- Worker: `WS /ws/worker`, protocol v7 in [`../docs/websocket_protocol.md`](../docs/websocket_protocol.md).
+  - Handshake: `X-Protocol-Version: 7`, else 400; an enabled `worker` key as `Authorization: Bearer`, else 401.
   - The first message must be a valid `hello` within 10s, else close 1008.
   - A newer connection of the same worker replaces the old one, which closes with 4000.
   - `services/worker_hub.py` parses hello, holds the open connections and the queue, and picks workers.
@@ -514,6 +526,8 @@ Tables:
 - `test_api_docs.py` fails while `docs/` is stale or a route or field lacks a docstring.
 - `test_workers.py` also covers running call rows, queue wait, worker tries, retries, and `/admin/stats` counts.
 - `test_proxies.py` covers proxy routes, and the apply: paused jobs, reconnects, retries, failures, edits, deletes.
+- `test_key_deletes.py` covers key deletes: refused keys, disconnected workers, the call log, and calls in flight.
+- `test_request_proxy.py` covers address forms, the job's proxy, the call log, the cache key, and refusals.
 - `test_workers.py` covers Crawl4AI: worker-only runs, map jobs, the reply mapping, per-provider heartbeat.
 - `test_workers.py` covers `providers`: list order, unsupported providers skipped, failover, `provider_fallback`, a final 400, `DEFAULT_PROVIDERS`, `no_provider_available`, instance ids, 422s.
 - `test_call_payloads.py` also covers the start-up cleanup of calls a stop left running.

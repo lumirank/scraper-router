@@ -1,0 +1,35 @@
+<!-- Proxy dialog: state and picker; a click outside or Escape closes it -->
+<div x-data="workerProxy" x-on:keydown.escape.window="$store.app.proxyWorker && close()">
+  <!-- A 1-item loop: inner parts read the loop variable, so a close queues no update inside -->
+  <template x-for="worker in ($store.app.proxyWorker ? [$store.app.proxyWorker] : [])" :key="worker.id">
+    <div class="overlay" x-on:click.self="close()">
+      <form class="modal modal-sm" role="dialog" aria-modal="true" x-ref="dialog" x-on:keydown.tab="keepFocus($event)" :aria-label="'Proxy of ' + worker.name" x-on:submit.prevent="canApply(worker) && apply(worker)">
+        <header class="modal-head">
+          <h2 class="grow" x-text="'Proxy of ' + worker.name"></h2>
+          <template x-for="proxy in (worker.proxy ? [worker.proxy] : [])" :key="worker.id">
+            <span class="pill" x-badge="['proxy', proxy.state]"></span>
+          </template>
+        </header>
+        <div class="modal-body">
+          <label class="field">Send every scrape and map through
+            <select class="select" x-ref="first" x-model="proxyId" :disabled="saving">
+              <option value="">No proxy</option>
+              <template x-for="proxy in proxies" :key="proxy.id">
+                <option :value="proxy.id" :selected="proxy.id === proxyId" x-text="proxy.name + ' (' + proxy.server + ')'"></option>
+              </template>
+            </select>
+          </label>
+          <p class="field-note" x-show="ready && proxies.length === 0">No proxy saved yet. Add one on the <a href="#/proxies">Proxies page</a>.</p>
+          <p class="note-bad wrap" x-show="failed(worker)" x-text="failed(worker) ? 'Last try failed: ' + worker.proxy.error : ''"></p>
+          <p class="note-bad wrap" x-show="error" x-text="error"></p>
+          <p class="field-note" x-text="note(worker)"></p>
+          <div class="modal-actions">
+            <a class="grow" href="#/proxies" x-show="proxies.length > 0">Manage proxies</a>
+            <button type="button" class="btn" x-on:click="close()">Cancel</button>
+            <button type="submit" class="btn btn-primary" :disabled="!canApply(worker)" x-text="applyText(worker)"></button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </template>
+</div>

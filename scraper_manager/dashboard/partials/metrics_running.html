@@ -19,7 +19,7 @@
       <template x-for="c in activeCalls" :key="c.id">
         <tbody>
           <tr class="row-click" :class="$status.callRow(c, isOpen(c))" x-clickable :aria-expanded="isOpen(c)" x-on:click="openCall(c.id)">
-            <td><span x-trunc="$fmt.when(c.started_at)"></span></td>
+            <td><span x-ago="c.started_at"></span></td>
             <td><span class="tag" x-badge="['type', c.operation]"></span></td>
             <td><span x-trunc="c.client"></span></td>
             <td><span class="mono" x-url="c.url || ''"></span></td>

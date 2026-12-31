@@ -4,10 +4,26 @@
 
 ## Unreleased
 
+- Access keys and provider keys can be deleted: the red trash button at the end of its row, or `DELETE /admin/api-keys/{id}` and `DELETE /admin/provider-keys/{id}`.
+  - The secret is erased; past calls keep the key's name.
+  - A deleted worker key disconnects its workers.
+  - A new migration, `f4b9d2c86a13`; the service and the image run it at start.
+- Dashboard: the Servers page is now Workers, at `#/workers`; `#/servers` links still open it.
+  - Set proxy on a worker card opens its own dialog; Details shows health, containers, and calls.
+  - A click on a call of the Calls page opens it in a new tab, at `#/calls/<id>`.
+  - Deletes of keys, proxies, and the cache ask first in 1 shared dialog.
+  - Tables end with an Actions column that stays in view; times read as "5m ago".
+  - Send request and Copy as cURL sit beside the URL; the page scrolls to the reply.
+  - Picking a filter runs it at once; on phones the filters open from a button.
+  - An offline worker's card shows only what still applies.
+- `DELETE /admin/cache` also filters by `provider`; `expired=false` now means only fresh entries.
 - Workers can scrape through an outbound proxy, such as a residential one.
-  - The new dashboard Proxies page holds them; a server's details window assigns 1 to a worker.
+  - The new dashboard Proxies page holds them; Set proxy on the Workers page assigns 1 to a worker.
   - `worker-shell set proxy=...` sets one on the machine.
-  - Update the workers first; an older worker shows the proxy as `failed`.
+- A scrape or map request can bring its own proxy: `proxy` (`user:pass@host:port`, or `url`, `username`, `password`) or `proxy_id` of a saved one.
+  - `crawl4ai` workers use it; `firecrawl` skips the request; `_cloud` providers ignore it.
+- The proxy address field takes `user:pass@host:port`.
+- Websocket protocol v7: update the server and the workers together; the server refuses older workers.
 - 3 new cloud providers, each with its own key pool:
   - `tavily_cloud`: scrape, map, search; spends credits
   - `exa_cloud`: scrape, search; spends dollars
@@ -24,7 +40,7 @@
 - `crawl4ai` screenshots remove cookie consent windows.
   - The migration renames it in stored calls.
 - `credits_remaining` and `plan_credits` of a provider key are decimal numbers.
-- Successful scrape, map, and search replies are cached in Postgres for 1 hour by default.
+- Successful scrape, map, and search replies are cached in Postgres for 1 day by default.
   - `CACHE_TTL_SECONDS` sets the default TTL; the new dashboard Settings page overrides it; 0 turns the cache off.
   - `ignore_cache: true` skips the cache and replaces the cached reply.
   - A cached reply has `served_by` `cache` and `cached_at`.

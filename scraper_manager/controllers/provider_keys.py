@@ -11,6 +11,7 @@ from core.enums import Provider
 from providers import key_pools
 from repos import (
     create_provider_key,
+    delete_provider_key,
     get_provider_key,
     get_provider_key_by_value,
     list_provider_keys,
@@ -89,3 +90,8 @@ def update(db: Session, key_id: uuid.UUID, body: ProviderKeyUpdate) -> ProviderK
     if provider_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Provider key not found")
     return ProviderKeyOut.from_row(provider_key)
+
+
+def delete(db: Session, key_id: uuid.UUID):
+    if not delete_provider_key(db, key_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Provider key not found")

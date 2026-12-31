@@ -37,6 +37,7 @@ Authentication:
 | `GET` | `/admin/api-keys` | [List access keys](#list-access-keys) |
 | `GET` | `/admin/api-keys/{key_id}/key` | [Show an access key](#show-an-access-key) |
 | `PATCH` | `/admin/api-keys/{key_id}` | [Enable or disable an access key](#enable-or-disable-an-access-key) |
+| `DELETE` | `/admin/api-keys/{key_id}` | [Delete an access key](#delete-an-access-key) |
 | `GET` | `/admin/providers` | [List what each provider can run](#list-what-each-provider-can-run) |
 | `GET` | `/admin/key-providers` | [List key providers](#list-key-providers) |
 | `POST` | `/admin/provider-keys` | [Add a provider key](#add-a-provider-key) |
@@ -44,6 +45,7 @@ Authentication:
 | `POST` | `/admin/provider-keys/check-credits` | [Check credits](#check-credits) |
 | `GET` | `/admin/provider-keys/{key_id}/key` | [Show a provider key](#show-a-provider-key) |
 | `PATCH` | `/admin/provider-keys/{key_id}` | [Update a provider key](#update-a-provider-key) |
+| `DELETE` | `/admin/provider-keys/{key_id}` | [Delete a provider key](#delete-a-provider-key) |
 | `GET` | `/admin/calls` | [List calls](#list-calls) |
 | `GET` | `/admin/calls/{call_id}` | [Get a call](#get-a-call) |
 | `GET` | `/admin/stats` | [Get call stats](#get-call-stats) |
@@ -96,6 +98,8 @@ Scrape 1 page. The scraper routes take a client key as `Authorization: Bearer <k
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
 | `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
+| `proxy` | [RequestProxy](#requestproxy) or string or null | no |  | Load this request's pages through this proxy: `"user:pass@host:port"`, or an object with `url`, `username`, and `password`. Its address must be public. `crawl4ai` workers use it, in place of the worker's proxy; `firecrawl` skips the request; `_cloud` providers ignore it. |
+| `proxy_id` | string (uuid) or null | no |  | The same with a proxy saved on the dashboard: the `id` on its Proxies page. Not with `proxy`. |
 
 ```json
 {
@@ -141,6 +145,8 @@ Reads the sitemap and links of a site without scraping each page. Runs on `firec
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
+| `proxy` | [RequestProxy](#requestproxy) or string or null | no |  | Load this request's pages through this proxy: `"user:pass@host:port"`, or an object with `url`, `username`, and `password`. Its address must be public. `crawl4ai` workers use it, in place of the worker's proxy; `firecrawl` skips the request; `_cloud` providers ignore it. |
+| `proxy_id` | string (uuid) or null | no |  | The same with a proxy saved on the dashboard: the `id` on its Proxies page. Not with `proxy`. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
 | `limit` | integer | no | `10` | Most URLs to return. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
@@ -537,6 +543,29 @@ The full key, sent with `Cache-Control: no-store`.
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
+### Delete an access key
+
+`DELETE /admin/api-keys/{key_id}`
+
+It stops working at once and cannot come back. A worker key disconnects its workers; their running jobs move on. Calls keep the key's name.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `key_id` | string (uuid) | The key's id (`id` from the list or create reply). |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `204` | none | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
 ## Providers
 
 What each provider can run.
@@ -710,6 +739,29 @@ Changes only the fields sent; a null `credit_limit` removes the limit.
 | `404` | [ApiError](#apierror) | No such id. |
 | `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
 
+### Delete a provider key
+
+`DELETE /admin/provider-keys/{key_id}`
+
+It leaves its pool at once; a call that runs on it now finishes. A crawl it started can no longer be polled or cancelled. Calls keep the key's name.
+
+**Auth:** `Session`
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `key_id` | string (uuid) | The key's id (`id` from the list or create reply). |
+
+**Responses**
+
+| Status | Body | Description |
+|---|---|---|
+| `204` | none | Success. |
+| `401` | [ApiError](#apierror) | Not signed in: no valid session cookie. |
+| `404` | [ApiError](#apierror) | No such id. |
+| `422` | [ValidationErrorOut](#validationerrorout) | Invalid request: a field is missing, has the wrong type, or is out of range. |
+
 ## Calls
 
 The log of client requests, with each request and response.
@@ -867,8 +919,9 @@ Deletes the entries that match every filter. With no filter, deletes every entry
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `operation` | [Operation](#operation) or null |  | Only entries of this operation. |
+| `provider` | [Provider](#provider) or null |  | Only entries this provider ran. |
 | `q` | string or null |  | Only entries whose URL or search query contains this text, any case. |
-| `expired` | boolean | `false` | Only entries older than the TTL. |
+| `expired` | boolean or null |  | True: only expired entries. False: only fresh ones. |
 
 **Responses**
 
@@ -1114,14 +1167,14 @@ No worker uses it until Update worker assigns it with `proxy_id`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `name` | string | yes |  | Any name, 1 to 100 characters; no 2 proxies share one. |
-| `server` | string | yes |  | Its address, `http://host:port`; HTTP proxies only, for http and https pages. |
+| `server` | string | yes |  | Its address: `user:pass@host:port`, `host:port`, or either with `http://`. Port 80 without one. HTTP proxies only, for http and https pages. A login here fills `username` and `password`. |
 | `username` | string | no | `""` | Its username; empty without a login. |
 | `password` | string | no | `""` | Its password; no reply shows it. |
 
 ```json
 {
   "name": "residential-us",
-  "server": "http://gate.example.com:8000",
+  "server": "user:pass@gate.example.com:8000",
   "username": "customer-1",
   "password": "..."
 }
@@ -1170,14 +1223,14 @@ Changes only the fields sent. A new address or login goes to every worker assign
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `name` | string | no | `""` | Its new name. |
-| `server` | string | no | `""` | Its new address, `http://host:port`. |
+| `server` | string | no | `""` | Its new address; a login in it replaces `username` and `password`. |
 | `username` | string | no | `""` | Its new username; empty removes it. |
 | `password` | string | no | `""` | Its new password; empty removes it. |
 
 ```json
 {
   "name": "residential-us",
-  "server": "http://gate.example.com:8000",
+  "server": "user:pass@gate.example.com:8000",
   "username": "customer-1",
   "password": "..."
 }
@@ -1665,6 +1718,7 @@ A scraper route error code, with the HTTP status it comes with.
 
 - `provider_rejected` (400): the provider refused a value in the request.
 - `provider_unsupported` (400): no provider in the list runs this operation or these fields.
+- `proxy_not_found` (400): no saved proxy has this `proxy_id`.
 - `invalid_key` (401): missing, wrong, or disabled client key.
 - `pool_out_of_credits` (402): no pool key has credits left under its limit, at the last provider tried or at every listed one.
 - `job_not_found` (404): no crawl with this id for this client key.
@@ -1677,7 +1731,7 @@ A scraper route error code, with the HTTP status it comes with.
 - `no_provider_available` (503): a listed provider runs the request, but none can take it now.
 - `provider_timeout` (504): the provider took too long: longer than `timeout_ms`, or than its own limit.
 
-One of: `provider_rejected`, `provider_unsupported`, `invalid_key`, `pool_out_of_credits`, `job_not_found`, `pool_rate_limited`, `provider_unreachable`, `provider_failed`, `job_key_gone`, `no_pool_key`, `job_cancelled`, `no_provider_available`, `provider_timeout`.
+One of: `provider_rejected`, `provider_unsupported`, `proxy_not_found`, `invalid_key`, `pool_out_of_credits`, `job_not_found`, `pool_rate_limited`, `provider_unreachable`, `provider_failed`, `job_key_gone`, `no_pool_key`, `job_cancelled`, `no_provider_available`, `provider_timeout`.
 
 ### ErrorDetail
 
@@ -1801,7 +1855,7 @@ The URLs found.
 
 A site whose URLs to list; unknown fields get 422.
 
-`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a port. `tavily_cloud` skips a map with `search` or `sitemap` `only`.
+`crawl4ai` maps the URL's whole domain, not its path, and skips a URL with a port. `firecrawl` skips a map with a proxy. `tavily_cloud` skips a map with `search` or `sitemap` `only`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -1809,6 +1863,8 @@ A site whose URLs to list; unknown fields get 422.
 | `provider_fallback` | boolean | no | `false` | True: once every listed provider failed, is not available, or does not support the request, try every other provider. Can run on every cloud provider with a key, which spends credits or dollars, even when `providers` does not list it. |
 | `url` | string | yes |  | The page or site, http or https. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
+| `proxy` | [RequestProxy](#requestproxy) or string or null | no |  | Load this request's pages through this proxy: `"user:pass@host:port"`, or an object with `url`, `username`, and `password`. Its address must be public. `crawl4ai` workers use it, in place of the worker's proxy; `firecrawl` skips the request; `_cloud` providers ignore it. |
+| `proxy_id` | string (uuid) or null | no |  | The same with a proxy saved on the dashboard: the `id` on its Proxies page. Not with `proxy`. |
 | `search` | string or null | no |  | Order the URLs by relevance to this text. `crawl4ai` then reads every page it finds, not only the returned ones, which takes longer. |
 | `limit` | integer | no | `10` | Most URLs to return. |
 | `include_subdomains` | boolean | no | `true` | Include URLs on subdomains of the site. |
@@ -2003,7 +2059,7 @@ A proxy to assign to workers.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `name` | string | yes |  | Any name, 1 to 100 characters; no 2 proxies share one. |
-| `server` | string | yes |  | Its address, `http://host:port`; HTTP proxies only, for http and https pages. |
+| `server` | string | yes |  | Its address: `user:pass@host:port`, `host:port`, or either with `http://`. Port 80 without one. HTTP proxies only, for http and https pages. A login here fills `username` and `password`. |
 | `username` | string | no | `""` | Its username; empty without a login. |
 | `password` | string | no | `""` | Its password; no reply shows it. |
 
@@ -2039,15 +2095,25 @@ A change to a proxy; fields left out stay as they are.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `name` | string | no | `""` | Its new name. |
-| `server` | string | no | `""` | Its new address, `http://host:port`. |
+| `server` | string | no | `""` | Its new address; a login in it replaces `username` and `password`. |
 | `username` | string | no | `""` | Its new username; empty removes it. |
 | `password` | string | no | `""` | Its new password; empty removes it. |
+
+### RequestProxy
+
+A proxy for 1 request; unknown fields get 422.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `url` | string | yes |  | Its address: `user:pass@host:port`, `host:port`, or either with `http://`. |
+| `username` | string | no | `""` | Its username, when `url` holds no login. |
+| `password` | string | no | `""` | Its password; the call log shows stars. |
 
 ### ScrapeRequest
 
 A page to scrape and what to return.
 
-`crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips a request with an operation or format in `SELF_HOSTED_UNSUPPORTED`. `firecrawl_cloud` takes every field. `tavily_cloud`, `exa_cloud`, and `tinyfish_cloud` skip a request with `headers`, `wait_for_ms`, or a format they do not return: `tavily_cloud` returns `markdown`; `exa_cloud` `markdown` and `links`; `tinyfish_cloud` `markdown` or `html`, and `links`.
+`crawl4ai` skips a request with `headers` or format `json`. `firecrawl` skips a request with a proxy, or an operation or format in `SELF_HOSTED_UNSUPPORTED`. `firecrawl_cloud` takes every field. `tavily_cloud`, `exa_cloud`, and `tinyfish_cloud` skip a request with `headers`, `wait_for_ms`, or a format they do not return: `tavily_cloud` returns `markdown`; `exa_cloud` `markdown` and `links`; `tinyfish_cloud` `markdown` or `html`, and `links`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -2065,6 +2131,8 @@ A page to scrape and what to return.
 | `timeout_ms` | integer or null | no |  | Give up on a page after this long. |
 | `headers` | object or null | no |  | HTTP headers sent to each page, such as a cookie or user agent; `crawl4ai` does not run it. |
 | `ignore_cache` | boolean | no | `false` | True: skip the response cache and run the request now; its reply replaces the cached one. No effect while the cache TTL is 0. |
+| `proxy` | [RequestProxy](#requestproxy) or string or null | no |  | Load this request's pages through this proxy: `"user:pass@host:port"`, or an object with `url`, `username`, and `password`. Its address must be public. `crawl4ai` workers use it, in place of the worker's proxy; `firecrawl` skips the request; `_cloud` providers ignore it. |
+| `proxy_id` | string (uuid) or null | no |  | The same with a proxy saved on the dashboard: the `id` on its Proxies page. Not with `proxy`. |
 
 ### ScrapeResult
 

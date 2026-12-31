@@ -1,7 +1,7 @@
 // SVG paths for x-icon, drawn on a 24 by 24 grid with a 2px stroke.
 
 export const ICONS = {
-  servers: 'M5 4h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 14h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2zM7 7h.01M7 17h.01',
+  workers: 'M5 4h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 14h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2zM7 7h.01M7 17h.01',
   metrics: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   calls: 'M4 6h16M4 12h16M4 18h10',
   keys: 'M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM11 12l9-9M17 6l3 3',
@@ -12,6 +12,7 @@ export const ICONS = {
   signout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   eyeOff: 'M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   check: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12l3 3 5-6',
@@ -24,7 +25,7 @@ export const ICONS = {
   guide: 'M6 3h9l4 4v14H6zM9 12h7M9 16h5',
   lines: 'M4 6h16M4 12h16M4 18h16',
   list: 'M5 7h14M5 12h14M5 17h9',
-  server: 'M4 5h16v5H4zM4 14h16v5H4z',
+  worker: 'M4 5h16v5H4zM4 14h16v5H4z',
   pulse: 'M3 12h4l3-7 4 14 3-7h4',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   key: 'M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM11 13l9-9M17 7l3 3',

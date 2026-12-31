@@ -16,7 +16,7 @@ from providers.firecrawl import client as firecrawl_client
 from providers.firecrawl.client import SelfHostedError, post_self_hosted
 from providers.key_pool import KeyAttempt
 from schemas import DocModel
-from services import call_log, response_cache, routing
+from services import call_log, request_proxy, response_cache, routing
 from services.operations import ProviderOperation
 from services.pool_runner import run_on_pool
 from services.worker_hub import JobCancelledError, WorkerResult, attempt_view
@@ -86,7 +86,12 @@ def run_request(
     """Run the request on its candidate providers in order; log each change."""
     if api_key is None:
         return Reply(error_body(INVALID_KEY), INVALID_KEY)
-    fields = body.model_dump(mode="json")
+    fields = body.model_dump(mode="json", exclude={"proxy", "proxy_id"})
+    proxy = request_proxy.resolve(db, body)
+    if isinstance(proxy, Failure):
+        return Reply(error_body(proxy), proxy)
+    if proxy is not None:
+        fields["proxy"] = proxy
     runs = routing.supported(
         operation, fields, body.provider_list(), body.provider_fallback
     )
@@ -94,7 +99,9 @@ def run_request(
         return Reply(error_body(runs), runs)
 
     target = fields.get("url") or fields.get("query")
-    request_body = body.model_dump(mode="json", exclude_unset=True)
+    request_body = request_proxy.hide_password(
+        body.model_dump(mode="json", exclude_unset=True)
+    )
     ttl = response_cache.active_ttl(db, operation)
     cache_key, cache_status = None, None
     if ttl > 0:

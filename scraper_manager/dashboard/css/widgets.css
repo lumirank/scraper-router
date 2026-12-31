@@ -25,7 +25,9 @@
   gap: var(--space-4);
 }
 
-.worker-dim {
+/* The buttons and the switch of an offline worker still work, so they stay clear */
+.worker-dim > .facts,
+.worker-dim .worker-name {
   opacity: 0.7;
 }
 
@@ -72,8 +74,19 @@
   min-width: 0;
 }
 
+/* 2 equal buttons at the card's bottom */
 .worker-foot {
   margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.worker-proxy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* Doc cards */

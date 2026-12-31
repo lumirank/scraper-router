@@ -24,7 +24,10 @@ def request_formats(operation: Operation, fields: dict) -> list[str]:
 
 
 def _firecrawl_check(operation: Operation, fields: dict) -> str | None:
-    """Self-hosted Firecrawl skips what SELF_HOSTED_UNSUPPORTED lists."""
+    """Self-hosted Firecrawl skips what SELF_HOSTED_UNSUPPORTED lists, and proxies."""
+    if fields.get("proxy"):
+        # Its containers read 1 proxy from their env, for every request
+        return "firecrawl takes no proxy per request"
     return firecrawl_client.self_hosted_skip_reason(
         operation, request_formats(operation, fields)
     )

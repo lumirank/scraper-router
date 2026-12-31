@@ -1,38 +1,39 @@
-<!-- Call filters; Apply runs them, Enter in a text box too -->
-<form class="card card-pad" x-on:submit.prevent="apply()">
+<!-- Call filters; a pick runs them at once, text on Enter or Apply; phones hide them behind a button -->
+<button type="button" class="btn filters-toggle" :aria-expanded="filtersOpen" x-on:click="filtersOpen = !filtersOpen" x-text="(filtersOpen ? 'Hide filters' : 'Filters') + (filterCount() ? ' (' + filterCount() + ')' : '')"></button>
+<form class="card card-pad" :class="!filtersOpen && 'filters-closed'" x-on:submit.prevent="apply()">
   <div class="form-row">
     <label class="field">Status
-      <select class="select" x-model="filters.status">
+      <select class="select" x-model="filters.status" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="value in choices.status" :key="value"><option :value="value" x-text="value"></option></template>
       </select>
     </label>
     <label class="field">Type
-      <select class="select" x-model="filters.operation">
+      <select class="select" x-model="filters.operation" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="value in choices.operation" :key="value"><option :value="value" x-text="value"></option></template>
       </select>
     </label>
     <label class="field">Provider
-      <select class="select" x-model="filters.provider">
+      <select class="select" x-model="filters.provider" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="item in choices.provider" :key="item.value"><option :value="item.value" x-text="item.label"></option></template>
       </select>
     </label>
     <label class="field">Served by
-      <select class="select" x-model="filters.served_by">
+      <select class="select" x-model="filters.served_by" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="item in choices.served_by" :key="item.value"><option :value="item.value" x-text="item.label"></option></template>
       </select>
     </label>
     <label class="field">Client
-      <select class="select" x-model="filters.client">
+      <select class="select" x-model="filters.client" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="name in clientNames" :key="name"><option :value="name" x-text="name"></option></template>
       </select>
     </label>
     <label class="field">Worker
-      <select class="select" x-model="filters.worker">
+      <select class="select" x-model="filters.worker" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="name in workerNames" :key="name"><option :value="name" x-text="name"></option></template>
       </select>
@@ -43,15 +44,15 @@
       <input class="input" type="search" x-model="filters.q" placeholder="e.g. example.com" />
     </label>
     <label class="field field-grow">Started from
-      <input class="input" type="datetime-local" x-model="filters.since" />
+      <input class="input" type="datetime-local" x-model="filters.since" x-on:change="apply()" />
     </label>
     <label class="field field-grow">Started until
-      <input class="input" type="datetime-local" x-model="filters.until" />
+      <input class="input" type="datetime-local" x-model="filters.until" x-on:change="apply()" />
     </label>
     <div class="btn-group">
       <button type="submit" class="btn btn-primary">Apply</button>
       <button type="button" class="btn" x-on:click="clear()">Clear</button>
     </div>
   </div>
-  <p class="muted" x-show="pending()">Changes not applied yet.</p>
+  <p class="muted" x-show="pending()">Press Enter or Apply to use the new text.</p>
 </form>

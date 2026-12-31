@@ -1,23 +1,24 @@
 <!-- Cache entries: filters, 1 page of rows, the open entry's data, and the pager; needs cachePage in scope -->
-<form class="card card-pad" x-on:submit.prevent="apply()">
+<button type="button" class="btn filters-toggle" :aria-expanded="filtersOpen" x-on:click="filtersOpen = !filtersOpen" x-text="(filtersOpen ? 'Hide filters' : 'Filters') + (filterCount() ? ' (' + filterCount() + ')' : '')"></button>
+<form class="card card-pad" :class="!filtersOpen && 'filters-closed'" x-on:submit.prevent="apply()">
   <div class="form-row">
     <label class="field field-grow-2">URL or query contains
       <input class="input" type="search" x-model="filters.q" placeholder="e.g. example.com" />
     </label>
     <label class="field">Type
-      <select class="select" x-model="filters.operation">
+      <select class="select" x-model="filters.operation" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="value in choices.operation" :key="value"><option :value="value" x-text="value"></option></template>
       </select>
     </label>
     <label class="field">Provider
-      <select class="select" x-model="filters.provider">
+      <select class="select" x-model="filters.provider" x-on:change="apply()">
         <option value="">All</option>
         <template x-for="value in choices.provider" :key="value"><option :value="value" x-text="$status.label('provider', value)"></option></template>
       </select>
     </label>
     <label class="field">State
-      <select class="select" x-model="filters.expired">
+      <select class="select" x-model="filters.expired" x-on:change="apply()">
         <option value="">All</option>
         <option value="false">fresh</option>
         <option value="true">expired</option>
@@ -28,13 +29,18 @@
       <button type="button" class="btn" x-on:click="clear()">Clear</button>
     </div>
   </div>
-  <p class="muted" x-show="pending()">Changes not applied yet.</p>
+  <p class="muted" x-show="pending()">Press Enter or Apply to use the new text.</p>
 </form>
 
 <section class="card card-table">
   <div class="card-head">
     <h2 x-text="$fmt.plural(total, 'entry', 'entries')"></h2>
-    <span class="head-note" x-show="filtered()">matching the filters</span>
+    <span class="head-note grow" x-text="filtered() ? 'matching the filters' : ''"></span>
+    <div class="btn-group">
+      <button type="button" class="btn" :disabled="busy || cache.expired === 0" x-on:click="invalidateExpired()">Invalidate expired</button>
+      <button type="button" class="btn btn-danger" x-show="filtered()" :disabled="busy || total === 0" x-on:click="askInvalidateMatches()">Invalidate matches</button>
+      <button type="button" class="btn btn-danger" x-show="!filtered()" :disabled="busy || cache.entries === 0" x-on:click="askInvalidateAll()">Invalidate all</button>
+    </div>
   </div>
   <div class="empty" x-show="entries.length === 0">
     <span class="empty-icon" x-icon.22="'list'"></span>
@@ -42,9 +48,9 @@
   </div>
   <div class="table-scroll" x-show="entries.length > 0">
     <table class="table w-1000">
-      <colgroup><col class="c-30" /><col class="c-8" /><col class="c-13" /><col class="c-8" /><col class="c-18" /><col class="c-11" /><col class="c-12" /></colgroup>
+      <colgroup><col class="c-30" /><col class="c-9" /><col class="c-13" /><col class="c-8" /><col class="c-14" /><col class="c-12" /><col class="c-14" /></colgroup>
       <thead>
-        <tr><th scope="col">URL or query</th><th scope="col">Type</th><th scope="col">Provider</th><th scope="col" class="num">Size</th><th scope="col">Cached</th><th scope="col">Expires in</th><th scope="col" class="num">Invalidate</th></tr>
+        <tr><th scope="col">URL or query</th><th scope="col">Type</th><th scope="col">Provider</th><th scope="col" class="num">Size</th><th scope="col">Cached</th><th scope="col">Expires in</th><th scope="col" class="num col-actions">Actions</th></tr>
       </thead>
       <template x-for="entry in entries" :key="entry.id">
         <tbody>
@@ -53,9 +59,9 @@
             <td><span class="tag" x-badge="['type', entry.operation]"></span></td>
             <td><span class="tag" x-badge="['provider', entry.provider]"></span></td>
             <td class="num" x-text="$fmt.bytes(entry.size_bytes)"></td>
-            <td><span x-trunc="$fmt.when(entry.created_at)"></span></td>
+            <td><span x-ago="entry.created_at"></span></td>
             <td :class="entry.expired && 'muted'" x-text="expiresText(entry)"></td>
-            <td class="num"><button type="button" class="btn btn-sm" :disabled="busy" :aria-label="'Invalidate ' + entry.url" x-on:click.stop="invalidateEntry(entry.id)">Invalidate</button></td>
+            <td class="num col-actions"><button type="button" class="btn btn-sm" :disabled="busy" :aria-label="'Invalidate ' + entry.url" x-on:click.stop="invalidateEntry(entry.id)">Invalidate</button></td>
           </tr>
           <template x-if="openId === entry.id">
             <tr class="details-row">

@@ -1,5 +1,5 @@
 // App store: session, the page from the URL hash, the phone menu, the error line,
-// and the worker open in the server window. Markup reads it as $store.app.
+// the open call, and the worker open in a dialog. Markup reads it as $store.app.
 
 import { api } from '../api.js';
 
@@ -12,7 +12,7 @@ export const NAV = [
   {
     group: 'Monitor',
     links: [
-      { page: 'servers', label: 'Servers', icon: 'servers' },
+      { page: 'workers', label: 'Workers', icon: 'workers' },
       { page: 'metrics', label: 'Metrics', icon: 'metrics' },
       { page: 'calls', label: 'Calls', icon: 'calls' },
     ],
@@ -30,13 +30,27 @@ export const NAV = [
   },
 ];
 
-const PAGES = NAV.flatMap((group) => group.links.map((link) => link.page));
+const LINKS = NAV.flatMap((group) => group.links);
+// Old page names that links and bookmarks still use
+const RENAMED = { servers: 'workers' };
 // Width where the side menu replaces the phone navbar; matches css/layout.css
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
-function pageFromHash() {
-  const page = window.location.hash.replace(/^#\/?/, '');
-  return PAGES.includes(page) ? page : 'servers';
+// #/<page>, or #/calls/<id> for 1 call
+function readHash() {
+  const [name, id] = window.location.hash.replace(/^#\/?/, '').split('/');
+  const page = RENAMED[name] || name;
+  const known = LINKS.some((link) => link.page === page);
+  return {
+    page: known ? page : 'workers',
+    callId: page === 'calls' && /^\d+$/.test(id || '') ? Number(id) : null,
+  };
+}
+
+// The browser tab's title
+function setTitle({ page, callId }) {
+  const name = callId ? `Call #${callId}` : LINKS.find((link) => link.page === page).label;
+  document.title = `${name} - Scraper Router`;
 }
 
 export function appStore() {
@@ -45,13 +59,18 @@ export function appStore() {
     user: '',
     // The first session check finished
     checked: false,
-    page: pageFromHash(),
+    // page, and callId: the call of the Call page, or null
+    ...readHash(),
     menuOpen: false,
     error: '',
-    // Worker shown in the server window, or null
-    server: null,
+    // Worker in the details window, and worker in the proxy dialog, or null
+    worker: null,
+    proxyWorker: null,
+    // What the delete dialog asks about, or null; fields in js/components/delete_dialog.js
+    toDelete: null,
 
     async init() {
+      setTitle(this);
       window.addEventListener('hashchange', () => this.route());
       window.matchMedia(DESKTOP_QUERY).addEventListener('change', (event) => {
         if (event.matches) {
@@ -73,11 +92,12 @@ export function appStore() {
       }
     },
 
-    // A page change, back button included, also closes the server window
+    // A page change, back button included, also closes the dialogs
     route() {
-      this.page = pageFromHash();
+      Object.assign(this, readHash());
+      setTitle(this);
       this.menuOpen = false;
-      this.server = null;
+      this.closeDialogs();
       this.error = '';
     },
 
@@ -89,7 +109,7 @@ export function appStore() {
     // Signing out unmounts every page, which stops their refresh and forgets shown keys
     signedOut() {
       this.user = '';
-      this.server = null;
+      this.closeDialogs();
       this.menuOpen = false;
     },
 
@@ -111,12 +131,31 @@ export function appStore() {
       this.menuOpen = !this.menuOpen;
     },
 
-    openServer(worker) {
-      this.server = worker;
+    openWorker(worker) {
+      this.worker = worker;
     },
 
-    closeServer() {
-      this.server = null;
+    openProxy(worker) {
+      this.proxyWorker = worker;
+    },
+
+    openDelete(item) {
+      this.toDelete = item;
+    },
+
+    closeDialogs() {
+      this.worker = null;
+      this.proxyWorker = null;
+      this.toDelete = null;
+    },
+
+    // A fresh row of a worker: an open dialog shows it
+    workerChanged(fresh) {
+      for (const key of ['worker', 'proxyWorker']) {
+        if (this[key] && this[key].id === fresh.id) {
+          this[key] = fresh;
+        }
+      }
     },
   };
 }

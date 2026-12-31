@@ -55,7 +55,13 @@ from schemas.common import (
     ValidationIssue,
     WebUrl,
 )
-from schemas.proxies import ProxyCreate, ProxyOut, ProxyUpdate
+from schemas.proxies import (
+    ProxyCreate,
+    ProxyField,
+    ProxyOut,
+    ProxyUpdate,
+    RequestProxy,
+)
 from schemas.scraper import (
     CacheField,
     CrawlCancelled,
@@ -165,6 +171,8 @@ __all__ = [
     "WorkerOut",
     "WorkerProxyOut",
     "ProxyCreate",
+    "ProxyField",
+    "RequestProxy",
     "ProxyOut",
     "ProxyUpdate",
     "WorkerUpdate",

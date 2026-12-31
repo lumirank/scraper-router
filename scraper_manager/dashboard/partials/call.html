@@ -1,0 +1,20 @@
+<!-- Call page: 1 call's facts, tries, request, and response -->
+<template x-for="id in ($store.app.page === 'calls' && $store.app.callId ? [$store.app.callId] : [])" :key="id">
+  <section class="page call-page" x-data="callPage(id)">
+    <header class="page-head">
+      <div class="page-title">
+        <h1>Call details</h1>
+        <div class="page-actions">
+          <a class="btn" href="#/calls">All calls</a>
+        </div>
+      </div>
+      <p class="page-about">The tries, request, and response of 1 call. A running call updates until it ends.</p>
+    </header>
+    <div class="card" x-show="!call">
+      <div class="empty"><p class="muted" x-text="ready ? 'This call did not load.' : 'Loading...'"></p></div>
+    </div>
+    <template x-for="call in (call ? [call] : [])" :key="call.id">
+      <div data-partial="partials/call_details.html"></div>
+    </template>
+  </section>
+</template>

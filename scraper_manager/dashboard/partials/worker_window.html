@@ -1,0 +1,39 @@
+<!-- Details window of 1 worker: scrolls inside its body; a click outside or Escape closes it -->
+<div x-data="workerWindow" x-on:keydown.escape.window="$store.app.worker && close()" x-effect="document.body.classList.toggle('no-scroll', Boolean($store.app.worker || $store.app.proxyWorker || $store.app.toDelete))">
+  <!-- A 1-item loop: inner parts read the loop variable, so a close queues no update inside -->
+  <template x-for="worker in ($store.app.worker ? [$store.app.worker] : [])" :key="worker.id">
+    <div class="overlay" x-on:click.self="close()">
+      <section class="modal" role="dialog" aria-modal="true" x-ref="dialog" x-on:keydown.tab="keepFocus($event)" :aria-label="worker.name + ' details'">
+        <header class="modal-head">
+          <h2 x-text="worker.name"></h2>
+          <span class="pill" x-badge="['worker', worker.status]"></span>
+          <span class="muted grow" x-text="worker.checked_at ? 'heartbeat ' + $fmt.when(worker.checked_at) : 'no heartbeat yet'"></span>
+          <button type="button" class="btn btn-md" x-ref="first" x-on:click="close()">Close</button>
+        </header>
+        <div class="modal-body">
+          <div class="block">
+            <h3>Calls by status, all time</h3>
+            <template x-for="counts in [$store.counts.of('served', worker.id)]" :key="worker.id">
+              <div data-partial="partials/count_chips.html"></div>
+            </template>
+          </div>
+          <dl class="fact-grid fact-box">
+            <div><dt>Proxy</dt><dd class="wrap" x-text="$worker.proxyText(worker)"></dd></div>
+            <div><dt>Access key</dt><dd class="mono" x-text="worker.key"></dd></div>
+            <div><dt>Last seen</dt><dd x-text="$fmt.when(worker.last_seen_at)"></dd></div>
+            <div><dt>Machine</dt><dd class="wrap" x-text="$worker.systemText(worker) || 'unknown'"></dd></div>
+          </dl>
+          <div data-partial="partials/worker_health.html"></div>
+          <div data-partial="partials/worker_calls.html"></div>
+          <div class="block">
+            <div class="block-head">
+              <h3>Status report</h3>
+              <button type="button" class="btn btn-sm" x-show="worker.status_report" x-on:click="$copy($fmt.json(worker.status_report))">Copy</button>
+            </div>
+            <pre class="code code-tall" x-text="worker.status_report ? $fmt.json(worker.status_report) : 'No heartbeat reply yet.'"></pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </template>
+</div>

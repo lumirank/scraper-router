@@ -3,7 +3,6 @@
 import asyncio
 import time
 import uuid
-from urllib.parse import quote
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -13,6 +12,7 @@ from repos import ProxyTarget, finish_proxy, get_proxy_target
 from services.worker_hub import WorkerConnection, worker_hub
 from services.worker_sessions import in_worker_db
 from utils.logger import get_logger
+from utils.proxies import login_url
 
 logger = get_logger(__name__)
 
@@ -98,7 +98,14 @@ async def _sync(conn: WorkerConnection) -> bool:
 async def _apply(conn: WorkerConnection, target: ProxyTarget):
     await worker_hub.pause(conn, DRAIN_SECONDS)
     reply = await worker_hub.request(
-        conn, "config_set", {"settings": {"proxy": proxy_url(target)}}, CONFIG_SECONDS
+        conn,
+        "config_set",
+        {
+            "settings": {
+                "proxy": login_url(target.server, target.username, target.password)
+            }
+        },
+        CONFIG_SECONDS,
     )
     if reply.get("success") is not True:
         error = str(reply.get("error"))
@@ -139,16 +146,6 @@ async def _has(conn: WorkerConnection, target: ProxyTarget) -> bool:
 def _masked(value: str) -> str:
     """A secret as config_get shows it: 4 characters, then stars."""
     return value and value[:4] + "*" * max(len(value) - 4, 4)
-
-
-def proxy_url(target: ProxyTarget) -> str:
-    """`http://user:pass@host:port`, login percent-encoded; empty for no proxy."""
-    if not target.username:
-        return target.server
-    login = quote(target.username, safe="")
-    if target.password:
-        login += ":" + quote(target.password, safe="")
-    return target.server.replace("://", f"://{login}@", 1)
 
 
 def _load(worker_id: uuid.UUID) -> ProxyTarget | None:

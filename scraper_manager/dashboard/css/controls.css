@@ -90,6 +90,15 @@
   color: var(--text);
 }
 
+.icon-btn-danger {
+  color: var(--danger);
+}
+
+.icon-btn-danger:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
 .icon-btn[aria-pressed='true'] {
   color: var(--accent-strong);
 }

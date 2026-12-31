@@ -2,6 +2,7 @@
 
 from repos.api_keys import (
     create_api_key,
+    delete_api_key,
     get_api_key,
     get_api_key_by_name,
     list_api_keys,
@@ -25,6 +26,7 @@ from repos.crawl_jobs import (
 )
 from repos.provider_keys import (
     create_provider_key,
+    delete_provider_key,
     get_provider_key,
     get_provider_key_by_value,
     list_provider_keys,
@@ -86,6 +88,7 @@ from repos.workers import (
 
 __all__ = [
     "create_api_key",
+    "delete_api_key",
     "get_api_key",
     "get_api_key_by_name",
     "list_api_keys",
@@ -103,6 +106,7 @@ __all__ = [
     "get_client_crawl_job",
     "set_crawl_job_status",
     "create_provider_key",
+    "delete_provider_key",
     "provider_pool_state",
     "get_provider_key",
     "get_provider_key_by_value",

@@ -1,4 +1,4 @@
-// Live refresh for the Servers, Metrics, and Calls pages.
+// Live refresh for the Workers, Metrics, and Calls pages.
 
 // Refresh interval
 export const POLL_MS = 2500;

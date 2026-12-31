@@ -6,8 +6,15 @@ from fastapi import HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from controllers.common import NO_STORE
-from repos import create_api_key, get_api_key, list_api_keys, set_api_key_enabled
+from repos import (
+    create_api_key,
+    delete_api_key,
+    get_api_key,
+    list_api_keys,
+    set_api_key_enabled,
+)
 from schemas import ApiKeyCreate, ApiKeyCreated, ApiKeyOut, FullKey
+from services.worker_hub import worker_hub
 from utils import hash_token, new_api_key
 
 
@@ -40,3 +47,12 @@ def set_enabled(db: Session, key_id: uuid.UUID, enabled: bool):
     if api_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "API key not found")
     return api_key
+
+
+def delete(db: Session, key_id: uuid.UUID):
+    """Delete the key; its connected workers are cut off now."""
+    worker_ids = delete_api_key(db, key_id)
+    if worker_ids is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "API key not found")
+    if worker_ids and worker_hub.loop is not None:
+        worker_hub.call(worker_hub.disconnect, worker_ids)

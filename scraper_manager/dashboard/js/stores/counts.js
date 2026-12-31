@@ -1,12 +1,12 @@
-// All-time calls by status per client key, server, and pool key.
-// Servers, Access keys, Provider keys, and the server window read it as $store.counts.
+// All-time calls by status per client key, per who served them, and per pool key.
+// Workers, Access keys, Provider keys, and the details window read it as $store.counts.
 
 import { api } from '../api.js';
 
 const NO_COUNTS = { queued: 0, running: 0, completed: 0, failed: 0, total: 0 };
 
-// Names of the server rows that are not 1 worker
-const SERVER_KIND_NAMES = {
+// Names of the served rows that are not 1 worker
+const SERVED_KIND_NAMES = {
   self_hosted: 'Self-hosted',
   cloud_api: 'Cloud API',
   cache: 'Cache',
@@ -17,13 +17,14 @@ const SERVER_KIND_NAMES = {
 export function countsStore() {
   return {
     clients: [],
-    servers: [],
+    // Workers, the self-hosted Firecrawl, cloud APIs, and the cache; `servers` in the API
+    served: [],
     provider_keys: [],
 
     async load() {
       const counts = await api('GET', '/admin/call-counts');
       this.clients = counts.clients;
-      this.servers = counts.servers;
+      this.served = counts.servers;
       this.provider_keys = counts.provider_keys;
     },
 
@@ -32,12 +33,12 @@ export function countsStore() {
       return this[list].find((row) => row.id === id) || NO_COUNTS;
     },
 
-    serverName(row) {
-      return row.kind === 'worker' ? row.name : SERVER_KIND_NAMES[row.kind] || row.kind;
+    servedName(row) {
+      return row.kind === 'worker' ? row.name : SERVED_KIND_NAMES[row.kind] || row.kind;
     },
 
-    // Stable key of a server row: workers by id, the rest by kind
-    serverKey(row) {
+    // Stable key of a served row: workers by id, the rest by kind
+    servedKey(row) {
       return row.kind + (row.id || '');
     },
   };
