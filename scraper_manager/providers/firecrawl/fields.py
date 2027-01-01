@@ -59,22 +59,27 @@ CRAWL_FIELD_NAMES = {
 }
 
 
-def scrape_body(fields: dict) -> dict:
+# Every body builder takes `cloud`: True for the Firecrawl API, False for a
+# self-hosted Firecrawl or a worker. Only the Firecrawl API stores results, and
+# only it knows the fields that turn its cache off: a self-hosted Firecrawl
+# answers 400 "Unrecognized key in body" to them.
+
+
+def scrape_body(fields: dict, cloud: bool = False) -> dict:
     """Our scrape fields as Firecrawl's /scrape body."""
-    return {"url": fields["url"], **scrape_options(fields)}
+    return {"url": fields["url"], **scrape_options(fields, cloud)}
 
 
-def map_body(fields: dict) -> dict:
+def map_body(fields: dict, cloud: bool = False) -> dict:
     """Our map fields as Firecrawl's /map body."""
-    return {
-        "url": fields["url"],
-        # Firecrawl keeps sitemaps up to 7 days; only our cache reuses results
-        "ignoreCache": True,
-        **_renamed(fields, MAP_FIELD_NAMES),
-    }
+    body = {"url": fields["url"], **_renamed(fields, MAP_FIELD_NAMES)}
+    if cloud:
+        # The Firecrawl API keeps sitemaps up to 7 days; only our cache reuses results
+        body["ignoreCache"] = True
+    return body
 
 
-def search_body(fields: dict) -> dict:
+def search_body(fields: dict, cloud: bool = False) -> dict:
     """Our search fields as Firecrawl's /search body."""
     body = {
         "query": fields["query"],
@@ -90,21 +95,22 @@ def search_body(fields: dict) -> dict:
                 "formats": fields["formats"],
                 "only_main_content": fields["only_main_content"],
                 "screenshot_options": fields.get("screenshot_options"),
-            }
+            },
+            cloud,
         )
     return body
 
 
-def crawl_body(fields: dict) -> dict:
+def crawl_body(fields: dict, cloud: bool = False) -> dict:
     """Our crawl fields as Firecrawl's /crawl body."""
     return {
         "url": fields["url"],
         **_renamed(fields, CRAWL_FIELD_NAMES),
-        "scrapeOptions": scrape_options(fields),
+        "scrapeOptions": scrape_options(fields, cloud),
     }
 
 
-def scrape_options(fields: dict) -> dict:
+def scrape_options(fields: dict, cloud: bool = False) -> dict:
     """Our page fields as Firecrawl scrape options: formats and page options."""
     formats = []
     for name in fields["formats"]:
@@ -123,9 +129,10 @@ def scrape_options(fields: dict) -> dict:
     options = {
         "formats": formats,
         "onlyMainContent": fields["only_main_content"],
-        # Firecrawl reuses pages up to 2 days old by default; only our cache does
-        "maxAge": 0,
     }
+    if cloud:
+        # The Firecrawl API reuses pages up to 2 days old by default; only our cache does
+        options["maxAge"] = 0
     options.update(_renamed(fields, PAGE_OPTION_NAMES))
     return options
 

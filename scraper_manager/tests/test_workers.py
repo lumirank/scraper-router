@@ -167,7 +167,7 @@ def test_worker_serves_scrape_before_the_pool(client, fake_firecrawl):
             7,
             "firecrawl",
             "https://example.com",
-            {"formats": ["markdown"], "onlyMainContent": True, "maxAge": 0},
+            {"formats": ["markdown"], "onlyMainContent": True},
         )
         ws.send_json(result(fetch))
         reply = finish(thread, out)

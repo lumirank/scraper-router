@@ -136,7 +136,8 @@ Draft. Each section firms up as its code lands.
   - Freshness is the entry's `created_at` against the TTL now, so a new TTL applies at once.
 - A database error in the cache only logs; the request runs without it.
 - `background.purge_expired_cache` deletes expired entries at start, then every hour.
-- Provider caches stay off: `maxAge: 0` and `ignoreCache: true` on Firecrawl, `cache_mode: bypass` on Crawl4AI.
+- Provider caches stay off: `maxAge: 0` and `ignoreCache: true` on the Firecrawl API, `cache_mode: bypass` on Crawl4AI.
+  - A self-hosted Firecrawl and a Firecrawl worker get neither field: they store no results and answer 400 to an unknown field.
 
 ## Data Model
 
