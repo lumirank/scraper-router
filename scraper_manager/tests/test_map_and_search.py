@@ -34,7 +34,6 @@ def test_map_runs_on_self_hosted_with_mapped_fields(
         "",
         {
             "url": "https://example.com",
-            "ignoreCache": True,
             "limit": 50,
             "includeSubdomains": False,
             "ignoreQueryParameters": True,
@@ -48,6 +47,19 @@ def test_map_runs_on_self_hosted_with_mapped_fields(
         {"url": "https://example.com/a", "title": "A", "description": None},
         {"url": "https://example.com/b", "title": None, "description": None},
     ]
+
+
+def test_map_on_the_firecrawl_api_turns_its_cache_off(client, fake_firecrawl):
+    fake_firecrawl.replies["fc-a"] = (200, {}, {"success": True, "links": []})
+
+    client.post(
+        "/map",
+        json={"url": "https://example.com", "providers": "firecrawl_cloud"},
+        headers=HEADERS,
+    )
+
+    path, _, body = fake_firecrawl.requests[0]
+    assert (path, body["ignoreCache"]) == ("/v2/map", True)
 
 
 def test_search_skips_self_hosted_and_maps_results(

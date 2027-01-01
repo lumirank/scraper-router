@@ -55,9 +55,12 @@ def _cloud(provider: Provider, operation: Operation, build: Callable, read: Call
 
 
 def _firecrawl_cloud(operation: Operation, build: Callable, read: Callable):
-    """The same body and reader as self-hosted, on the Firecrawl API."""
+    """The self-hosted body plus the cache-off fields, on the Firecrawl API."""
     return _cloud(
-        Provider.FIRECRAWL_CLOUD, operation, build, lambda reply, fields: read(reply)
+        Provider.FIRECRAWL_CLOUD,
+        operation,
+        lambda fields: build(fields, cloud=True),
+        lambda reply, fields: read(reply),
     )
 
 

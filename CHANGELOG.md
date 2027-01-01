@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- Fix: a self-hosted Firecrawl and Firecrawl workers run scrape and map again.
+  - Since 0.5.0 their bodies held `maxAge` and `ignoreCache`; they answered `400 Unrecognized key in body`, and each call went to the Firecrawl API.
+  - Only the Firecrawl API gets these 2 fields now.
+
+## 0.2.0 - 2027-01-01
+
 - Access keys and provider keys can be deleted: the red trash button at the end of its row, or `DELETE /admin/api-keys/{id}` and `DELETE /admin/provider-keys/{id}`.
   - The secret is erased; past calls keep the key's name.
   - A deleted worker key disconnects its workers.
@@ -35,10 +41,10 @@
 - A cloud provider that gives no reply in time gets `504 provider_timeout`; before, `502 provider_unreachable`.
 - `402 pool_out_of_credits` also answers later requests while every listed provider is out of credits; before, `503`.
 - Breaking: `served_by` `firecrawl_api` is now `cloud_api`, in replies, filters, and stats.
+  - The migration renames it in stored calls.
 - `crawl4ai` screenshots keep the page layout: the provider compose replaces the Crawl4AI script that resized every image to its file size.
 - `crawl4ai` screenshots wait 5 seconds after load without `wait_for_ms`; before, 1.5.
 - `crawl4ai` screenshots remove cookie consent windows.
-  - The migration renames it in stored calls.
 - `credits_remaining` and `plan_credits` of a provider key are decimal numbers.
 - Successful scrape, map, and search replies are cached in Postgres for 1 day by default.
   - `CACHE_TTL_SECONDS` sets the default TTL; the new dashboard Settings page overrides it; 0 turns the cache off.
@@ -51,6 +57,15 @@
 - `POST /map` returns 10 URLs by default; set `limit` for more.
 - `install.sh` sets up a new worker with both providers by default; a rerun keeps the worker's `PROVIDERS`.
 - Websocket protocol 6: update the server and every worker together.
+
+### Packages
+
+| Package | Version | Image |
+| ------- | ------- | ----- |
+| Server | 0.5.1 | `ghcr.io/lumirank/scraper-manager:0.5.1` |
+| Worker | 0.3.1 | `ghcr.io/lumirank/worker-shell:0.3.1` |
+
+- Both use websocket protocol 7.
 
 ## 0.1.0 - 2026-12-24
 
